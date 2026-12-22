@@ -9,6 +9,7 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'test.sqlite') a
     p=browser.new_page()
     p.set_default_timeout(3000)
     p.on('pageerror',lambda e:print('ERROR',e))
+    p.clock.install()
     p.goto(s.origin+'/#'+app.TOKEN)
     def click(text):
         p.get_by_role('button',name=text,exact=True).first.click()
@@ -22,6 +23,12 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'test.sqlite') a
         fill('complaint','Example')
         p.select_option('[name=kind]','Dental')
     visit('Mohammed')
+    # Advance beyond the former lock while editing and await a keepalive.
+    with p.expect_response(lambda r:r.url.endswith('/ping')) as ping:
+        p.clock.fast_forward(25*60*1000)
+    assert ping.value.ok
+    p.wait_for_function("db && Array.isArray(db.visits)")
+    assert p.locator('[name=complaint]').input_value()=='Example'
     click('Choose laboratory tests')
     p.get_by_text('Blood glucose',exact=True).click()
     click('Apply selections')

@@ -1,6 +1,6 @@
 'use strict'
 const $=s=>document.querySelector(s), main=$('main'), dialog=$('dialog')
-let token=location.hash.slice(1), db, patient, query='', edit, parent, idle, timer, section='Overview', filters={}
+let token=location.hash.slice(1), db, patient, query='', edit, parent, timer, section='Overview', filters={}
 history.replaceState(null,'','/')
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const btn=(a,t,id='',cls='')=>`<button type="button" class="${cls}" data-act="${a}" data-id="${esc(id)}">${esc(t)}</button>`
@@ -32,17 +32,11 @@ function lock(){
   page('<section><h2>Register locked</h2>Close this window and launch Start Register again. Unsaved changes were discarded.</section>','')
   $('header').hidden=true
 }
-function reset(){
-  clearTimeout(idle)
-  if(token) idle=setTimeout(lock,15*60*1000)
-}
-for(const ev of ['click','keydown','input']) document.addEventListener(ev,reset)
-reset()
 async function api(action,body=''){
   const resp=await fetch('/'+action,{method:'POST',headers:{'X-Session':token,'X-Version':String(db?.version??0)},body})
   const data=await resp.json()
   if(!resp.ok)throw Error(data.error||'Session ended. Relaunch the app.')
-  if(action!=='preview')db=data
+  if(token && action!=='preview' && action!=='ping')db=data
   return data
 }
 function fail(e){

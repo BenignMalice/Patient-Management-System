@@ -16,7 +16,7 @@ Open **Practice.cmd**. A practice banner should appear. Use fictional details on
 
 ## Privacy and limits
 
-Designed for evaluation by one Windows user on one PC. The Edge app window uses a local loopback service with a session token. Lock clears the screen after 15 minutes without clicks, typing or input. Close the window and relaunch to return. Lock Windows when leaving the PC. The local service times out after about 20 minutes without requests.
+Staff share one register under the same Windows profile on a single PC. There are no individual app accounts or staff access restrictions. The Edge app window uses a local loopback service with a session token. The register stays open during inactivity. Anyone at the unlocked PC can see and edit records. The manual Lock button clears the screen and discards unsaved changes. Close and relaunch to return. Lock Windows when leaving the PC. The open app sends a keepalive every four minutes. The service shuts down after about 20 minutes without requests, for example after closing the window.
 
 Windows DPAPI protects the SQLite payload under the current Windows profile. The files are in %LOCALAPPDATA%\MSS Patient Register (register.sqlite and practice.sqlite). That protection does not extend to the original workbook, browser profile, temporary files or other programs running as the same user. Do not copy the database to another account, sync it, or put it on a shared drive. Loss of the Windows profile can make records unrecoverable.
 
