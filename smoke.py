@@ -35,10 +35,11 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
             click('＋ Upload '+label)
         chooser.value.set_files(dict(name='test.pdf',mimeType='application/pdf',buffer=b'%PDF-1.7 example'))
     p.wait_for_selector('#clock')
+    assert p.evaluate("dashboardDate('2026-12-05')")=='05 December 2026'
     start=p.inner_text('#clock')
     p.clock.fast_forward(2000)
     assert p.inner_text('#clock')!=start
-    assert p.inner_text('#today')==p.evaluate("new Date().toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'})")
+    assert p.inner_text('#today')==p.evaluate("new Date().toLocaleDateString('en-GB',{day:'2-digit',month:'long',year:'numeric'})")
     click('Companies')
     assert p.locator('#noCompanies').is_visible()
     click('Patient register')
@@ -57,7 +58,7 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     assert p.locator('[name=employee]').evaluate('e=>document.activeElement===e')
     fill('employee','00123')
     birth=p.locator('.date-control:has([name=dob]) input[type=text]')
-    birth.fill('29 02 2023')
+    birth.fill('29/02/2023')
     assert not birth.evaluate('e=>e.validity.valid')
     birth.fill('15061990')
     assert birth.input_value()=='15/06/1990'
@@ -93,7 +94,7 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     p.get_by_text('MSS20261222.01RD',exact=False).first.wait_for()
     p.get_by_text('Saved to Outlook',exact=True).wait_for()
     assert 'Born 15/06/1990' in p.inner_text('main')
-    p.get_by_text('Follow-up due 29 12 2026',exact=True).wait_for()
+    p.get_by_text('Follow-up due 29/12/2026',exact=True).wait_for()
     click('Patient register')
     p.locator('#incomplete summary').click()
     assert '1 incomplete patient file' in p.inner_text('#incomplete')
@@ -130,6 +131,7 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     assert 'Mohammed' not in p.inner_text('main')
     p.fill('#search','SLS')
     assert p.locator('#results tbody tr').count()==1
+    assert '22 December 2026' in p.inner_text('#results')
     p.fill('#search','   ')
     assert p.inner_text('#results')==p.inner_text('#count')==''
     p.fill('#search','Mohammed')
@@ -137,6 +139,7 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     click('View calendar')
     assert p.locator('.agenda article').count()==1
     assert 'Mohammed Van Holt' in p.inner_text('.agenda')
+    assert '29/12/2026' in p.inner_text('.agenda')
     click('Next month')
     assert 'January 2027' in p.inner_text('.month-panel')
     click('Previous month')
@@ -173,7 +176,7 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     click('Email documents to manager')
     assert p.get_by_text('Open Outlook draft').is_disabled()
     assert p.input_value('#recipient')=='dms.mia.somalia@mssteam.net'
-    subject='Medical Records - Mohammed Van Holt - '+p.evaluate('slashDate(today())')
+    subject='Medical Records - Mohammed Van Holt - '+p.evaluate('displayDate(today())')
     assert subject in p.inner_text('dialog')
     p.locator('.file-options label').filter(has_text=filename).locator('input').check()
     ack=p.locator('#withoutRomif')
@@ -214,9 +217,9 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     click('Patient register')
     click('Search archive')
     p.fill('#reportDate','2026-12-23')
-    assert p.input_value('.date-control input[type=text]')=='23 12 2026'
+    assert p.input_value('.date-control input[type=text]')=='23/12/2026'
     p.fill('#reportSearch','Other')
-    click('23 12 2026')
+    click('23/12/2026')
     assert p.locator('dialog tbody tr').count()==2
     click('Email SITREP')
     assert 'Follow-up visits: 1' in p.inner_text('.report-body')
@@ -261,6 +264,7 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     click('＋ New problem')
     p.select_option('#companyChoice',label='＋ Add new company')
     fill('company','  North   Star  ')
+    fill('date','2026-12-24')
     fill('complaint','Test company')
     click('Save visit')
     click('Companies')
@@ -270,6 +274,7 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
         p.locator('.directory summary:visible').click()
         p.get_by_role('button',name='Mohammed Van Holt',exact=True).wait_for()
         assert p.get_by_role('button',name='Mohammed Van Holt').count()==1
+        assert 'Last visit ' in p.inner_text('.directory details:visible') and '/12/2026' in p.inner_text('.directory details:visible')
     click('Mohammed Van Holt')
     assert 'Test company' in p.inner_text('main') and 'MSS20261222.01RD' in p.inner_text('main')
     click('Patient register')
