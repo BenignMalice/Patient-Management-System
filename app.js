@@ -187,7 +187,7 @@ function reportGroups(rows){
   return [['Medical',medical],['Dental',dental]]
 }
 function reportSection([name,visits]){
-  const heading='<h3>'+name+' visits: '+visits.length+'</h3>'
+  const heading='<h3>'+name+' visits: '+visits.length+' · Follow-ups: '+followCount(visits)+'</h3>'
   if(!visits.length)return heading
   return heading+'<div class="daily-rows">'+table(['Presenting problem','Company','Country'],visits.map((r,i)=>[
     (i+1)+') '+esc(r.complaint)+(r.follow?' '+tag('Follow-up'):''),esc(r.company),esc(r.country)
@@ -200,7 +200,9 @@ function reportCard(day,archive=false){
     ${archive?'':btn('reports','Search archive')}${btn('reportEmail','Email SITREP',day,'primary')}</div></div>
     <div class="daily-totals"><span>Total visits <b>${rows.length}</b></span><span>Follow-up visits <b>${followCount(rows)}</b></span>
     ${archive?'':'<button class="planned" data-act="calDay" data-id="'+esc(day)+'">Scheduled today <b>'+db.visits.filter(v=>v.followDate===day).length+'</b></button>'}</div>
-    ${rows.length?reportGroups(rows).map(reportSection).join(''):'<div class="no-visits"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5H5v16h14V5h-3M9 3h6v4H9zM8 11h8m-8 4h5"/></svg>No visits recorded for this date.</div>'}`
+    ${reportGroups(rows).map(reportSection).join('')}
+    ${rows.length?'':'<div class="no-visits"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5H5v16h14V5h-3M9 3h6v4H9zM8 11h8m-8 4h5"/></svg>No visits recorded for this date.</div>'}
+    ${temperatureSummary(day)}`
 }
 function reportArchive(){
   const days=dailyReports()
@@ -218,21 +220,79 @@ function reportArchive(){
   $('#reportDate').onchange=filter
   filter()
 }
+const sensors={medFridge:'Medication fridge',medLogger:'Medication logger',bloodFridge:'Bloods fridge',bloodLogger:'Bloods logger'}
+function savedReadings(day){
+  if(db.demo)return JSON.parse(sessionStorage.getItem('demoTemperatures')||'{}')[day]||{}
+  return db.temperatures?.[day]||{}
+}
+function temperatureGrid(readings,editable){
+  return '<div class="temp-grid"><b>Temperatures (°C)</b><b>AM</b><b>PM</b>'+
+    Object.entries(sensors).map(([key,label])=>'<span>'+label+'</span>'+['AM','PM'].map(period=>{
+      const field=key+period,value=readings[field]
+      return editable?`<input data-reading="${field}" aria-label="${label} ${period} in °C" inputmode="decimal" maxlength="12" autocomplete="off" placeholder="—" value="${esc(value??'')}">`:
+        '<span>'+esc(value??'Not recorded')+'</span>'
+    }).join('')).join('')+'</div>'
+}
+function temperatureSummary(day){
+  const readings=savedReadings(day)
+  return '<details class="temp-summary"><summary>Fridge temperatures · '+Object.keys(readings).length+'/8 recorded</summary>'+
+    temperatureGrid(readings,false)+btn('reportEmail','Edit readings',day,'link')+'</details>'
+}
+function readTemperatures(){
+  const readings={}
+  for(const field of dialog.querySelectorAll('[data-reading]')){
+    const value=field.value.trim().replace(',','.')
+    const valid=!value||/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(value)
+    field.setCustomValidity(valid?'':'Enter a number in °C or leave blank.')
+    if(value&&valid)readings[field.dataset.reading]=value
+  }
+  return readings
+}
+async function saveReport(day,draft){
+  const panel=$('#readingPanel')
+  const readings=readTemperatures()
+  for(const field of panel.querySelectorAll('input'))if(!field.reportValidity())return
+  panel.disabled=true
+  try{
+    if(db.demo){
+      const all=JSON.parse(sessionStorage.getItem('demoTemperatures')||'{}')
+      all[day]=readings
+      sessionStorage.setItem('demoTemperatures',JSON.stringify(all))
+    }else if(JSON.stringify(readings)!==JSON.stringify(savedReadings(day))){
+      await api('temperatures',JSON.stringify({day,readings}))
+    }
+    const card=$('#daily')
+    if(card?.dataset.day===day)card.innerHTML=reportCard(day)
+    if(draft)await api('email',JSON.stringify({sitrep:day}))
+    dialog.close()
+    notice(draft?'SITREP draft opened in Outlook for review.':'Temperatures saved for '+displayDate(day))
+  }finally{panel.disabled=false}
+}
 function previewReport(day){
   const rows=dailyReports()[day]||[]
   const subject='MSS SITREP - '+displayDate(day)
   const lines=[subject,'','Total visits: '+rows.length,'Follow-up visits: '+followCount(rows)]
   for(const [name,visits] of reportGroups(rows)){
-    lines.push('',name+' visits: '+visits.length)
+    lines.push('',name+' visits: '+visits.length,name+' follow-up visits: '+followCount(visits))
     if(visits.length)lines.push('Presenting problem | Company | Country')
     visits.forEach((r,i)=>lines.push((i+1)+') '+[r.complaint,r.company,r.country].join(' | ')+(r.follow?' | Follow-up':'')))
   }
   if(!rows.length)lines.push('','No visits recorded.')
-  const body=lines.join('\n')
-  modal('<h2>Review SITREP email</h2><p>To '+managerEmail+'<br>Subject: '+esc(subject)+'</p><div class="report-body">'+esc(body)+'</div>'+
+  modal('<h2>Review SITREP email</h2><p>To '+managerEmail+'<br>Subject: '+esc(subject)+'</p>'+
+    '<fieldset id="readingPanel">'+temperatureGrid(savedReadings(day),true)+
+    '<p>Leave unavailable readings blank. They will appear as “Not recorded”.</p><div class="report-body"></div>'+
     '<p>Check presenting problems for identifying details before sharing.</p>'+
     (db.practice?'<p>Practice preview only. No email will be created.</p>':'')+
-    '<div class="actions">'+btn('close','Close')+(db.practice?'':btn('reportDraft','Open Outlook draft',day,'primary'))+'</div>')
+    '<div class="actions">'+btn('close','Close')+btn('saveReadings','Save readings',day)+
+    (db.practice?'':btn('reportDraft','Open Outlook draft',day,'primary'))+'</div></fieldset>')
+  const refresh=()=>{
+    const readings=readTemperatures()
+    const temps=Object.entries(sensors).map(([key,label])=>[label,readings[key+'AM']??'Not recorded',readings[key+'PM']??'Not recorded'].join(' | '))
+    $('.report-body').textContent=[...lines,'','Temperatures (°C) | AM | PM',...temps].join('\n')
+  }
+  $('#readingPanel').oninput=refresh
+  refresh()
+  dialog.scrollTop=0
 }
 const fullDate=new Intl.DateTimeFormat('en-GB',{day:'2-digit',month:'long',year:'numeric'})
 const dashboardDate=iso=>iso?fullDate.format(new Date(iso+'T12:00:00')):''
@@ -943,9 +1003,8 @@ async function action(a,id){
     case 'resetReports':reportArchive();break
     case 'dayReport':modal('<div class="daily">'+reportCard(id,true)+'</div><p></p>'+btn('close','Close'));break
     case 'reportEmail':previewReport(id);break
-    case 'reportDraft':
-      await api('email',JSON.stringify({sitrep:id}))
-      dialog.close();notice('SITREP draft opened in Outlook for review.');break
+    case 'saveReadings':await saveReport(id,false);break
+    case 'reportDraft':await saveReport(id,true);break
     case 'home':home();break
     case 'companies':companyDirectory();break
     case 'setup':setup();break

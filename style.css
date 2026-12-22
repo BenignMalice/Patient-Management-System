@@ -230,3 +230,12 @@ input:focus,textarea:focus,select:focus{outline:2px solid #04877b;outline-offset
   .directory article{flex-direction:column;align-items:start}
 }
 @media(max-width:365px){nav button{font-size:11px}}
+
+#readingPanel{border:0;margin:0;padding:0;min-width:0}
+.temp-summary{white-space:normal;border-top:1px solid var(--line);padding-top:14px;margin-bottom:0}
+.temp-summary summary{font-weight:600}
+.temp-grid{display:grid;grid-template-columns:1.6fr 1fr 1fr;align-items:center;gap:8px;margin:14px 0;font-size:14px;overflow-wrap:anywhere}
+.temp-grid input{min-width:0;margin:0;padding:9px}
+.temp-grid input:invalid{border-color:#ae332b}
+.temp-grid b{color:var(--green)}
+@media(max-width:480px){.temp-grid{font-size:13px;gap:6px}.temp-grid input{padding:8px 4px}}

@@ -222,12 +222,27 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     p.fill('#reportSearch','Other')
     click('23/12/2026')
     assert p.locator('dialog tbody tr').count()==2
-    assert p.locator('dialog .daily h3').all_text_contents()==['Medical visits: 1','Dental visits: 1']
+    assert p.locator('dialog .daily h3').all_text_contents()==['Medical visits: 1 · Follow-ups: 0','Dental visits: 1 · Follow-ups: 1']
     assert [t.split(')')[0] for t in p.locator('dialog tbody td:first-child').all_text_contents()]==['1','1']
     click('Email SITREP')
     assert 'Follow-up visits: 1' in p.inner_text('.report-body')
     assert p.inner_text('dialog').count('MSS SITREP - 23/12/2026')==2
+    assert 'Medical follow-up visits: 0' in p.inner_text('.report-body')
+    assert 'Dental follow-up visits: 1' in p.inner_text('.report-body')
+    assert p.locator('[data-reading]').count()==8
+    p.fill('[data-reading=medFridgeAM]','bad')
+    click('Open Outlook draft')
+    assert len(drafts)==1
+    p.fill('[data-reading=medFridgeAM]','4,5')
+    click('Save readings')
+    click('23/12/2026')
+    assert '1/8 recorded' in p.inner_text('dialog')
+    click('Email SITREP')
+    assert p.input_value('[data-reading=medFridgeAM]')=='4.5'
+    p.fill('[data-reading=bloodLoggerPM]','0')
     preview=p.locator('.report-body').text_content()
+    assert 'Medication fridge | 4.5 | Not recorded' in preview
+    assert 'Bloods logger | Not recorded | 0' in preview
     assert 'Mohammed' not in preview
     assert '1) Other' in preview and '1) Example' in preview
     click('Open Outlook draft')

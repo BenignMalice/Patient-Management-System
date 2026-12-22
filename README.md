@@ -24,6 +24,8 @@ The main page shows today's visits using the local visit date. The total include
 
 **Search archive** supports a date picker and text searches by problem, company, country or date. Select a date to open the complete report. The encrypted Windows register builds reports for existing visits, captures days without recorded visits from first use of this feature and updates the daily records when staff correct details. The archive reflects corrections and does not preserve a separate copy of each email. Reports are part of the database backups. The demo uses temporary session data.
 
+Each section shows its own follow-up count. Expand **Fridge temperatures** for saved readings or choose **Email SITREP** to enter AM and PM temperatures in °C for the Medication fridge, Medication logger, Bloods fridge and Bloods logger. **Save readings** stores them for that report date without opening Outlook. **Open Outlook draft** also saves edits before preparing the draft. Blank readings appear as Not recorded. The phone demo keeps readings in the current tab until reset or close.
+
 **Email SITREP** previews a plain-text report for dms.mia.somalia@mssteam.net. Check the free-text complaints for identifying information. Names, PAT and MSS numbers, diagnoses, documents and contact details are not added as separate fields. The main Windows app opens a classic Outlook draft for review and manual sending. Practice mode only shows a preview.
 
 ## Incomplete records

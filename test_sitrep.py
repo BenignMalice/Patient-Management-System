@@ -65,3 +65,25 @@ class DailyTest(TestCase):
         self.assertIn('2) Sprain',medical)
         self.assertIn('1) Toothache',dental)
         self.assertIn('2) Filling',dental)
+
+    def test_temperatures(self):
+        first=self.add()
+        day=first['date']
+        self.add(pid=first['pid'],parent=first['id'])
+        for bad in [{'medFridgeAM':'NaN'},{'medLoggerPM':'1\n2'},{'unknown':'1'}]:
+            with self.assertRaises(ValueError):
+                self.run_action('temperatures',day=day,readings=bad)
+        with self.assertRaises(ValueError):
+            self.run_action('temperatures',day='1990-01-01',readings={})
+        readings=dict(medFridgeAM='0',medFridgePM='2.0',medLoggerAM='-1.2',medLoggerPM='4',
+                      bloodFridgeAM='5',bloodFridgePM='6',bloodLoggerAM='7',bloodLoggerPM='8')
+        self.db=self.run_action('temperatures',day=day,readings=readings)
+        self.add(date='2025-01-02')
+        self.db=self.run_action('load')
+        _,body=sitrep.message(self.db,day)
+        for text in ('Medication fridge | 0 | 2.0','Medication logger | -1.2 | 4',
+                     'Bloods fridge | 5 | 6','Bloods logger | 7 | 8','Medical follow-up visits: 1'):
+            self.assertIn(text,body)
+        self.assertEqual(sitrep.message(self.db,'2025-01-02')[1].count('Not recorded'),8)
+        self.db=self.run_action('temperatures',day=day,readings={})
+        self.assertEqual(sitrep.message(self.db,day)[1].count('Not recorded'),8)
