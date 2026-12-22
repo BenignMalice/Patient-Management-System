@@ -107,3 +107,20 @@ button:disabled{opacity:.6;cursor:default}
 .date-control:has(.date-picker:focus-visible) .date-icon{outline:2px solid var(--green);border-radius:6px}
 .date-control:has(.needs-detail) input[type=text]{border:2px solid #bd7616;background:#fff9ef}
 .date-control input[type=text]:invalid:not(:focus){border-color:#a34015}
+.exam-field button{width:100%;height:100%;text-align:left;padding:15px;background:#f6fbfa;border-color:#a6ccc6}
+.exam-title,.exam-footer{display:flex;align-items:center;gap:8px}
+.exam-title{justify-content:space-between}
+.exam-title span{font-size:14px;color:var(--green)}
+.exam-summary{display:block;margin-top:10px;font-weight:400;overflow-wrap:anywhere}
+.exam-summary .tag{margin:2px 0}
+dialog:has(.exam-picker){padding:18px;max-height:94dvh}
+.exam-picker{display:flex;flex-direction:column;max-height:calc(92dvh - 40px);gap:12px}
+.exam-picker h2,.exam-picker #testSearch,dialog:has(.exam-picker) [role=alert]:empty{margin:0}
+.exam-scroll{overflow:auto;overscroll-behavior:contain;min-height:92px}
+.exam-group h3{margin:4px 0 10px}
+.exam-picker .checks label{display:flex;align-items:center;min-height:44px;font-size:14px;border:1px solid transparent}
+.exam-picker .checks label[hidden]{display:none}
+.exam-picker .checks label:has(:checked){border-color:var(--green);background:#e1f4ef;color:#005047}
+.exam-picker input[type=checkbox]{width:18px;height:18px;flex:none}
+.exam-footer small{margin-right:auto}
+@media(max-width:500px){dialog:has(.exam-picker){padding:12px}.exam-footer button{padding:11px 8px;font-size:14px}.exam-picker{gap:9px}.exam-footer{gap:5px}}

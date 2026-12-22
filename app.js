@@ -545,7 +545,7 @@ function form(pid='',eid='',fid='',prefill=null){
   }
   const f=(k,o=null,t='text',r=false)=>field(k,values[k],o,t,r)
   const pick=k=>f(k,db.lists[k]||[],db.lists[k]?.length?'select':'list')
-  const exam=k=>'<div>'+f(k,null,'area')+btn('pick','Choose '+labels[k].toLowerCase(),k,'link')+'</div>'
+  const exam=k=>examField(k,values[k])
   page(head(eid?'Edit visit':fid?'Follow-up':pid?'New problem':'New patient',btn('cancel','Cancel'))+
     '<form autocomplete="off"><section><h2>Patient details</h2>'+(person?tag(patientRef(person)):'<p>A permanent patient number is assigned when you save.</p>')+(pid?'<p>Name, birth date, gender and country apply to every visit in this file. Company and SLS company number apply to this visit.</p>':'')+
     grid(f('firstName',null,'text',true),f('lastName'))+
@@ -633,9 +633,52 @@ async function submitVisit(force=false,skipReminder=false){
 const tests=['Full blood count','Blood glucose','HbA1c','Malaria rapid test','Malaria smear','Visa bloods','Urinalysis','Urine dipstick','Urine culture','Pregnancy test','Electrolytes','Renal function','Liver function','CRP','ESR','Troponin','D-dimer','Lipid profile','Blood group','HIV','Hepatitis B','Hepatitis C','Influenza','COVID-19','Stool examination','Blood culture']
 const exams=['Chest','Abdomen','Pelvis','Skull','Facial bones','Cervical spine','Thoracic spine','Lumbar spine','Ribs','Shoulder','Humerus','Elbow','Forearm','Wrist','Hand','Finger','Hip','Femur','Knee','Lower leg','Ankle','Foot','Toe','Peri-apical','Panoramic'].map(x=>'X-ray · '+x).concat(['Abdomen','Pelvis','Renal','Bladder','Obstetric','Thyroid','Breast','Soft tissue','Vascular Doppler','FAST','Musculoskeletal'].map(x=>'Ultrasound · '+x))
 const items=s=>unique(s.split(/[;\n]/).map(x=>x.trim()))
+function examField(k,value=''){
+  return `<div class="exam-field"><input type="hidden" name="${k}" value="${esc(value)}">
+    <button type="button" data-act="pick" data-id="${k}" aria-haspopup="dialog" aria-label="Choose ${labels[k].toLowerCase()}">
+      <span class="exam-title">${labels[k]} <span>Choose ›</span></span>
+      <span class="exam-summary">${examSummary(value)}</span>
+    </button></div>`
+}
+function examSummary(value){
+  return items(value).map(x=>tag(x)).join(' ')||'<small>Select all that apply</small>'
+}
+function selectedProcedures(){
+  const checked=Array.from(dialog.querySelectorAll('.checks input:checked'),c=>c.value)
+  return [...new Set([...checked,...items($('#otherTests').value)])]
+}
 function picker(k){
-  let checked=items($('form').elements[k].value)
-  modal('<h2>'+labels[k]+'</h2><p>Select performed procedures. Add other tests or laterality in the text field, separated by semicolons.</p><div class="checks">'+[...new Set([...(k==='lab'?tests:exams),...checked])].map(x=>`<label><input type="checkbox" value="${esc(x)}" ${checked.includes(x)?'checked':''}>${esc(x)}</label>`).join('')+'</div>'+btn('close','Cancel')+' '+btn('apply','Apply selections',k,'primary'))
+  const checked=items($('form').elements[k].value)
+  const options=k==='lab'?tests:exams
+  const extra=checked.filter(x=>!options.includes(x))
+  const groups=k==='lab'?[['Laboratory',tests]]:['X-ray','Ultrasound'].map(t=>[t,exams.filter(x=>x.startsWith(t))])
+  const choices=groups.map(([title,values])=>`<div class="exam-group"><h3>${title}</h3><div class="checks">${values.map(x=>
+    `<label><input type="checkbox" value="${esc(x)}" ${checked.includes(x)?'checked':''}>${esc(x)}</label>`).join('')}</div></div>`).join('')
+  modal(`<div class="exam-picker">
+    <h2 tabindex="-1" autofocus>${labels[k]}</h2>
+    <input id="testSearch" type="search" aria-label="Search options" placeholder="${k==='lab'?'Search tests':'Search X-ray, ultrasound or body area'}">
+    <div class="exam-scroll">${choices}<p id="noTests" hidden>No matches. Add an unlisted procedure below.</p></div>
+    <label>Other procedures · separate with semicolons<input id="otherTests" value="${esc(extra.join('; '))}" placeholder="${k==='lab'?'Other laboratory tests':'Other exams or left / right details'}"></label>
+    <div class="exam-footer"><small id="selectionCount" aria-live="polite"></small>${btn('close','Cancel')}${btn('apply','Apply selections',k,'primary')}</div>
+  </div>`)
+  const update=()=>$('#selectionCount').textContent=selectedProcedures().length+' selected'
+  $('.exam-picker').oninput=update
+  $('#testSearch').oninput=e=>{
+    const q=norm(e.target.value)
+    for(const group of dialog.querySelectorAll('.exam-group')){
+      for(const label of group.querySelectorAll('label'))label.hidden=!norm(label.textContent).includes(q)
+      group.hidden=!group.querySelector('label:not([hidden])')
+    }
+    $('#noTests').hidden=!!dialog.querySelector('.exam-group:not([hidden])')
+    $('.exam-scroll').scrollTop=0
+  }
+  update()
+}
+function applyProcedures(k){
+  const input=$('form').elements[k]
+  input.value=selectedProcedures().join('; ')
+  input.parentElement.querySelector('.exam-summary').innerHTML=examSummary(input.value)
+  dialog.close()
 }
 function stats(){
   const controls=['from','to','company','kind','country','consultant','nurse','priority']
@@ -735,7 +778,7 @@ async function action(a,id){
       form(v.pid,'',id,{...d,kind:v.kind,complaint:d.complaint||v.complaint,company:d.company||v.company});break
     }
     case 'pick':picker(id);break
-    case 'apply':$('form').elements[id].value=Array.from(dialog.querySelectorAll('input:checked'),x=>x.value).join('; ');dialog.close();break
+    case 'apply':applyProcedures(id);break
     case 'stats':stats();break
     case 'tab':section=id;stats();break
     case 'clear':filters={};stats();break
