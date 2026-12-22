@@ -34,6 +34,15 @@ class RegisterTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.add(company='   ')
 
+    def test_separate_names(self):
+        v=self.add(firstName=' Mary Anne ',lastName=' de Silva ')
+        p=self.db['patients'][v['pid']]
+        self.assertEqual((p['firstName'],p['lastName'],p['name']),('Mary Anne','de Silva','Mary Anne de Silva'))
+        self.add(pid=v['pid'],id=v['id'],firstName='Kim',lastName='')
+        self.assertEqual(self.db['patients'][v['pid']]['name'],'Kim')
+        with self.assertRaises(ValueError):
+            self.add(firstName=' ',lastName='Smith')
+
     def test_link(self):
         a,b=self.add(),self.add()
         merge(self.db,dict(source=b['pid'],target=a['pid']))

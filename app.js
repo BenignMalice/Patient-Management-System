@@ -162,7 +162,7 @@ function link(){
   f.oninput=()=>$('#choices').innerHTML=candidates(f.value,'combine',patient)||'<p>No matches. Try another spelling.</p>'
   f.oninput()
 }
-const labels={name:'Full name',country:'Country',company:'Company',employee:'Employee no. (SLS / CTG)',date:'Visit date',arrival:'Time in',discharge:'Time discharged',kind:'Visit type',priority:'Priority',complaint:'Chief complaint',diagnosis:'Differential diagnosis',treatment:'Treatment, medications & advice',consultant:'Consultant',nurse:'RN / ALS / ILS',lab:'Laboratory tests',imaging:'Radiology exams',admission:'Admission',surgery:'Surgery',medevac:'Medevac',stock:'Stock captured',comments:'Additional comments'}
+const labels={firstName:'First name',lastName:'Last name',country:'Country',company:'Company',employee:'Employee no. (SLS / CTG)',date:'Visit date',arrival:'Time in',discharge:'Time discharged',kind:'Visit type',priority:'Priority',complaint:'Chief complaint',diagnosis:'Differential diagnosis',treatment:'Treatment, medications & advice',consultant:'Consultant',nurse:'RN / ALS / ILS',lab:'Laboratory tests',imaging:'Radiology exams',admission:'Admission',surgery:'Surgery',medevac:'Medevac',stock:'Stock captured',comments:'Additional comments'}
 const kinds=['Medical','Trauma','Dental']
 function field(k,value='',options=null,type='text',required=false,title=labels[k]){
   let attrs=`name="${k}" ${required?'required':''}`
@@ -189,17 +189,25 @@ function companyField(value=''){
     <div id="companyEntry" hidden><label>New company name<input name="company" required value="${esc(known||value)}"></label>
     <small>Saving this visit adds the company to the list.</small></div></div>`
 }
-function form(pid='',eid='',fid='',draft=null){
+function form(pid='',eid='',fid='',prefill=null){
   patient=pid;edit=eid;parent=fid
   const vs=mine(pid), src=vs.find(v=>v.id===(eid||fid))||vs[0]||{}
   const initial=eid?src:{date:today(),arrival:new Date().toTimeString().slice(0,5),company:src.company,employee:src.employee,kind:fid?src.kind:'Medical',complaint:fid?src.complaint:'',priority:'',admission:'No',surgery:'No',medevac:'No',stock:'No'}
-  const values={...initial,...draft,...db.patients[pid]}
+  const person=db.patients[pid]
+  const values={...initial,...prefill,...person}
+  if(person && person.firstName===undefined){
+    // Older files only have one name field. Ignore any new-file draft names.
+    const [first,...rest]=person.name.trim().split(/\s+/)
+    values.firstName=first
+    values.lastName=rest.join(' ')
+  }
   const f=(k,o=null,t='text',r=false)=>field(k,values[k],o,t,r)
   const pick=k=>f(k,db.lists[k]||[],db.lists[k]?.length?'select':'list')
   const exam=k=>'<div>'+f(k,null,'area')+btn('pick','Choose '+labels[k].toLowerCase(),k,'link')+'</div>'
   page(head(eid?'Edit visit':fid?'Follow-up':pid?'New problem':'New patient',btn('cancel','Cancel'))+
     '<form autocomplete="off"><section><h2>Patient details</h2>'+(pid?'<p>Name and country apply to every visit in this file. Company and employee number apply to this visit.</p>':'')+
-    grid(f('name',null,'text',true),pick('country'),companyField(values.company),f('employee'))+
+    grid(f('firstName',null,'text',true),f('lastName'))+
+    grid(pick('country'),companyField(values.company),f('employee'))+
     '<div id="similar"></div></section><section><h2>Visit</h2><p id="number"></p>'+
     grid(f('date',null,'date',true),f('arrival'),f('discharge'),f('kind',kinds,'select',true),f('priority',['1','2','3','4']))+
     grid(f('complaint',null,'area',true),f('diagnosis',null,'area'),f('treatment',null,'area'))+
@@ -223,13 +231,17 @@ function form(pid='',eid='',fid='',draft=null){
   choice.onchange=()=>chooseCompany(true)
   chooseCompany(false)
   $('form').oninput=preview
-  if(!pid)el.namedItem('name').oninput=e=>{
-    let q=e.target.value.trim()
+  if(!pid)el.firstName.oninput=el.lastName.oninput=()=>{
+    const q=draft().name
     $('#similar').innerHTML=q.length>=3&&Object.values(db.patients).some(p=>matches(q,p))?'<p>Possible existing patient. '+btn('duplicates','Review matches','','link')+'</p>':''
   }
   $('form').onsubmit=e=>{e.preventDefault();submitVisit().catch(fail)}
 }
-const draft=()=>Object.fromEntries(new FormData($('form')))
+function draft(){
+  const data=Object.fromEntries(new FormData($('form')))
+  data.name=[data.firstName.trim(),data.lastName.trim()].filter(Boolean).join(' ')
+  return data
+}
 function duplicates(){
   let list=candidates(draft().name,'existing')
   if(!list)return false

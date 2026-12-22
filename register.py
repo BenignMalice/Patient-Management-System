@@ -24,7 +24,14 @@ fields='date arrival discharge company employee kind priority complaint diagnosi
 
 def save(db, a):
     v = {k:str(a.get(k,'')).strip() for k in fields}
-    name = a['name'].strip()
+    if 'firstName' in a or 'lastName' in a:
+        first=a.get('firstName','').strip()
+        last=a.get('lastName','').strip()
+        require(first,'Enter a first name.')
+        name=' '.join(filter(None,(first,last)))
+    else:
+        name=a['name'].strip()
+        first,_,last=name.partition(' ')
     require(name and v['company'] and v['complaint'], 'Enter name, company and complaint.')
     companies={}
     for company in ['SLS','DOS','CTG',*db.get('companies',[]),*(x['company'] for x in db['visits']),v['company']]:
@@ -40,7 +47,7 @@ def save(db, a):
         pid = uid()
     else:
         require(pid in db['patients'], 'Unknown patient.')
-    patient = dict(name=name, country=a['country'].strip())
+    patient = dict(name=name, firstName=first, lastName=last, country=a['country'].strip())
     visits = [x for x in db['visits'] if x['pid']==pid]
     v.update(pid=pid)
     if a.get('id'):

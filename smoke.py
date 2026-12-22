@@ -11,7 +11,8 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     browser=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox'])
     p=browser.new_page()
     p.set_default_timeout(3000)
-    p.on('pageerror',lambda e:print('ERROR',e))
+    errors=[]
+    p.on('pageerror',lambda e:errors.append(e))
     p.clock.install()
     p.goto(s.origin+'/#'+app.TOKEN)
     def click(text):
@@ -20,7 +21,8 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
         p.locator('[name='+k+']').fill(v)
     def visit(name):
         click('＋ New patient')
-        fill('name',name)
+        fill('firstName',name)
+        fill('lastName','Van Holt')
         p.select_option('#companyChoice','SLS')
         fill('date','2026-12-22')
         fill('complaint','Example')
@@ -52,6 +54,8 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     assert len(list(cloud.rglob('*.sqlite')))==1
     click('Close')
     click('Follow up')
+    assert p.locator('[name=firstName]').input_value()=='Mohammed'
+    assert p.locator('[name=lastName]').input_value()=='Van Holt'
     fill('date','2026-12-23')
     click('Save visit')
     click('＋ New problem')
@@ -65,7 +69,7 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     click('Save visit')
     click('Patient register')
     p.fill('#search','Mohamed')
-    click('Mohammed')
+    click('Mohammed Van Holt')
     assert '3 visits' in p.inner_text('main')
     click('Patient register')
     visit('Mohamed')
@@ -80,7 +84,7 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     p.select_option('[name=company]','DOS')
     assert 'No visits' in p.inner_text('main')
     click('Patient register')
-    click('Mohammed')
+    click('Mohammed Van Holt')
     click('＋ New problem')
     p.select_option('#companyChoice',label='＋ Add new company')
     fill('company','  North   Star  ')
@@ -91,6 +95,7 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     p.select_option('#companyChoice','North Star')
     assert p.locator('[name=company]').input_value()=='North Star'
     assert p.locator('#companyChoice option[value="North Star"]').count()==1
+    assert not errors,errors
     browser.close()
     s.shutdown()
     print('UI passed')
