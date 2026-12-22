@@ -278,7 +278,7 @@ function link(){
   f.oninput=()=>$('#choices').innerHTML=candidates(f.value,'combine',patient)||'<p>No matches. Try another spelling.</p>'
   f.oninput()
 }
-const labels={firstName:'First name',lastName:'Last name',country:'Country',company:'Company',employee:'Employee no. (SLS / CTG)',date:'Visit date',arrival:'Time in',discharge:'Time discharged',kind:'Visit type',priority:'Priority',complaint:'Chief complaint',diagnosis:'Differential diagnosis',treatment:'Treatment, medications & advice',consultant:'Consultant',nurse:'RN / ALS / ILS',lab:'Laboratory tests',imaging:'Radiology exams',admission:'Admission',surgery:'Surgery',medevac:'Medevac',stock:'Stock captured',comments:'Additional comments'}
+const labels={firstName:'First name',lastName:'Last name',country:'Country',company:'Company',employee:'Company number',date:'Visit date',arrival:'Time in',discharge:'Time discharged',kind:'Visit type',priority:'Priority',complaint:'Chief complaint',diagnosis:'Differential diagnosis',treatment:'Treatment, medications & advice',consultant:'Consultant',nurse:'RN / ALS / ILS',lab:'Laboratory tests',imaging:'Radiology exams',admission:'Admission',surgery:'Surgery',medevac:'Medevac',stock:'Stock captured',comments:'Additional comments'}
 const kinds=['Medical','Trauma','Dental']
 function field(k,value='',options=null,type='text',required=false,title=labels[k]){
   let attrs=`name="${k}" ${required?'required':''}`
@@ -305,12 +305,14 @@ function companyField(value=''){
     <div id="companyEntry" hidden><label>New company name<input name="company" required value="${esc(known||value)}"></label>
     <small>Saving this visit adds the company to the list.</small></div></div>`
 }
+const isSLS=company=>company?.trim().toUpperCase()==='SLS'
 function form(pid='',eid='',fid='',prefill=null){
   patient=pid;edit=eid;parent=fid
   const vs=mine(pid), src=vs.find(v=>v.id===(eid||fid))||vs[0]||{}
   const initial=eid?src:{date:today(),arrival:new Date().toTimeString().slice(0,5),company:src.company,employee:src.employee,kind:fid?src.kind:'Medical',complaint:fid?src.complaint:'',priority:'',admission:'No',surgery:'No',medevac:'No',stock:'No'}
   const person=db.patients[pid]
   const values={...initial,...prefill,...person}
+  if(!isSLS(values.company))values.employee=''
   if(person){values.dob=person.dob||'';values.gender=person.gender||''}
   values.followRequired=values.followDate?'Yes':'No'
   if(person && person.firstName===undefined){
@@ -323,10 +325,10 @@ function form(pid='',eid='',fid='',prefill=null){
   const pick=k=>f(k,db.lists[k]||[],db.lists[k]?.length?'select':'list')
   const exam=k=>'<div>'+f(k,null,'area')+btn('pick','Choose '+labels[k].toLowerCase(),k,'link')+'</div>'
   page(head(eid?'Edit visit':fid?'Follow-up':pid?'New problem':'New patient',btn('cancel','Cancel'))+
-    '<form autocomplete="off"><section><h2>Patient details</h2>'+(person?tag(patientRef(person)):'<p>A permanent patient number is assigned when you save.</p>')+(pid?'<p>Name, birth date, gender and country apply to every visit in this file. Company and employee number apply to this visit.</p>':'')+
+    '<form autocomplete="off"><section><h2>Patient details</h2>'+(person?tag(patientRef(person)):'<p>A permanent patient number is assigned when you save.</p>')+(pid?'<p>Name, birth date, gender and country apply to every visit in this file. Company and SLS company number apply to this visit.</p>':'')+
     grid(f('firstName',null,'text',true),f('lastName'))+
     grid(field('dob',values.dob,null,'date',false,'Date of birth'),'<label>Age today (years)<input id="age" readonly placeholder="—"></label>',field('gender',values.gender,['Female','Male','Non-binary','Other','Prefer not to say','Unknown'],'select',false,'Gender'))+
-    grid(pick('country'),companyField(values.company),f('employee'))+
+    grid(pick('country'),companyField(values.company),'<div id="slsNumber" hidden>'+field('employee',values.employee,null,'text',false,'SLS company number')+'</div>')+
     '<div id="similar"></div></section><section><h2>Visit</h2><p id="number"></p>'+
     grid(f('date',null,'date',true),f('arrival'),f('discharge'),f('kind',kinds,'select',true),f('priority',['1','2','3','4']))+
     grid(f('complaint',null,'area',true),f('diagnosis',null,'area'),f('treatment',null,'area'))+
@@ -337,6 +339,7 @@ function form(pid='',eid='',fid='',prefill=null){
     '<p id="outlookHint">'+(db.practice?'Practice only. No Outlook appointment will be created.':'Saving adds a private all-day appointment with the patient name and MSS number to the default classic Outlook calendar. Check that the calendar is approved for patient information.')+'</p>'+'</section><div class="actions"><button class="primary">Save visit</button>'+btn('cancel','Cancel')+'</div></form>')
   const el=$('form').elements
   function preview(){
+    $('#slsNumber').hidden=el.employee.disabled=!isSLS(el.company.value)
     el.dob.max=el.date.value&&el.date.value<today()?el.date.value:today()
     $('#age').value=ageToday(el.dob.value)
     const required=el.followRequired.value==='Yes'
@@ -378,13 +381,22 @@ function duplicates(){
   modal('<h2>Is this an existing patient?</h2><p>Choose a name to use that file, or confirm that this is a different person.</p>'+list+btn('close','Back')+' '+btn('separate','Create separate file','','primary'))
   return true
 }
-async function submitVisit(force=false){
+async function submitVisit(force=false,skipReminder=false){
   if(!patient&&!force&&duplicates())return
   const v=draft()
   v.company=cleanCompany(v.company)
   if(!v.company)throw Error('Enter a company name.')
   const known=[...$('#companyChoice').options].slice(2).find(o=>o.value.toLowerCase()===v.company.toLowerCase())
   if(known)v.company=known.value
+  if(isSLS(v.company)&&!v.employee?.trim()&&!skipReminder){
+    modal('<h2>Missing SLS company number</h2><p>Please enter the patient’s SLS company number. If it is unavailable, you can save now and add it later by editing the visit.</p><div class="actions">'+btn('enterNumber','Enter company number','','primary')+btn('skipNumber','Save without number',force?'separate':'')+'</div>')
+    return
+  }
+  // Retain legacy employee numbers when editing a historical non-SLS visit.
+  if(!isSLS(v.company)&&edit){
+    const original=db.visits.find(x=>x.id===edit)
+    if(cleanCompany(original.company).toUpperCase()===v.company.toUpperCase())v.employee=original.employee
+  }
   if(window.saving)return
   window.saving=true
   try{await api('save',JSON.stringify({...v,id:edit,parent,pid:patient}))}
@@ -475,6 +487,8 @@ async function action(a,id){
         await api('merge',JSON.stringify({source:id,target:patient}));historyPage(patient)
       }break
     case 'duplicates':duplicates();break
+    case 'enterNumber':dialog.close();$('form').elements.employee.focus();break
+    case 'skipNumber':await submitVisit(id==='separate',true);break
     case 'separate':await submitVisit(true);break
     case 'existing':
       modal('<h2>'+esc(db.patients[id].name)+'</h2><p>Use existing demographics. Choose a new problem or follow up a specific visit.</p>'+btn('reuse','New problem',id,'primary')+' '+btn('close','Back')+mine(id).map(v=>'<p>'+btn('reuseFollow',v.number,v.id)+' '+esc(v.date+' · '+v.complaint)+'</p>').join(''));break

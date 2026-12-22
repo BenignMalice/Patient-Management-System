@@ -29,6 +29,15 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
         fill('complaint','Example')
         p.select_option('[name=kind]','Dental')
     visit('Mohammed')
+    assert p.locator('#slsNumber').is_visible()
+    p.select_option('#companyChoice','CTG')
+    assert p.locator('#slsNumber').is_hidden()
+    p.select_option('#companyChoice','SLS')
+    fill('employee','   ')
+    click('Save visit')
+    click('Enter company number')
+    assert p.locator('[name=employee]').evaluate('e=>document.activeElement===e')
+    fill('employee','00123')
     fill('dob','1990-06-15')
     assert p.evaluate("ageToday('1990-06-15','2026-06-14')")=='35'
     assert p.evaluate("ageToday('1990-06-15','2026-06-15')")=='36'
@@ -86,6 +95,7 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     assert len(list(cloud.rglob('*.sqlite')))==1
     click('Close')
     click('Follow up')
+    assert p.input_value('[name=employee]')=='00123'
     assert p.locator('[name=dob]').input_value()=='1990-06-15'
     assert p.locator('[name=gender]').input_value()=='Male'
     assert p.locator('[name=followRequired]').input_value()=='No'
@@ -116,6 +126,7 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     visit('Mohamed')
     click('Save visit')
     click('Create separate file')
+    click('Save without number')
     click('Statistics')
     click('Laboratory')
     assert 'Blood glucose' in p.inner_text('main')
