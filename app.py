@@ -1,3 +1,4 @@
+import datetime
 import threading
 import backups, documents, outlook
 from register import aliases, assign_patient_numbers
@@ -59,9 +60,12 @@ def prepare_email(path,payload,version):
         row=con.execute('SELECT content FROM register WHERE id=1').fetchone()
         db=json.loads(crypt(row[0],False))
         require(str(db['version'])==version,'Register changed. Reopen the patient and review your selection.')
-        recipient,files=documents.mail_selection(con,db,json.loads(payload),crypt)
+        request=json.loads(payload)
+        recipient,files=documents.mail_selection(con,db,request,crypt)
+        name=' '.join(db['patients'][request['pid']]['name'].split())
+        subject=f"Medical Records - {name} - {datetime.date.today().isoformat()}"
     try:
-        outlook.draft(recipient,files)
+        outlook.draft(recipient,files,subject)
     except Exception as exc:
         raise ValueError('Could not confirm the Outlook draft. Check classic Outlook and Drafts before retrying.') from exc
     return dict(ok=True)

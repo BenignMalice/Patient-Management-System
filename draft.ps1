@@ -4,7 +4,7 @@ $app = New-Object -ComObject Outlook.Application
 $mail = $app.CreateItem(0)
 $mail.BodyFormat = 1
 $mail.Sensitivity = 3
-$mail.Subject = 'Confidential documents for review'
+$mail.Subject = $request.subject
 $mail.Body = 'Please review the attached documents in confidence.'
 $null = $mail.Recipients.Add($request.recipient)
 foreach ($file in $request.paths) {

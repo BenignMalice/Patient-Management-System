@@ -1,6 +1,7 @@
 from pathlib import Path
 from unittest import TestCase
 from unittest.mock import patch
+import datetime
 import tempfile
 import json
 import app
@@ -59,7 +60,8 @@ class DocumentTest(TestCase):
                 app.update(path,'email',json.dumps(req),'3')
             draft.assert_not_called()
             app.update(path,'email',json.dumps(req),'3')
-            draft.assert_called_once_with(req['recipient'],[(base+' (2).pdf',second)])
+            draft.assert_called_once_with(req['recipient'],[(base+' (2).pdf',second)],
+                                          f'Medical Records - Darryl Test - {datetime.date.today().isoformat()}')
             data.update(name='Darryl / Test',id=v['id'],pid=v['pid'])
             updated=app.update(path,'save',json.dumps(data),'3')
             self.assertTrue(updated['visits'][0]['documents'][0]['filename'].startswith('Darryl _ Test - '))

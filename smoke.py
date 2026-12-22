@@ -5,7 +5,7 @@ from playwright.sync_api import sync_playwright
 app.crypt=lambda data,protect:data
 app.outlook.send=lambda job:'mock'
 drafts=[]
-app.outlook.draft=lambda recipient,files:drafts.append((recipient,files))
+app.outlook.draft=lambda recipient,files,subject:drafts.append((recipient,files,subject))
 with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite') as s, sync_playwright() as pw:
     cloud=Path(tmp)/'Synthetic OneDrive'
     cloud.mkdir()
@@ -111,11 +111,13 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     click('Close')
     click('Email documents to manager')
     assert p.get_by_text('Open Outlook draft').is_disabled()
-    p.fill('#recipient','manager@example.org')
+    assert p.input_value('#recipient')=='dms.mia.somalia@mssteam.net'
+    subject='Medical Records - Mohammed Van Holt - '+p.evaluate('today()')
+    assert subject in p.inner_text('dialog')
     p.check('[name=mailfile]')
     click('Open Outlook draft')
     p.locator('dialog').wait_for(state='hidden')
-    assert drafts[0][0]=='manager@example.org' and drafts[0][1][0][0]==filename
+    assert drafts[0][0]=='dms.mia.somalia@mssteam.net' and drafts[0][2]==subject and drafts[0][1][0][0]==filename
     click('Backups')
     click('Back up now')
     p.get_by_text('Encrypted copy saved locally.',exact=False).wait_for()

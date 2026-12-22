@@ -56,9 +56,9 @@ Each saved document stays with its visit, including when a patient file is linke
 
 ## Email selected documents to a manager
 
-Open a patient with saved documents, choose **Email documents to manager**, enter one authorised manager email address and tick the desired attachments across that patient's visits. No files are preselected. The combined limit is 15 MB before email encoding. Mailbox limits can be lower.
+Open a patient with saved documents, choose **Email documents to manager**, verify the prefilled manager email address (dms.mia.somalia@mssteam.net) and tick the desired attachments across that patient's visits. No files are preselected. The combined limit is 15 MB before email encoding. Mailbox limits can be lower.
 
-**Open Outlook draft** uses classic Outlook for Windows and requires an approved PowerShell configuration, as with calendar integration. Verify the sending account, recipient, patient, attachments and any required organisational email encryption before sending manually in Outlook. The subject and message are generic. Filenames contain identifying patient information. Outlook's Confidential flag does not encrypt email. Practice and mobile previews never email files.
+**Open Outlook draft** uses classic Outlook for Windows and requires an approved PowerShell configuration, as with calendar integration. Verify the sending account, recipient, patient, attachments and any required organisational email encryption before sending manually in Outlook. The subject uses Medical Records - Patient Name - YYYY-MM-DD with the local date when the draft is created. Both subject and filenames identify the patient and may appear in message notifications. Outlook's Confidential flag does not encrypt email. Practice and mobile previews never email files.
 
 The app creates temporary decrypted files inside the current user's local application data directory, attaches copies to a saved Outlook draft and cleans up the temporary directory on normal return. An interruption may leave temporary files. The Outlook draft, synchronised mailbox copies and downloads are outside register protection. Check Drafts if Outlook does not appear before trying again.
 

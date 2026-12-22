@@ -166,12 +166,14 @@ function nameDemoFiles(pid){
     }
   }
 }
+const mailSubject=p=>'Medical Records - '+p.name.trim().replace(/\s+/g,' ')+' - '+today()
 function emailPicker(){
   const p=db.patients[patient]
   const items=mine(patient).flatMap(v=>filesFor(v).map(f=>({v,f})))
   modal('<h2>Email documents to manager</h2><p>'+esc(p.name)+' · '+esc(p.patientNumber)+'</p>'+
-    (db.practice?'<p>Practice preview only. Use a fictional address. No email will be created.</p>':'<p>Check that the manager is authorised and the mailbox is approved for patient records. Names and MSS numbers appear in attachment filenames.</p>')+
-    '<label>Manager email address<input type="email" required id="recipient" autocomplete="off" placeholder="manager@example.org"></label>'+
+    (db.practice?'<p>Practice preview only. No email will be created.</p>':'<p>Check that the manager is authorised and the mailbox is approved for patient records. Names and MSS numbers appear in attachment filenames.</p>')+
+    '<label>Manager email address<input type="email" required id="recipient" autocomplete="off" value="dms.mia.somalia@mssteam.net"></label>'+
+    '<p>Subject<br><b>'+esc(mailSubject(p))+'</b></p>'+
     '<p>Select documents from this patient’s visits. Maximum 15 MB combined.</p><div class="file-options">'+
     items.map(({v,f})=>`<label><input type="checkbox" name="mailfile" value="${esc(f.id)}"><span>${esc(f.filename)}<br><small>Visit ${esc(v.date)} · ${Math.ceil(f.size/1024)} KB</small></span></label>`).join('')+
     '</div><p id="totalSize"></p><div class="actions">'+btn('close','Cancel')+btn('draftEmail',db.practice?'Preview email':'Open Outlook draft','','primary')+'</div>')
@@ -193,7 +195,7 @@ async function draftEmail(){
   if(!ids.length)throw Error('Select at least one document.')
   if(db.practice){
     const selected=mine(patient).flatMap(filesFor).filter(f=>ids.includes(f.id))
-    modal('<h2>Practice email preview</h2><p>To '+esc(recipient)+'</p><b>Confidential documents for review</b><p>Please review the attached documents in confidence.</p><ul>'+
+    modal('<h2>Practice email preview</h2><p>To '+esc(recipient)+'</p><b>'+esc(mailSubject(db.patients[patient]))+'</b><p>Please review the attached documents in confidence.</p><ul>'+
       selected.map(f=>'<li>'+esc(f.filename)+'</li>').join('')+'</ul><p>No draft created or email sent.</p>'+btn('close','Close'))
     return
   }
