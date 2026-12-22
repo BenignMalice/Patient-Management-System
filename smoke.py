@@ -231,7 +231,10 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     assert drafts[1][1]==[] and drafts[1][2]=='MSS SITREP - 23/12/2026'
     assert 'Total visits: 2' in drafts[1][3]
     click('Patient register')
-    for q in ['PAT-000001','pat000001','MSS20261222.01RD','MSS20261223.01E']:
+    p.fill('#search','00123')
+    assert p.locator('#results tbody tr').count()==1
+    assert 'Company no. 00123' in p.inner_text('#results')
+    for q in ['00123','PAT-000001','pat000001','MSS20261222.01RD','MSS20261223.01E']:
         p.fill('#search',q)
         click('Mohammed Van Holt')
         assert 'Patient PAT-000001' in p.inner_text('main')

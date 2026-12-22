@@ -28,7 +28,7 @@ The main page shows today's visits using the local visit date. The total include
 
 ## Incomplete records
 
-The main page shows the computer’s local date (22 December 2026) and a live 24-hour clock. The register opens with patient names hidden. Search by name, company, PAT or MSS number. Clear the search or return to the register to hide results. Scheduled today opens today’s planned follow-ups in the calendar.
+The main page shows the computer’s local date (22 December 2026) and a live 24-hour clock. The register opens with patient names hidden. Search by name, company, company number, PAT or MSS number. Company numbers match across all visits, including those with previous employers. Clear the search or return to the register to hide results. Scheduled today opens today’s planned follow-ups in the calendar.
 
 Open **Companies** and search or expand a company to see its patients. Each file appears once per company with its visit count and most recent visit there. If the company changed between visits, either group opens the same full record. Visits without a company appear under Unassigned.
 
@@ -40,7 +40,7 @@ The reminders check name, birth date, gender, country, company, SLS company numb
 
 Each patient file receives a permanent number such as PAT-000001 on first save. Numbers increase across all dates within that register. Older files are numbered automatically on opening the updated app. Excel imports also receive a number for each distinct file. The original MSS numbers, scheduled visits and attachments remain linked through the existing patient file.
 
-Find the person by PAT number, any linked MSS number, company or name. Choose New Visit to issue a fresh MSS number under the same PAT number. Choose Follow up on an existing visit to reuse its MSS number. Corrections to names and other details do not change either number.
+Find the person by PAT number, any linked MSS number, company number, company or name. Choose New Visit to issue a fresh MSS number under the same PAT number. Choose Follow up on an existing visit to reuse its MSS number. Corrections to names and other details do not change either number.
 
 Different files may belong to the same person. Verify identity before using Link another file. Open the file whose patient number and demographics should be kept, then search for the duplicate by name, PAT number or full MSS number. After confirmation, all visits move to the open file. Former patient numbers remain searchable and are never reassigned by the running register. Linking cannot be undone in the app. When restoring older backups, reconcile patient and MSS numbers issued after the backup before resuming data entry.
 

@@ -237,7 +237,7 @@ window.addEventListener('focus',updateDashboard)
 
 function home(){
   page(`<div class="register-title"><h1>Patient register</h1><div class="local-time"><span id="today"></span><time id="clock" aria-label="Local time"></time></div></div>
-    <section class="lookup"><div class="search-row"><label><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6"/></svg><input type="search" aria-label="Find a patient" id="search" autocomplete="off" placeholder="Name, company or ID" title="Search by name, company, PAT or MSS number"></label>
+    <section class="lookup"><div class="search-row"><label><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6"/></svg><input type="search" aria-label="Find a patient" id="search" autocomplete="off" placeholder="Name, company or number" title="Search by name, company, company number, PAT or MSS number"></label>
     ${btn('new','＋ New patient','','primary')}</div>
     <p id="count" role="status"></p><div id="results"></div></section>`+
   (!db.lists.country?'<section><h2>Set up your register</h2><p>Import the original workbook before adding visits, or load only the country and staff lists for testing.</p>'+btn('setup','Choose workbook')+'</section>':'')+
@@ -271,10 +271,12 @@ function results(){
   }
   const rows=[]
   for(const [id,vs] of groups){
-    const p=db.patients[id], hit=vs.find(v=>[v.company,v.number].some(x=>x.toLowerCase().includes(q)))
+    const p=db.patients[id]
+    const hit=vs.find(v=>String(v.employee??'').trim().toLowerCase()===q)
+      ||vs.find(v=>[v.company,v.number,v.employee].some(x=>String(x??'').toLowerCase().includes(q)))
     if(!hit&&!matches(q,p))continue
     const v=hit||vs[0]
-    rows.push([btn('patient',p.name,id)+'<br>'+tag(p.patientNumber),esc(v.company),esc(v.number),esc(dashboardDate(v.date)),vs.length,vs.some(x=>x.review)?tag('Review',true):tag(v.kind)])
+    rows.push([btn('patient',p.name,id)+'<br>'+tag(p.patientNumber),esc(v.company)+(v.employee?'<br><small>Company no. '+esc(v.employee)+'</small>':''),esc(v.number),esc(dashboardDate(v.date)),vs.length,vs.some(x=>x.review)?tag('Review',true):tag(v.kind)])
   }
   $('#count').textContent=rows.length?rows.length+' patient '+(rows.length===1?'file':'files')+' · Select a name to view all visits':''
   $('#results').innerHTML=rows.length?table(['Name / patient no.','Company','MSS number','Visit date','Visits','Status'],rows):'<p>No matching files.</p>'
