@@ -168,9 +168,15 @@ class Gate:
                 before=int(query.get('before') or 2**62)
                 term=query.get('term','').casefold().strip()
                 rows=[]
+                names=None
                 for i,blob in con.execute('SELECT id,content FROM activity WHERE id<? ORDER BY id DESC',(before,)):
                     entry=decode(blob,crypt)
-                    if term in ' '.join(entry.values()).casefold():
+                    # Legacy activity can identify a file, but cannot prove its name at that time.
+                    number=entry['target'].split(' · ')[0]
+                    if 'patientName' not in entry and re.fullmatch(r'PAT-\d+',number):
+                        if names is None:names=patient_names(con,crypt)
+                        if number in names:entry['currentName']=names[number]
+                    if not term or term in search_text(entry):
                         rows.append(dict(entry,id=i))
                         if len(rows)>50:break
                 if not query.get('before'):record(con,crypt,actor,'Viewed audit')
@@ -178,12 +184,27 @@ class Gate:
             if action=='view':
                 data=json.loads(payload)
                 require(data.get('event') in VIEWS,'Unknown view.')
-                record(con,crypt,actor,data['event'],str(data.get('target',''))[:100])
+                target=str(data.get('target',''))[:100]
+                person=patient_names(con,crypt).get(target,'') if target.startswith('PAT-') else ''
+                record(con,crypt,actor,data['event'],target,patientName=person)
                 return None,dict(ok=True)
             return actor,None
 
 
-# Only field names and the explanation go into the audit, never the clinical values.
+def search_text(entry):
+    values=[v for v in entry.values() if isinstance(v,str)]
+    for item in entry.get('changes',[]):
+        values.extend(item.values())
+        if item['field'] in ('Visit date','Date of birth','Follow-up date'):
+            values.extend('/'.join(item[k].split('-')[::-1]) for k in ('before','after'))
+    return ' '.join(values).casefold()
+
+def patient_names(con,crypt):
+    row=con.execute('SELECT content FROM register WHERE id=1').fetchone()
+    if not row:return {}
+    return {p['patientNumber']:p['name'] for p in decode(row[0],crypt)['patients'].values() if 'patientNumber' in p}
+
+# Keep original values in the encrypted activity table, separate from the clinical API.
 FIELD_NAMES={
     'firstName': 'First name',
     'lastName': 'Last name',
@@ -214,11 +235,26 @@ FIELD_NAMES={
     'followDate': 'Follow-up date',
 }
 
+def change(field,before,after,context=''):
+    return dict(field=field,before=before,after=after,context=context)
+
+def lab_changes(old,new):
+    changes=[]
+    for index in range(max(len(old),len(new))):
+        a=old[index] if index<len(old) else {}
+        b=new[index] if index<len(new) else {}
+        context=f"Row {index+1} · {a.get('test') or b.get('test')}"
+        for key,label in [('test','Lab test'),('value','Lab result'),('unit','Lab unit'),('range','Lab reference range')]:
+            if a.get(key,'')!=b.get(key,''):
+                changes.append(change(label,a.get(key,''),b.get(key,''),context))
+    return changes
+
 def explanation(data,changed):
     reason=data.get('editReason')
     if not isinstance(reason,str) or len(reason)>500 or not any(c.isalnum() for c in reason):
         raise ValueError('Explain why you are editing this record (up to 500 characters).')
-    return dict(reason=' '.join(reason.split()),fields=', '.join(changed) or 'No field values changed')
+    labels=dict.fromkeys(item['field'] for item in changed)
+    return dict(reason=' '.join(reason.split()),fields=', '.join(labels) or 'No field values changed',changes=changed)
 
 def visit_edit(data,previous,patient,old,new,attached):
     changed=[]
@@ -228,14 +264,17 @@ def visit_edit(data,previous,patient,old,new,attached):
             previous=dict(previous,firstName=parts[0] if parts else '',lastName=' '.join(parts[1:]))
         for key in ('firstName','lastName','dob','gender','country','email','phone'):
             if (previous.get(key) or '')!=(patient.get(key) or ''):
-                changed.append(FIELD_NAMES[key])
-        if previous['name']!=patient['name'] and not any(x in changed for x in ('First name','Last name')):
-            changed.append('Patient name')
+                changed.append(change(FIELD_NAMES[key],previous.get(key) or '',patient.get(key) or ''))
+        if previous['name']!=patient['name'] and not any(x['field'] in ('First name','Last name') for x in changed):
+            changed.append(change('Patient name',previous['name'],patient['name']))
     if data.get('id'):
         for key in (*fields,'followDate'):
             if (old.get(key) or '')!=(new.get(key) or ''):
-                changed.append(FIELD_NAMES[key])
-        if attached:changed.append('Documents')
+                if key=='followDate' and bool(old.get(key))!=bool(new.get(key)):
+                    changed.append(change('Follow-up required','Yes' if old.get(key) else 'No','Yes' if new.get(key) else 'No'))
+                changed.append(change(FIELD_NAMES[key],old.get(key) or '',new.get(key) or ''))
+        if attached:
+            changed.append(change('Documents',str(len(old.get('documents',[]))),str(len(old.get('documents',[]))+len(attached)),'File count'))
     return explanation(data,changed) if changed or data.get('id') else {}
 
 def log_change(con,crypt,actor,action,payload,db,details):
@@ -244,6 +283,7 @@ def log_change(con,crypt,actor,action,payload,db,details):
            'lab-order':'Confirmed lab order','confirm-labs':'Saved reviewed lab results',
            'temperatures':'Saved temperatures','merge':'Linked patient files'}.get(action)
     def reference(v):
+        details['patientName']=db['patients'][v['pid']]['name']
         return db['patients'][v['pid']]['patientNumber']+' · '+v['number']+' · '+'/'.join(v['date'].split('-')[::-1])
     if action in ('save','save-files'):
         if action=='save-files':
@@ -263,10 +303,14 @@ def log_change(con,crypt,actor,action,payload,db,details):
     elif action in ('confirm-labs','merge','lab-order','temperatures'):
         data=json.loads(payload)
         if action=='confirm-labs':
-            target=reference(next(v for v in db['visits'] if v['id']==data['visit']))
+            visit=next(v for v in db['visits'] if v['id']==data['visit'])
+            report=next(d for d in visit['documents'] if d['id']==data['document'])
+            target=reference(visit)+' · '+report['filename']
         elif action=='merge':
+            details['patientName']=db['patients'][data['target']]['name']
             target=db['patients'][data['target']]['patientNumber']
         else:
+            if action=='lab-order':details['patientName']=db['patients'][data['pid']]['name']
             target=(db['patients'][data['pid']]['patientNumber']+' · ' if 'pid' in data else '')+'/'.join(data['day'].split('-')[::-1])
     if event:
         record(con,crypt,actor,event,target,**details)

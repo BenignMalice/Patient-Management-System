@@ -107,12 +107,27 @@ function editStaff(op,id){
     }catch(err){fail(err)}finally{e.target.disabled=false}
   }
 }
+function auditEdit(row){
+  const person=row.patientName||row.currentName
+  const heading=person?'<p class="audit-patient"><b>'+(row.patientName?'Patient':'Current patient name')+'</b> · '+esc(person)+'</p>':''
+  const value=(field,x)=>{
+    if(x===''||x==null)return '<em>Blank</em>'
+    const date=['Date of birth','Visit date','Follow-up date'].includes(field)
+    return esc(date?displayDate(x):x)
+  }
+  const details=(row.changes||[]).map(c=>
+    '<div class="audit-change"><b>'+esc(c.field)+'</b>'+(c.context?' · '+esc(c.context):'')+
+    '<div class="audit-values"><div><small>Original</small><div>'+value(c.field,c.before)+'</div></div>'+
+    '<div><small>Changed to</small><div>'+value(c.field,c.after)+'</div></div></div></div>').join('')
+  const legacy=row.changes===undefined?'<small>Original and revised values were not recorded for this entry.</small>':''
+  return heading+esc(row.target)+(row.reason?'<p><b>Reason</b> · '+esc(row.reason)+'</p>'+
+    (details||'<p><b>Changed fields</b> · '+esc(row.fields)+'</p>'+legacy):'')
+}
 async function activityAudit(before=0,term=''){
   const {rows,more}=await staffCall('audit',{before,term})
-  modal('<h2>Activity audit</h2><label>Search by staff, action, changed field, reason, PAT or MSS number<input id="auditQuery" value="'+esc(term)+'" type="search" autocomplete="off"></label>'+
+  modal('<h2>Activity audit</h2><label>Search by patient, staff, field, value, reason or number<input id="auditQuery" value="'+esc(term)+'" type="search" autocomplete="off"></label>'+
     '<div class="actions"><button id="auditSearch">Search activity</button>'+btn('close','Close')+'</div><div class="account-list">'+
-    (rows.map(r=>'<article><b>'+esc(r.name)+'</b> · '+esc(r.action)+'<br>'+esc(r.target)+
-      (r.reason?'<p><b>Changed fields</b> · '+esc(r.fields)+'</p><p><b>Reason</b> · '+esc(r.reason)+'</p>':'')+'<br><small>'+esc(displayStamp(r.at)+r.at.slice(16,19)+' · '+r.desk+' · '+r.role)+'</small></article>').join('')||'<p>No matching activity.</p>')+
+    (rows.map(r=>'<article><b>'+esc(r.name)+'</b> · '+esc(r.action)+'<br>'+auditEdit(r)+'<br><small>'+esc(displayStamp(r.at)+r.at.slice(16,19)+' · '+r.desk+' · '+r.role)+'</small></article>').join('')||'<p>No matching activity.</p>')+
     '</div>'+(more?'<button id="older">Older entries</button>':''))
   dialog.scrollTop=0
   $('#auditSearch').onclick=()=>activityAudit(0,$('#auditQuery').value).catch(fail)

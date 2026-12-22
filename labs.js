@@ -188,8 +188,11 @@ function orderLabs(day,queue=[]){
     try{
       const editReason=readReason('orderReason')
       if(db.demo){
+        const order=keys=>keys.map((key,i)=>(i+1)+'. '+(files.find(f=>f.id===key)?.filename||key)).join('\n')
+        const before=order(demoOrders.get(pid+':'+day)||[])
         demoOrders.set(pid+':'+day,ids)
-        noteView('Confirmed lab order',db.patients[pid].patientNumber,editReason,'Lab report order')
+        noteView('Confirmed lab order',db.patients[pid].patientNumber,editReason,'Lab report order',
+          [{field:'Lab report order',before,after:order(ids)}])
       }else await api('lab-order',JSON.stringify({pid,day,ids,confirmed:true,editReason}))
       if(!dialog.open||!list.isConnected)return
       historyPage(pid)
@@ -317,7 +320,15 @@ async function reviewLab(id,remaining=[]){
       const editReason=readReason('labReason')
       if(db.demo){
         if(data.some(r=>!r.test||!r.value))throw Error('Enter each test name and result.')
-        noteView('Saved reviewed lab results',db.patients[v.pid].patientNumber+' · '+v.number,editReason,'Laboratory results')
+        const changes=[]
+        const previous=f.labs?.rows||[]
+        if(f.labs)for(let i=0;i<Math.max(previous.length,data.length);i++){
+          const a=previous[i]||{},b=data[i]||{}
+          for(const [k,field] of Object.entries(labFields)){
+            if((a[k]||'')!==(b[k]||''))changes.push({field,context:'Row '+(i+1)+' · '+(a.test||b.test),before:a[k]||'',after:b[k]||''})
+          }
+        }
+        noteView('Saved reviewed lab results',db.patients[v.pid].patientNumber+' · '+v.number,editReason,'Laboratory results',changes)
         f.labs={rows:data,confirmedAt:today()+'T'+new Date().toTimeString().slice(0,5)}
       }else await api('confirm-labs',JSON.stringify({pid:v.pid,visit:v.id,document:id,confirmed:true,rows:data,editReason}))
       if(active()){

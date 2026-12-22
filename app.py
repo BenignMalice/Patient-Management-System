@@ -52,7 +52,7 @@ def calendar_update(path,visit_id,version,actor=None):
             current.pop('calendarPending',None)
             outlook.schedule(latest)
             if actor:
-                access.record(con,crypt,actor,'Synced Outlook appointment',current['number'])
+                access.record(con,crypt,actor,'Synced Outlook appointment',current['number'],patientName=latest['patients'][current['pid']]['name'])
             con.execute('UPDATE register SET content=? WHERE id=1',(crypt(json.dumps(latest).encode(),True),))
             return dict(ok=not current.get('calendarPending'))
 
@@ -72,7 +72,7 @@ def prepare_email(path,payload,version,remote=False,actor=None):
             subject=f"Medical Records - {name} - {datetime.date.today():%d/%m/%Y}"
         if actor:
             target='/'.join(request['sitrep'].split('-')[::-1]) if 'sitrep' in request else db['patients'][request['pid']]['patientNumber']+' · '+str(len(files))+' documents'
-            access.record(con,crypt,actor,'Requested SITREP draft' if 'sitrep' in request else 'Requested medical records draft',target)
+            access.record(con,crypt,actor,'Requested SITREP draft' if 'sitrep' in request else 'Requested medical records draft',target,patientName='' if 'sitrep' in request else name)
             con.commit()
     if remote:
         if 'sitrep' in request:
@@ -111,7 +111,7 @@ def update(path, action, payload, version,remote=False,actor=None):
             blob=documents.retrieve(con,db,key,crypt)
             if actor:
                 v,d=next((v,d) for v in db['visits'] for d in v.get('documents',[]) if d['id']==key)
-                access.record(con,crypt,actor,'Opened '+d['category'],db['patients'][v['pid']]['patientNumber']+' · '+v['number'])
+                access.record(con,crypt,actor,'Opened '+d['category'],db['patients'][v['pid']]['patientNumber']+' · '+v['number'],patientName=db['patients'][v['pid']]['name'])
             return blob
         details={}
         if action!='load':
@@ -132,19 +132,18 @@ def update(path, action, payload, version,remote=False,actor=None):
                     db=aliases(data) if action=='masked' else data
             elif action=='lab-order':
                 data=json.loads(payload)
-                if documents.confirm_lab_order(db,data):
-                    details=access.explanation(data,['Lab report order'])
+                previous=documents.confirm_lab_order(db,data)
+                if previous:
+                    names={d['id']:d.get('filename',d['id']) for v in db['visits'] if v['pid']==data['pid']
+                           for d in v.get('documents',[])}
+                    def order(ids):
+                        return '\n'.join(f'{i}. {names.get(key,key)}' for i,key in enumerate(ids,1))
+                    details=access.explanation(data,[access.change('Lab report order',order(previous),order(data['ids']))])
             elif action=='confirm-labs':
                 data=json.loads(payload)
                 previous=documents.confirm_labs(db,data)
                 if previous is not None:
-                    old=previous['rows']
-                    new=data['rows']
-                    changed=['Lab result rows'] if len(old)!=len(new) else []
-                    for key,label in [('test','Lab test'),('value','Lab result'),('unit','Lab unit'),('range','Lab reference range')]:
-                        if any(a[key]!=b[key] for a,b in zip(old,new)):
-                            changed.append(label)
-                    details=access.explanation(data,changed)
+                    details=access.explanation(data,access.lab_changes(previous['rows'],data['rows']))
             elif action=='temperatures':
                 data=json.loads(payload)
                 sitrep.save_readings(db,data['day'],data['readings'])
@@ -153,7 +152,10 @@ def update(path, action, payload, version,remote=False,actor=None):
             elif action in ('save','save-files','merge'):
                 data,files=documents.unpack_visit(payload) if action=='save-files' else (json.loads(payload),[])
                 if action=='merge':
-                    details=access.explanation(data,['Linked patient files'])
+                    def file_label(key):
+                        person=db['patients'][data[key]]
+                        return person['name']+' · '+person['patientNumber']
+                    details=access.explanation(data,[access.change('Linked patient files',file_label('source'),file_label('target'),'Visit ownership')])
                     merge(db,data)
                 else:
                     previous=db['patients'].get(data.get('pid'))

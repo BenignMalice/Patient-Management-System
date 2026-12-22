@@ -28,7 +28,9 @@ Every role, including Manager and Admin, must enter **Reason for edit** when sav
 
 A new visit or follow-up needs a reason only if it changes the shared patient details. Adding a document directly or recording initial lab results is logged separately and requires no correction reason.
 
-The clinic checks the submitted edit and saves the explanation and changed field names with the record in one transaction. Managers and administrators can search **Activity audit** for the explanation or a field such as **Chief complaint**. The audit shows field names without copying the old or new clinical values. Earlier entries have no retroactive reasons. Use this version on both desks.
+The clinic checks edits against the saved record and saves the audit in the same transaction. Open **Activity audit** as Manager or Admin to see the staff member, patient name, PAT and visit references, reason and each field’s **Original** and **Changed to** values. Blank marks an empty field. A second correction starts from the preceding saved value. Search by patient name, number, field, value or explanation. Lab corrections include the row and test. File additions show the change in document count.
+
+The audit now contains confidential clinical history. Protect both the register and its backups. The patient name is captured at the time of each action. Older events with a matching PAT number may show **Current patient name**. Historical values and reasons that were never captured are unavailable. Use this version on both desks.
 
 ## Try it first
 

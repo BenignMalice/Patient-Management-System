@@ -130,11 +130,25 @@ class Access(TestCase):
         self.assertEqual(rows[0]['fields'],'First name, Chief complaint')
         self.assertEqual(rows[0]['reason'],'Corrected transcription')
         self.assertEqual(rows[0]['role'],'Manager')
-        self.assertNotIn('Private update',json.dumps(rows))
+        self.assertEqual(rows[0]['patientName'],'Revised Example')
+        self.assertEqual(rows[0]['changes'],[
+            dict(field='First name',before='Demo',after='Revised',context=''),
+            dict(field='Chief complaint',before='Original complaint',after='Private update',context='')])
+        self.assertEqual(self.call('audit',manager,term='Original complaint')['rows'][0]['id'],rows[0]['id'])
+        self.assertNotIn('Original complaint',json.dumps(result))
+        self.assertNotIn('changes',result['visits'][0])
+        self.assertNotIn(b'Original complaint',self.path.read_bytes())
+        original_event=self.call('audit',manager,term='Demo Example')['rows'][0]
+        self.assertEqual(original_event['patientName'],'Demo Example')
+        self.assertEqual(original_event['action'],'Registered patient')
+        with self.assertRaises(access.Denied):
+            self.call('audit',staff,term='Original complaint')
         self.assertIn(original['number'],rows[0]['target'])
         save(staff,2,id='',parent=original['id'],firstName='Revised',phone='123',editReason='Updated contact')
         entry=self.call('audit',manager,term='Updated contact')['rows'][0]
         self.assertEqual(entry['fields'],'Phone number')
+        self.assertEqual(entry['changes'][0]['before'],'')
+        self.assertEqual(entry['changes'][0]['after'],'123')
         self.assertEqual(entry['action'],'Recorded follow-up')
         self.assertEqual(entry['role'],'Staff')
         save(self.owner,3,id='',firstName='Revised',phone='123')
@@ -155,4 +169,28 @@ class Access(TestCase):
         with self.assertRaisesRegex(ValueError,'Explain why'):
             update('confirm-labs',3,req)
         update('confirm-labs',3,dict(req,editReason='Report rechecked'))
-        self.assertEqual(self.call('audit',self.owner,term='Report rechecked')['rows'][0]['fields'],'Lab result')
+        entry=self.call('audit',self.owner,term='Report rechecked')['rows'][0]
+        self.assertEqual(entry['fields'],'Lab result')
+        self.assertEqual(entry['patientName'],'Example')
+        self.assertEqual(entry['changes'],[dict(field='Lab result',before='1',after='2',context='Row 1 · Example')])
+        self.call('view',self.owner,event='Opened patient',target=entry['target'].split(' · ')[0])
+        self.assertEqual(self.call('audit',self.owner,term='Opened patient')['rows'][0]['patientName'],'Example')
+
+    def test_history_is_a_snapshot(self):
+        actor=self.call('save',self.owner)
+        data=dict(firstName='Jane',lastName='Demo',company='CTG',country='',date='2026-03-02',
+                  complaint='Test',kind='Medical',dob='1980-04-01')
+        def write(version):
+            return app.update(self.path,'save',json.dumps(data),str(version),actor=actor)
+        v=write(0)['visits'][0]
+        data.update(pid=v['pid'],id=v['id'],editReason='Spelling',firstName='Janet',dob='1980-04-02')
+        write(1)
+        data.update(firstName='Jean',dob='',editReason='Verified particulars')
+        write(2)
+        newer,older=self.call('audit',self.owner,term='Edited visit')['rows']
+        self.assertEqual(older['patientName'],'Janet Demo')
+        self.assertEqual(newer['patientName'],'Jean Demo')
+        self.assertEqual(newer['changes'][0]['before'],older['changes'][0]['after'])
+        self.assertEqual(older['changes'][0]['before'],'Jane')
+        self.assertEqual(newer['changes'][1]['after'],'')
+        self.assertEqual(self.call('audit',self.owner,term='01/04/1980')['rows'][0]['id'],older['id'])

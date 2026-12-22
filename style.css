@@ -301,3 +301,12 @@ dialog:has(.lab-review){width:min(1210px,96%)}
   .annual-table :is(td,th){padding:10px 2px;overflow-wrap:anywhere}
   .annual-table :is(td,th):first-child{width:27%}
 }
+
+.audit-patient{margin:7px 0 2px}
+.audit-change{padding:8px 0}
+.audit-values{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:5px}
+.audit-values>div{padding:10px;background:#f0f3f7;border-radius:7px;white-space:pre-wrap}
+.audit-values>div+div{background:#e5f6f1}
+.audit-values small{display:block;font-weight:600;margin-bottom:4px;color:#324e62}
+.audit-values em{color:#526273}
+@media(max-width:500px){.audit-values{grid-template-columns:1fr}}

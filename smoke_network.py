@@ -105,6 +105,8 @@ with ExitStack() as stack:
     assert 'Test Manager' in b.inner_text('.account-list')
     assert 'Chief complaint' in b.inner_text('.account-list')
     assert 'Corrected triage transcription' in b.inner_text('.account-list')
+    assert 'Demo' in b.inner_text('.audit-patient')
+    assert b.locator('.audit-values > div > div').all_inner_texts()==['Example','Correction']
     click(b,'Close')
     click(b,'Yearly & custom')
     b.select_option('#periodYear','2025')
