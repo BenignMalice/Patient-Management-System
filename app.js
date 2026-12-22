@@ -70,10 +70,66 @@ function numberMatch(q,p){
   return key.startsWith('PAT')&&[p.patientNumber,...(p.formerNumbers||[])].some(n=>n.replace('-','').startsWith(key))
 }
 const matches=(q,p)=>numberMatch(q,p)||norm(p.name).includes(norm(q))||similar(q,p.name)||similar(p.name,q)
+function missingDetails(v,includePatient=true){
+  const p=db.patients[v.pid], gaps=[]
+  const blank=x=>!String(x??'').trim()
+  if(includePatient){
+    if(blank(p.name))gaps.push(['firstName','Name'])
+    if(blank(p.dob))gaps.push(['dob','Date of birth'])
+    if(blank(p.gender))gaps.push(['gender','Gender'])
+    if(blank(p.country))gaps.push(['country','Country'])
+  }
+  if(blank(v.company))gaps.push(['companyChoice','Company'])
+  if(isSLS(v.company)&&blank(v.employee))gaps.push(['employee','SLS company number'])
+  for(const key of ['date','arrival','discharge','kind','priority','complaint','diagnosis','treatment']){
+    if(blank(v[key]))gaps.push([key,labels[key]])
+  }
+  if(blank(v.consultant)&&blank(v.nurse))gaps.push(['consultant','Consultant or RN / ALS / ILS'])
+  return gaps
+}
+function incompleteNotice(){
+  const checked=new Set(),issues=[]
+  for(const v of sorted(db.visits)){
+    const gaps=missingDetails(v,!checked.has(v.pid))
+    checked.add(v.pid)
+    if(gaps.length)issues.push({v,gaps})
+  }
+  if(!issues.length)return ''
+  const count=new Set(issues.map(i=>i.v.pid)).size
+  return `<details id="incomplete"><summary>${count} incomplete patient ${count===1?'file':'files'} · Review missing details</summary><label class="gap-filter">Filter incomplete records<input id="gapFilter" type="search" placeholder="Name, number or missing detail" autocomplete="off"></label><p id="noGaps" hidden>No matching incomplete records.</p><div class="gap-list">${issues.map(({v,gaps})=>{
+    const p=db.patients[v.pid]
+    return `<article><div><b>${esc(p.name)} · ${esc(p.patientNumber)}</b><br><small>${esc(v.date)} · ${esc(v.number)} · ${esc(v.company)}</small><p>Missing — ${esc(gaps.map(g=>g[1]).join(', '))}</p></div>${btn('completeVisit','Complete record',v.id)}</article>`
+  }).join('')}</div></details>`
+}
+function completeVisit(id){
+  const v=db.visits.find(x=>x.id===id)
+  form(v.pid,id)
+  const gaps=missingDetails(v)
+  const el=$('form').elements
+  for(const [key] of gaps)el.namedItem(key)?.classList.add('needs-detail')
+  if(gaps.length){
+    const first=el.namedItem(gaps[0][0])
+    first.focus({preventScroll:true})
+    first.scrollIntoView({block:'center'})
+  }
+}
+
 function home(){
   page(head('Patient register',btn('new','＋ New patient','','primary'))+
+  incompleteNotice()+
   (!db.lists.country?'<section><h2>Set up your register</h2><p>Import the original workbook before adding visits, or load only the country and staff lists for testing.</p>'+btn('setup','Choose workbook')+'</section>':'')+
   `<section><label>Find a patient<input type="search" id="search" autocomplete="off" placeholder="Name, company, PAT or MSS number" value="${esc(query)}"></label><p id="count"></p><div id="results"></div></section>`)
+  const filter=$('#gapFilter')
+  if(filter)filter.oninput=()=>{
+    const term=filter.value.trim().toLowerCase()
+    let shown=0
+    for(const row of document.querySelectorAll('.gap-list article')){
+      row.hidden=!row.textContent.toLowerCase().includes(term)
+      if(!row.hidden)shown++
+    }
+    $('.gap-list').scrollTop=0
+    $('#noGaps').hidden=shown>0
+  }
   $('#search').oninput=e=>{query=e.target.value;results()};results()
 }
 function results(){
@@ -362,7 +418,11 @@ function form(pid='',eid='',fid='',prefill=null){
   }
   choice.onchange=()=>chooseCompany(true)
   chooseCompany(false)
-  $('form').oninput=preview
+  $('form').oninput=e=>{
+    preview()
+    if(e.target.value.trim())e.target.classList.remove('needs-detail')
+    if(el.consultant.value.trim()||el.nurse.value.trim())el.consultant.classList.remove('needs-detail')
+  }
   $('form').onchange=preview
   if(!pid)el.firstName.oninput=el.lastName.oninput=()=>{
     const q=draft().name
@@ -471,6 +531,7 @@ async function action(a,id){
       }else form(v.pid,'',id)
       break
     }
+    case 'completeVisit':completeVisit(id);break
     case 'home':home();break
     case 'setup':setup();break
     case 'lock':lock();break

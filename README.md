@@ -14,6 +14,12 @@ Open **Practice.cmd**. A practice banner should appear. Use fictional details on
 4. Select an existing company or choose **＋ Add new company**, enter the name and save the visit. The register remembers the name for future visits and ignores differences in case or extra spaces. The hidden country and staff lists load from Sheet1. Select the visit type, choose tests or exams, and use semicolons to separate extra procedures. Enter times as HH:MM. For a returning person open their name, then choose **Follow up** on the appropriate visit or **New problem**. The first preserves the episode number. New problems share a daily sequence across companies. Issued numbers stay fixed on edits, including date and employer corrections.
 5. Statistics use inclusive visit dates. Patient files are not verified unique people. Imported free text may combine items or use abbreviations. Reconcile procedure counts before reporting. A blank investigation field indicates no recorded procedure.
 
+## Incomplete records
+
+On Patient register, expand Review missing details. Filter by name, PAT or MSS number, company or missing detail. Complete record opens the specific visit and highlights missing fields. Return to the register after saving to see the updated count. Each file counts once. Shared patient details appear against the most recent visit, while individual visit gaps appear against the affected visit.
+
+The reminders check name, birth date, gender, country, company, SLS company number for SLS only, visit date, arrival and discharge times, visit type, priority, complaint, diagnosis, treatment and at least one consultant or RN / ALS / ILS entry. They do not make optional fields mandatory. Older Excel files can have many reminders because they lacked birth date and gender. Record only confirmed details.
+
 ## Permanent patient numbers and MSS numbers
 
 Each patient file receives a permanent number such as PAT-000001 on first save. Numbers increase across all dates within that register. Older files are numbered automatically on opening the updated app. Excel imports also receive a number for each distinct file. The original MSS numbers, scheduled visits and attachments remain linked through the existing patient file.

@@ -71,3 +71,12 @@ summary{cursor:pointer;color:var(--green)}
   .month-panel p{font-size:13px}.month-panel .row{margin-bottom:8px}
 }
 nav button.active:hover{background:#1b4459;color:white}
+#incomplete{background:#fff5df;border:1px solid #edce92;border-radius:10px;white-space:normal;margin:0 0 16px}
+#incomplete summary{padding:16px;font-weight:600;color:#78470c}
+.gap-list{max-height:48vh;overflow:auto;background:white;border-radius:0 0 10px 10px}
+.gap-list article{border-top:1px solid var(--line);padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.gap-list p{margin:4px 0 0;color:#78470c;font-size:14px}
+.gap-list button{flex-shrink:0;color:var(--green)}
+.needs-detail{border:2px solid #bd7616;background:#fff9ef}
+@media(max-width:600px){.gap-list article{align-items:start;flex-direction:column}}
+.gap-list article[hidden]{display:none}.gap-filter{display:block;padding:0 16px 14px}#noGaps{padding:0 16px}
