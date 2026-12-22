@@ -49,6 +49,22 @@ def save(db, a):
         require(pid in db['patients'], 'Unknown patient.')
     patient = dict(name=name, firstName=first, lastName=last, country=a['country'].strip())
     visits = [x for x in db['visits'] if x['pid']==pid]
+    previous=db['patients'].get(pid,{})
+    dob=a.get('dob',previous.get('dob','')).strip()
+    if dob:
+        born=dt.date.fromisoformat(dob)
+        require(born<=dt.date.today() and born.isoformat()<=v['date'],'Birth date must not be after today or the visit.')
+        require(all(born.isoformat()<=x['date'] for x in visits if x['id']!=a.get('id')),'Birth date is after another visit in this file.')
+        dob=born.isoformat()
+    patient.update(dob=dob,gender=a.get('gender',previous.get('gender','')).strip())
+    old_date=next((x.get('followDate','') for x in visits if x['id']==a.get('id')),'')
+    requested=a.get('followRequired','Yes' if old_date else 'No')
+    v['followDate']=''
+    if requested=='Yes':
+        due=a.get('followDate',old_date)
+        require(due,'Choose a follow-up date.')
+        v['followDate']=dt.date.fromisoformat(due).isoformat()
+        require(v['followDate']>=v['date'],'Follow-up cannot precede this visit.')
     v.update(pid=pid)
     if a.get('id'):
         old = next(x for x in visits if x['id']==a['id'])

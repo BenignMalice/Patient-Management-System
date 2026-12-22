@@ -30,13 +30,14 @@ function page(html,tab='home'){
 function lock(){
   token='';db=null;workbook=null;dialog.innerHTML=''
   page('<section><h2>Register locked</h2>Close this window and launch Start Register again. Unsaved changes were discarded.</section>','')
-  $('header').hidden=true
+  $('header').hidden=true;$('#calendarStatus').innerHTML=''
 }
 async function api(action,body=''){
   const resp=await fetch('/'+action,{method:'POST',headers:{'X-Session':token,'X-Version':String(db?.version??0)},body})
   const data=await resp.json()
   if(!resp.ok)throw Error(data.error||'Session ended. Relaunch the app.')
   if(token && !action.startsWith('backup-') && action!=='preview' && action!=='ping')db=data
+  if(['load','save','merge'].includes(action))syncCalendar()
   return data
 }
 function fail(e){
@@ -139,13 +140,68 @@ async function viewDoc(id){
   modal('<h2>'+esc(f.category)+'</h2>'+preview+'<p>Downloaded copies are outside register protection.</p><div class="actions">'+btn('close','Close')+'<a download="document-'+f.id+'.'+f.ext+'" href="'+docUrl+'">Download file</a></div>')
 }
 
+function ageToday(dob,asOf=today()){
+  if(!dob||dob>asOf)return ''
+  return String(Number(asOf.slice(0,4))-Number(dob.slice(0,4))-(asOf.slice(5)<dob.slice(5)?1:0))
+}
+function demographics(p){
+  return [p.dob?'Born '+p.dob:'',p.dob?'Age '+ageToday(p.dob):'',p.gender,p.country].filter(Boolean).map(esc).join(' · ')
+}
+const syncing=new Set()
+function calendarLabel(v){
+  if(db.practice)return 'Practice only · Outlook off'
+  if(syncing.has(v.id))return 'Updating Outlook…'
+  if(v.calendarPending)return 'Outlook pending · Check classic Outlook'
+  return v.calendarSaved?'Saved to Outlook':''
+}
+function followSummary(v){
+  if(!v.followDate&&!v.calendarPending)return ''
+  const title=v.followDate?'Follow-up due '+v.followDate:'Follow-up cancelled'
+  return '<div class="actions">'+tag(title)+'<small>'+calendarLabel(v)+'</small></div>'
+}
+function calendarBanner(){
+  const panel=$('#calendarStatus')
+  if(!panel||!db||db.practice)return
+  const queue=db.visits.filter(v=>v.calendarPending)
+  panel.innerHTML=queue.length?'<div class="wrap"><div class="actions" style="padding:10px 0">'+tag(queue.length+' pending Outlook change(s)',true)+(syncing.size?'Updating calendar…':btn('sync','Retry Outlook sync'))+'</div></div>':''
+}
+function refreshCalendar(v){
+  const area=document.getElementById('follow-'+v.id)
+  if(area)area.innerHTML=followSummary(v)
+  calendarBanner()
+}
+async function syncCalendar(){
+  if(!db||db.practice||syncing.size)return
+  for(const v of db.visits.filter(x=>x.calendarPending)){
+    if(!db||!token)return
+    const version=db.version
+    syncing.add(v.id)
+    refreshCalendar(v)
+    let ok=false
+    try{
+      const response=await fetch('/calendar',{method:'POST',headers:{'X-Session':token,'X-Version':String(version)},body:v.id})
+      ok=response.ok&&(await response.json()).ok
+    }catch{}
+    syncing.delete(v.id)
+    if(!db)return
+    const current=db.visits.find(x=>x.id===v.id)
+    if(ok&&current&&db.version===version){
+      delete current.calendarPending
+      current.calendarSaved=Boolean(current.followDate)
+    }
+    if(current)refreshCalendar(current)
+    if(!ok){notice('Outlook update pending. Check classic Outlook and retry.');break}
+  }
+}
+
 function historyPage(id){
   patient=id
   const p=db.patients[id], vs=mine(id)
   page(btn('home','‹ Register','','link')+head(p.name,btn('link','Link another file')+btn('problem','＋ New problem','','primary'))+
-  `<p>${esc(p.country)} · ${vs.length} visits · ${new Set(vs.map(v=>v.episode)).size} episodes</p>`+
+  `<p>${demographics(p)} · ${vs.length} visits · ${new Set(vs.map(v=>v.episode)).size} episodes</p>`+
   vs.map(v=>`<section id="visit-${v.id}"><div class="row"><h3>${esc(v.date)} &nbsp; ${esc(v.number)} &nbsp; ${tag(v.follow?'Follow-up':v.kind)} ${v.review?tag('Review source',true):''}</h3><div class="actions">${btn('edit','Edit',v.id)}${btn('follow','Follow up',v.id,'primary')}</div></div>
   <b>${esc(v.complaint)}</b><p>${esc([v.company,v.employee,v.kind,'P'+v.priority,v.arrival,v.consultant].filter(Boolean).join(' · '))}</p>
+  <div id="follow-${v.id}">${followSummary(v)}</div>
   ${documentList(v)}
   <details><summary>Visit details</summary>${Object.keys(labels).map(k=>'\n'+labels[k]+' — '+esc(v[k]||'—')).join('')}</details>
   ${v.raw?'<details><summary>Excel source · '+esc(v.sheet)+' · row '+v.row+'</summary>'+v.raw.map((x,i)=>'\n'+String.fromCharCode(65+i)+' — '+esc(x)).join('')+'</details>':''}</section>`).join(''))
@@ -153,7 +209,7 @@ function historyPage(id){
 function candidates(q,action,except){
   return Object.entries(db.patients).filter(([id,p])=>id!==except&&matches(q,p)).map(([id,p])=>{
     let v=mine(id)[0]
-    return '<p>'+btn(action,p.name,id)+' '+esc([p.country,v.company,v.employee,v.number].filter(Boolean).join(' · '))+'</p>'
+    return '<p>'+btn(action,p.name,id)+' '+esc([p.dob,p.gender,p.country,v.company,v.employee,v.number].filter(Boolean).join(' · '))+'</p>'
   }).join('')
 }
 function link(){
@@ -195,6 +251,8 @@ function form(pid='',eid='',fid='',prefill=null){
   const initial=eid?src:{date:today(),arrival:new Date().toTimeString().slice(0,5),company:src.company,employee:src.employee,kind:fid?src.kind:'Medical',complaint:fid?src.complaint:'',priority:'',admission:'No',surgery:'No',medevac:'No',stock:'No'}
   const person=db.patients[pid]
   const values={...initial,...prefill,...person}
+  if(person){values.dob=person.dob||'';values.gender=person.gender||''}
+  values.followRequired=values.followDate?'Yes':'No'
   if(person && person.firstName===undefined){
     // Older files only have one name field. Ignore any new-file draft names.
     const [first,...rest]=person.name.trim().split(/\s+/)
@@ -205,17 +263,28 @@ function form(pid='',eid='',fid='',prefill=null){
   const pick=k=>f(k,db.lists[k]||[],db.lists[k]?.length?'select':'list')
   const exam=k=>'<div>'+f(k,null,'area')+btn('pick','Choose '+labels[k].toLowerCase(),k,'link')+'</div>'
   page(head(eid?'Edit visit':fid?'Follow-up':pid?'New problem':'New patient',btn('cancel','Cancel'))+
-    '<form autocomplete="off"><section><h2>Patient details</h2>'+(pid?'<p>Name and country apply to every visit in this file. Company and employee number apply to this visit.</p>':'')+
+    '<form autocomplete="off"><section><h2>Patient details</h2>'+(pid?'<p>Name, birth date, gender and country apply to every visit in this file. Company and employee number apply to this visit.</p>':'')+
     grid(f('firstName',null,'text',true),f('lastName'))+
+    grid(field('dob',values.dob,null,'date',false,'Date of birth'),'<label>Age today (years)<input id="age" readonly placeholder="—"></label>',field('gender',values.gender,['Female','Male','Non-binary','Other','Prefer not to say','Unknown'],'select',false,'Gender'))+
     grid(pick('country'),companyField(values.company),f('employee'))+
     '<div id="similar"></div></section><section><h2>Visit</h2><p id="number"></p>'+
     grid(f('date',null,'date',true),f('arrival'),f('discharge'),f('kind',kinds,'select',true),f('priority',['1','2','3','4']))+
     grid(f('complaint',null,'area',true),f('diagnosis',null,'area'),f('treatment',null,'area'))+
     grid(pick('consultant'),pick('nurse'))+'</section><section><h2>Investigations & disposition</h2>'+
     grid(exam('lab'),exam('imaging'))+grid(...['admission','surgery','medevac','stock'].map(k=>f(k,['Yes','No','N/A'])))+
-    grid(f('comments',null,'area'))+'</section><div class="actions"><button class="primary">Save visit</button>'+btn('cancel','Cancel')+'</div></form>')
+    grid(f('comments',null,'area'))+'</section><section><h2>Follow-up</h2>'+
+    grid(field('followRequired',values.followRequired,['No','Yes'],'select',true,'Follow-up required?'),'<div id="dueEntry">'+field('followDate',values.followDate,null,'date',true,'Follow-up date')+'</div>')+
+    '<p id="outlookHint">'+(db.practice?'Practice only. No Outlook appointment will be created.':'Saving adds a private all-day appointment with the patient name and MSS number to the default classic Outlook calendar. Check that the calendar is approved for patient information.')+'</p>'+'</section><div class="actions"><button class="primary">Save visit</button>'+btn('cancel','Cancel')+'</div></form>')
   const el=$('form').elements
   function preview(){
+    el.dob.max=el.date.value&&el.date.value<today()?el.date.value:today()
+    $('#age').value=ageToday(el.dob.value)
+    const required=el.followRequired.value==='Yes'
+    $('#dueEntry').hidden=!required
+    $('#outlookHint').hidden=!required&&!initial.followDate
+    if(!db.practice&&initial.followDate)$('#outlookHint').textContent=required?'Saving updates the private appointment in classic Outlook.':'Saving removes the linked Outlook appointment.'
+    el.followDate.disabled=!required
+    el.followDate.min=el.date.value
     let day=el.date.value.replaceAll('-',''),s={SLS:'R',DOS:'E'}[el.company.value.trim().toUpperCase()]||''
     $('#number').textContent=eid||fid?src.number+' · '+(fid||src.follow?'Follow-up':'Initial visit')+' · Number stays fixed':
     'Next number   MSS'+day+'.'+String((db.counters[day]||0)+1).padStart(2,'0')+s+(s&&el.kind.value==='Dental'?'D':'')
@@ -231,6 +300,7 @@ function form(pid='',eid='',fid='',prefill=null){
   choice.onchange=()=>chooseCompany(true)
   chooseCompany(false)
   $('form').oninput=preview
+  $('form').onchange=preview
   if(!pid)el.firstName.oninput=el.lastName.oninput=()=>{
     const q=draft().name
     $('#similar').innerHTML=q.length>=3&&Object.values(db.patients).some(p=>matches(q,p))?'<p>Possible existing patient. '+btn('duplicates','Review matches','','link')+'</p>':''
@@ -312,6 +382,7 @@ async function action(a,id){
     case 'upload':uploadDialog(id);break
     case 'attach':await attach(id);break
     case 'viewDoc':await viewDoc(id);break
+    case 'sync':await syncCalendar();break
     case 'home':home();break
     case 'setup':setup();break
     case 'lock':lock();break

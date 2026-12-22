@@ -1,5 +1,5 @@
 import threading
-import backups, documents
+import backups, documents, outlook
 from register import aliases
 import os, sys, json, sqlite3, secrets, ctypes, time, subprocess
 from pathlib import Path
@@ -28,7 +28,33 @@ def crypt(data, protect):
     finally:
         ctypes.windll.kernel32.LocalFree(ctypes.c_void_p(dest.data))
 
+def calendar_update(path,visit_id,version):
+    require(not PRACTICE and path.name=='register.sqlite','Unavailable in practice.')
+    # Serialize Outlook calls across windows without locking out clinical saves.
+    with closing(sqlite3.connect(path.with_name('calendar-lock.sqlite'))) as guard, guard:
+        guard.execute('BEGIN IMMEDIATE')
+        with closing(sqlite3.connect(path)) as con, con:
+            def read():
+                row=con.execute('SELECT content FROM register WHERE id=1').fetchone()
+                return json.loads(crypt(row[0],False))
+            snapshot=read()
+            require(version==str(snapshot['version']),'Refresh before syncing.')
+            sent=next(v for v in snapshot['visits'] if v['id']==visit_id)
+            if not sent.get('calendarPending'):
+                return dict(ok=True)
+            outlook.sync(snapshot,visit_id)
+            con.execute('BEGIN IMMEDIATE')
+            latest=read()
+            current=next(v for v in latest['visits'] if v['id']==visit_id)
+            current.update(calendarStore=sent['calendarStore'],calendarSaved=sent['calendarSaved'])
+            current.pop('calendarPending',None)
+            outlook.schedule(latest)
+            con.execute('UPDATE register SET content=? WHERE id=1',(crypt(json.dumps(latest).encode(),True),))
+            return dict(ok=not current.get('calendarPending'))
+
 def update(path, action, payload, version):
+    if action=='calendar':
+        return calendar_update(path,payload.decode('ascii'),version)
     with closing(sqlite3.connect(path)) as con, con:
         con.execute('CREATE TABLE IF NOT EXISTS register(id INTEGER PRIMARY KEY, content BLOB)')
         con.execute('BEGIN IMMEDIATE')
@@ -53,6 +79,8 @@ def update(path, action, payload, version):
                 documents.attach(con,db,payload,crypt)
             elif action in ('save','merge'):
                 (save if action=='save' else merge)(db,json.loads(payload))
+                if not PRACTICE:
+                    outlook.schedule(db)
             else:
                 raise ValueError('Unknown action')
             db['version']+=1

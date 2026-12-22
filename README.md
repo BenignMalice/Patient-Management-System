@@ -14,6 +14,20 @@ Open **Practice.cmd**. A practice banner should appear. Use fictional details on
 4. Select an existing company or choose **＋ Add new company**, enter the name and save the visit. The register remembers the name for future visits and ignores differences in case or extra spaces. The hidden country and staff lists load from Sheet1. Select the visit type, choose tests or exams, and use semicolons to separate extra procedures. Enter times as HH:MM. For a returning person open their name, then choose **Follow up** on the appropriate visit or **New problem**. The first preserves the episode number. New problems share a daily sequence across companies. Issued numbers stay fixed on edits, including date and employer corrections.
 5. Statistics use inclusive visit dates. Patient files are not verified unique people. Imported free text may combine items or use abbreviations. Reconcile procedure counts before reporting. A blank investigation field indicates no recorded procedure.
 
+## Patient details and follow-up dates
+
+Date of birth and gender belong to the patient file and are optional for older records. Age today is calculated in completed years using the PC date. For a 29 February birthday the year increments on 1 March in a non-leap year. Unknown dates leave age blank. The date of birth must not be later than today or a recorded visit.
+
+Choose **Follow-up required? → Yes**, select a date on or after the visit and save. This schedules a return without creating another visit or assigning an MSS number. Use the existing **Follow up** button to record actual attendance.
+
+In the main Windows register, saving automatically attempts to create a private all-day appointment in the default calendar of classic Outlook for Windows. First confirm that the shared Windows profile uses an approved clinical Outlook account. The subject is MSS follow-up. The body contains the patient name and MSS number only. No invitations are sent. Outlook private flags do not prevent every delegate or administrator from reading the details. Verify calendar permissions and the organisation’s privacy policy.
+
+Edit the original visit to reschedule. Changing the requirement to No removes the linked event. Sync is one-way. Avoid moving the appointment or converting it into a meeting. Editing a shared patient name also updates the linked appointment details. Changes made in Outlook do not update this register. Saved to Outlook indicates local Outlook acceptance. Check cloud synchronisation separately.
+
+Classic Outlook must be configured and Windows must permit the included PowerShell script and Outlook automation. New Outlook alone and web Outlook do not support this integration. If sync fails, the visit remains saved with a pending indicator. Check the Outlook profile and use Retry Outlook sync. Pending changes are retried on opening the main register and saving visits. Practice mode and the phone preview never send appointments. Existing Excel follow-up flags describe earlier attendance and do not schedule events.
+
+Test with a fictional visit in an empty test Windows profile with a test calendar before live use. Check creation, date changes, cancellation and pending retries. The Linux tests use a mock calendar.
+
 ## Aliases and visit documents
 
 In an empty main register, preview the workbook and choose **Import with aliases** to replace patient name and employee fields, including those in the displayed Excel source. Matching names receive consistent aliases. Files remain separate when identity has not been confirmed. This is pseudonymisation only. Clinical text, dates, staff names and original MSS numbers can identify patients. Handle the register as confidential. Importing the original names is also available. Neither option changes the workbook.

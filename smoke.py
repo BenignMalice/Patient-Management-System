@@ -3,6 +3,7 @@ import app, tempfile, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 app.crypt=lambda data,protect:data
+app.outlook.send=lambda job:'mock'
 with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite') as s, sync_playwright() as pw:
     cloud=Path(tmp)/'Synthetic OneDrive'
     cloud.mkdir()
@@ -28,6 +29,13 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
         fill('complaint','Example')
         p.select_option('[name=kind]','Dental')
     visit('Mohammed')
+    fill('dob','1990-06-15')
+    assert p.evaluate("ageToday('1990-06-15','2026-06-14')")=='35'
+    assert p.evaluate("ageToday('1990-06-15','2026-06-15')")=='36'
+    assert p.locator('#age').input_value()==p.evaluate("ageToday('1990-06-15')")
+    p.select_option('[name=gender]','Male')
+    p.select_option('[name=followRequired]','Yes')
+    fill('followDate','2026-12-29')
     # Advance beyond the former lock while editing and await a keepalive.
     with p.expect_response(lambda r:r.url.endswith('/ping')) as ping:
         p.clock.fast_forward(25*60*1000)
@@ -42,6 +50,8 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     click('Apply selections')
     click('Save visit')
     p.get_by_text('MSS20261222.01RD',exact=False).first.wait_for()
+    p.get_by_text('Saved to Outlook',exact=True).wait_for()
+    p.get_by_text('Follow-up due 2026-12-29',exact=True).wait_for()
     click('＋ Add document')
     p.set_input_files('#attachment',dict(name='test.png',mimeType='image/png',buffer=p.screenshot()))
     click('Save document')
@@ -54,6 +64,9 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     assert len(list(cloud.rglob('*.sqlite')))==1
     click('Close')
     click('Follow up')
+    assert p.locator('[name=dob]').input_value()=='1990-06-15'
+    assert p.locator('[name=gender]').input_value()=='Male'
+    assert p.locator('[name=followRequired]').input_value()=='No'
     assert p.locator('[name=firstName]').input_value()=='Mohammed'
     assert p.locator('[name=lastName]').input_value()=='Van Holt'
     fill('date','2026-12-23')
