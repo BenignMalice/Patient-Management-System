@@ -68,3 +68,30 @@ class DocumentTest(TestCase):
             with self.assertRaises(ValueError):
                 app.update(path,'email',json.dumps(req),'3')
             self.assertEqual(draft.call_count,1)
+
+    def test_section_uploads_atomic(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(app,'crypt',lambda b,p:b[::-1]):
+            path=Path(tmp)/'register.sqlite'
+            data=dict(name='Test Case',company='ABC',kind='Medical',date='2026-12-22',complaint='Check',country='')
+            def save_batch(version,files):
+                meta=dict(visit=data,files=[dict(category=k,size=len(b)) for k,b in files])
+                payload=json.dumps(meta).encode()+b'\n'+b''.join(b for k,b in files)
+                return app.update(path,'save-files',payload,str(version))
+            labs=[('Laboratory results',b'%PDF- first'),('Laboratory results',b'%PDF- second')]
+            with self.assertRaises(ValueError):
+                save_batch(0,labs+[('Radiology report',b'bad')])
+            self.assertNotIn(b'%PDF- first',path.read_bytes())
+            d=save_batch(0,labs)
+            v=d['visits'][0]
+            self.assertEqual(v['number'],'MSS20261222.01')
+            self.assertEqual(len(v['documents']),2)
+            self.assertIn('(2).pdf',v['documents'][1]['filename'])
+            data.update(pid=v['pid'],parent=v['id'])
+            d=save_batch(1,[('Follow-up',b'%PDF- follow')])
+            data.update(id=v['id'],parent='')
+            d=save_batch(2,[('Radiology report',b'%PDF- image')])
+            original,follow=d['visits']
+            self.assertEqual(len(original['documents']),3)
+            self.assertEqual(len(follow['documents']),1)
+            self.assertEqual(follow['number'],original['number'])
+            self.assertEqual(app.update(path,'document',original['documents'][2]['id'].encode(),None),b'%PDF- image')

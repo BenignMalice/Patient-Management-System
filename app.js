@@ -87,7 +87,7 @@ async function api(action,body=''){
   const data=await resp.json()
   if(!resp.ok)throw Error(data.error||'Session ended. Relaunch the app.')
   if(token && action!=='email' && !action.startsWith('backup-') && action!=='preview' && action!=='ping')db=data
-  if(['load','save','merge'].includes(action))syncCalendar()
+  if(['load','save','save-files','merge'].includes(action))syncCalendar()
   return data
 }
 function fail(e){
@@ -315,16 +315,83 @@ async function draftEmail(){
   notice('Outlook draft opened. Review the recipient and attachments before sending.')
 }
 
+const uploadKinds={
+  patient:'Patient details',notes:'Examination notes',report:'Medical Report',treatment:'Treatment',
+  lab:'Laboratory results',imaging:'Radiology report',admission:'Admission',surgery:'Surgery',
+  medevac:'Medevac',other:'Other',follow:'Follow-up'
+}
+const fileAccept='.pdf,.docx,.heic,.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp,image/heic,application/pdf'
+function fileSlot(key,visit){
+  const category=uploadKinds[key]
+  const saved=visit?filesFor(visit).filter(f=>f.category===category||(key==='report'&&f.category==='Doctor report')):[]
+  return `<div class="file-slot" data-kind="${key}">
+    ${btn('chooseFiles','＋ Upload '+category.toLowerCase(),key,'link')}
+    <input type="file" multiple hidden accept="${fileAccept}" aria-label="${category} files">
+    ${saved.map(f=>btn('viewDoc',f.filename,f.id,'link saved-file')).join('')}
+    <div class="pending-files" aria-live="polite"></div>
+  </div>`
+}
+function refreshFiles(){
+  const staged=$('form').staged
+  for(const slot of main.querySelectorAll('.file-slot')){
+    slot.querySelector('.pending-files').innerHTML=staged.filter(x=>x.key===slot.dataset.kind).map(x=>
+      '<div><span>'+esc(x.file.name)+'</span>'+btn('unstage','Remove',x.uid,'link')+'</div>').join('')
+  }
+  $('#fileCount').textContent=staged.length?staged.length+' file(s) ready · Save visit to attach':''
+}
+function initFiles(staged){
+  $('form').staged=staged
+  for(const input of main.querySelectorAll('.file-slot input')){
+    input.onchange=e=>{
+      e.stopPropagation()
+      const files=Array.from(input.files)
+      input.value=''
+      const key=input.closest('.file-slot').dataset.kind
+      if(files.some(f=>!f.size||f.size>15*1024*1024||!Object.hasOwn(docTypes,f.name.split('.').pop().toLowerCase()))){
+        notice('Choose PDF, DOCX, JPEG, PNG, WebP or HEIC files up to 15 MB each.')
+        return
+      }
+      if([...staged.map(x=>x.file),...files].reduce((n,f)=>n+f.size,0)>60*1024*1024){
+        notice('Choose up to 60 MB per save. Add remaining files from the saved visit.')
+        return
+      }
+      for(const file of files)staged.push({file,key,uid:crypto.randomUUID()})
+      refreshFiles()
+    }
+  }
+  refreshFiles()
+}
+function demoFile(id,file,category){
+  const ext=file.name.split('.').pop().toLowerCase()
+  if(!Object.hasOwn(docTypes,ext))throw Error('Unsupported file type.')
+  const list=localFiles.get(id)||[]
+  list.push({file,ext,category,size:file.size,id:crypto.randomUUID(),created:today()+'T'+new Date().toTimeString().slice(0,5)})
+  localFiles.set(id,list)
+}
+async function saveWithFiles(data){
+  const {staged,...visit}=data
+  if(staged.length&&!db.demo){
+    const files=staged.map(x=>({category:uploadKinds[x.key],size:x.file.size}))
+    await api('save-files',new Blob([JSON.stringify({visit,files})+'\n',...staged.map(x=>x.file)]))
+  }else{
+    await api('save',JSON.stringify(visit))
+    if(db.demo){
+      const id=visit.id||db.visits.at(-1).id
+      for(const {file,key} of staged)demoFile(id,file,uploadKinds[key])
+    }
+  }
+}
+
 function documentList(v){
   const files=filesFor(v)
-  return '<div class="documents"><div class="actions"><b>Documents ('+files.length+')</b>'+btn('upload','＋ Add document',v.id)+'</div>'+
+  return '<div class="documents"><div class="actions"><b>Documents ('+files.length+')</b>'+btn('upload','＋ Add document',v.id)+btn('labUpload','＋ Lab results',v.id)+btn('imagingUpload','＋ Radiology report',v.id)+'</div>'+
     files.map(f=>'<div class="actions">'+btn('viewDoc',f.filename,f.id,'link')+'<small>'+esc(displayStamp(f.created))+' · '+Math.ceil(f.size/1024)+' KB</small></div>').join('')+'</div>'
 }
-function uploadDialog(id){
+function uploadDialog(id,category='Examination notes'){
   const v=mine(patient).find(x=>x.id===id)
   modal('<h2>Add document</h2><p>'+esc(db.patients[patient].name)+' · '+esc(db.patients[patient].patientNumber)+' · '+esc(v.number)+' · '+esc(displayDate(v.date))+'</p>'+
     (db.demo?'<p>Use fictional files only. Files stay in this tab and disappear on refresh or reset.</p>':'')+
-    field('category','Examination notes',['Examination notes','Medical Report','Laboratory results','Radiology report','Other'],'select',true,'Document type')+
+    field('category',category,Object.values(uploadKinds),'select',true,'Document type')+
     '<p><label>Choose a scan, photo or report<input id="attachment" type="file" accept=".pdf,.docx,.heic,.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp,image/heic,application/pdf"></label></p>'+
     '<p>PDF, DOCX, JPEG, PNG, WebP or HEIC · Up to 15 MB each</p><div class="actions">'+btn('close','Cancel')+btn('attach','Save document',id,'primary')+'</div>')
 }
@@ -332,11 +399,7 @@ async function attach(id){
   const file=$('#attachment').files[0], category=$('dialog select').value
   if(!file||!file.size||file.size>15*1024*1024||!category)throw Error('Choose a document type and a file up to 15 MB.')
   if(db.demo){
-    const ext=file.name.split('.').pop().toLowerCase()
-    if(!Object.hasOwn(docTypes,ext))throw Error('Unsupported file type.')
-    const list=localFiles.get(id)||[]
-    list.push({file,ext,category,size:file.size,id:crypto.randomUUID(),created:today()+'T'+new Date().toTimeString().slice(0,5)})
-    localFiles.set(id,list)
+    demoFile(id,file,category)
   }else{
     await api('attach',new Blob([id+'|'+category+'\n',file]))
   }
@@ -545,20 +608,23 @@ function form(pid='',eid='',fid='',prefill=null){
   }
   const f=(k,o=null,t='text',r=false)=>field(k,values[k],o,t,r)
   const pick=k=>f(k,db.lists[k]||[],db.lists[k]?.length?'select':'list')
-  const exam=k=>examField(k,values[k])
+  const slot=key=>fileSlot(key,eid?src:null)
+  const withFiles=(content,key)=>'<div class="section-field">'+content+slot(key)+'</div>'
+  const exam=k=>withFiles(examField(k,values[k]),k)
   page(head(eid?'Edit visit':fid?'Follow-up':pid?'New problem':'New patient',btn('cancel','Cancel'))+
     '<form autocomplete="off"><section><h2>Patient details</h2>'+(person?tag(patientRef(person)):'<p>A permanent patient number is assigned when you save.</p>')+(pid?'<p>Name, birth date, gender and country apply to every visit in this file. Company and SLS company number apply to this visit.</p>':'')+
     grid(f('firstName',null,'text',true),f('lastName'))+
     grid(field('dob',values.dob,null,'date',false,'Date of birth'),'<label>Age today (years)<input id="age" readonly placeholder="—"></label>',field('gender',['Male','Female'].includes(values.gender)?values.gender:'',['Male','Female'],'select',false,'Gender'))+
     grid(pick('country'),companyField(values.company),'<div id="slsNumber" hidden>'+field('employee',values.employee,null,'text',false,'SLS company number')+'</div>')+
-    '<div id="similar"></div></section><section><h2>Visit</h2><p id="number"></p>'+
+    slot('patient')+'<div id="similar"></div></section><section><h2>Visit</h2><p id="number"></p>'+
     grid(f('date',null,'date',true),f('arrival'),f('discharge'),f('kind',kinds,'select',true),f('priority',['1','2','3','4']))+
-    grid(f('complaint',null,'area',true),f('diagnosis',null,'area'),f('treatment',null,'area'))+
+    grid(withFiles(f('complaint',null,'area',true),'notes'),withFiles(f('diagnosis',null,'area'),'report'),withFiles(f('treatment',null,'area'),'treatment'))+
     grid(pick('consultant'),pick('nurse'))+'</section><section><h2>Investigations & disposition</h2>'+
-    grid(exam('lab'),exam('imaging'))+grid(...['admission','surgery','medevac','stock'].map(k=>f(k,['Yes','No','N/A'])))+
-    grid(f('comments',null,'area'))+'</section><section><h2>Follow-up</h2>'+
+    grid(exam('lab'),exam('imaging'))+grid(...['admission','surgery','medevac','stock'].map(k=>k==='stock'?f(k,['Yes','No','N/A']):withFiles(f(k,['Yes','No','N/A']),k)))+
+    grid(withFiles(f('comments',null,'area'),'other'))+'</section><section><h2>Follow-up</h2>'+
     grid(field('followRequired',values.followRequired,['No','Yes'],'select',true,'Follow-up required?'),'<div id="dueEntry">'+field('followDate',values.followDate,null,'date',true,'Follow-up date')+'</div>')+
-    '<p id="outlookHint">'+(db.practice?'Practice only. No Outlook appointment will be created.':'Saving adds a private all-day appointment with the patient name and MSS number to the default classic Outlook calendar. Check that the calendar is approved for patient information.')+'</p>'+'</section><div class="actions"><button class="primary">Save visit</button>'+btn('cancel','Cancel')+'</div></form>')
+    slot('follow')+'<p id="outlookHint">'+(db.practice?'Practice only. No Outlook appointment will be created.':'Saving adds a private all-day appointment with the patient name and MSS number to the default classic Outlook calendar. Check that the calendar is approved for patient information.')+'</p>'+'</section><p id="fileCount" role="status"></p><div class="actions"><button class="primary">Save visit</button>'+btn('cancel','Cancel')+'</div></form>')
+  initFiles(prefill?.staged||[])
   const el=$('form').elements
   function preview(){
     $('#slsNumber').hidden=el.employee.disabled=!isSLS(el.company.value)
@@ -599,6 +665,7 @@ function form(pid='',eid='',fid='',prefill=null){
 }
 function draft(){
   const data=Object.fromEntries(new FormData($('form')))
+  data.staged=$('form').staged
   data.name=[data.firstName.trim(),data.lastName.trim()].filter(Boolean).join(' ')
   return data
 }
@@ -626,7 +693,7 @@ async function submitVisit(force=false,skipReminder=false){
   }
   if(window.saving)return
   window.saving=true
-  try{await api('save',JSON.stringify({...v,id:edit,parent,pid:patient}))}
+  try{await saveWithFiles({...v,id:edit,parent,pid:patient})}
   finally{window.saving=false}
   historyPage(patient||db.visits.at(-1).pid);notice('Visit saved')
 }
@@ -745,6 +812,16 @@ async function action(a,id){
     case 'backup-select':
       if(confirm('Save encrypted register copies to '+id+'? Confirm this account is approved for patient data.'))await showBackup('select',true,id)
       break
+    case 'chooseFiles':main.querySelector('.file-slot[data-kind="'+id+'"] input').click();break
+    case 'unstage':{
+      const staged=$('form').staged
+      const pos=staged.findIndex(x=>x.uid===id)
+      if(pos>=0)staged.splice(pos,1)
+      refreshFiles()
+      break
+    }
+    case 'labUpload':uploadDialog(id,uploadKinds.lab);break
+    case 'imagingUpload':uploadDialog(id,uploadKinds.imaging);break
     case 'upload':uploadDialog(id);break
     case 'attach':await attach(id);break
     case 'emailPicker':emailPicker();break

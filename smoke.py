@@ -30,7 +30,12 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
         fill('date','2026-12-22')
         fill('complaint','Example')
         p.select_option('[name=kind]','Dental')
+    def upload_section(label):
+        with p.expect_file_chooser() as chooser:
+            click('＋ Upload '+label)
+        chooser.value.set_files(dict(name='test.pdf',mimeType='application/pdf',buffer=b'%PDF-1.7 example'))
     visit('Mohammed')
+    upload_section('laboratory results')
     assert p.locator('#slsNumber').is_visible()
     p.select_option('#companyChoice','CTG')
     assert p.locator('#slsNumber').is_hidden()
@@ -82,6 +87,8 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     assert '1 incomplete patient file' in p.inner_text('#incomplete')
     assert 'SLS company number' not in p.inner_text('#incomplete')
     click('Complete record')
+    assert 'Laboratory Results.pdf' in p.inner_text('[data-kind=lab]')
+    upload_section('radiology report')
     click('Choose laboratory tests')
     assert p.get_by_label('Blood glucose',exact=True).is_checked()
     assert p.get_by_label('Malaria smear',exact=True).is_checked()
@@ -129,6 +136,10 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     assert p.locator('.agenda article').count()==0
     click('Patient register')
     click('Mohammed Van Holt')
+    assert 'Radiology Report.pdf' in p.inner_text('.documents')
+    click('＋ Lab results')
+    assert p.input_value('dialog select')=='Laboratory results'
+    p.locator('dialog').get_by_text('Cancel',exact=True).click()
     click('＋ Add document')
     p.set_input_files('#attachment',dict(name='test.png',mimeType='image/png',buffer=p.screenshot()))
     click('Save document')
@@ -142,7 +153,7 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     assert p.input_value('#recipient')=='dms.mia.somalia@mssteam.net'
     subject='Medical Records - Mohammed Van Holt - '+p.evaluate('displayDate(today())')
     assert subject in p.inner_text('dialog')
-    p.check('[name=mailfile]')
+    p.locator('.file-options label').filter(has_text=filename).locator('input').check()
     click('Open Outlook draft')
     p.locator('dialog').wait_for(state='hidden')
     assert drafts[0][0]=='dms.mia.somalia@mssteam.net' and drafts[0][2]==subject and drafts[0][1][0][0]==filename

@@ -130,3 +130,11 @@ dialog:has(.exam-picker){padding:18px;max-height:94dvh}
 .modalities button[aria-pressed=true]{background:var(--green);color:white}
 .modalities button::after{content:attr(data-count)}
 .exam-picker [hidden]{display:none}
+
+.section-field,.file-slot{min-width:0}
+.file-slot{margin:6px 0 10px;overflow-wrap:anywhere}
+.file-slot button{font-size:14px;padding:7px 3px;overflow-wrap:anywhere}
+.file-slot .saved-file{display:block;font-weight:400;text-decoration:underline}
+.pending-files>div{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#eef6f6;padding:3px 8px;margin:4px 0;border-radius:6px;font-size:13px}
+.pending-files button{flex:none}
+#fileCount:empty{display:none}

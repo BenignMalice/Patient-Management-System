@@ -106,8 +106,13 @@ def update(path, action, payload, version):
                     db=aliases(data) if action=='masked' else data
             elif action=='attach':
                 documents.attach(con,db,payload,crypt)
-            elif action in ('save','merge'):
-                (save if action=='save' else merge)(db,json.loads(payload))
+            elif action in ('save','save-files','merge'):
+                data,files=documents.unpack_visit(payload) if action=='save-files' else (json.loads(payload),[])
+                (merge if action=='merge' else save)(db,data)
+                if files:
+                    visit_id=data.get('id') or db['visits'][-1]['id']
+                    for category,content in files:
+                        documents.store(con,db,visit_id,category,bytes(content),crypt)
                 if not PRACTICE:
                     outlook.schedule(db)
             else:
@@ -145,7 +150,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(403,b'{}')
         try:
             size=int(self.headers.get('Content-Length',0))
-            require(0<=size<=(documents.LIMIT+256 if self.path=='/attach' else 10000000),'File exceeds size limit.')
+            maximum={'/attach':documents.LIMIT+256,'/save-files':documents.BATCH_LIMIT+1000000}
+            require(0<=size<=maximum.get(self.path,10000000),'File exceeds size limit.')
             ACTIVE=time.monotonic()
             if self.path in ('/backup-status','/backup-now','/backup-select'):
                 action={'/backup-status':'status','/backup-now':'manual','/backup-select':'select'}[self.path]
@@ -158,7 +164,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(400,b'{"error":"Use the main register for import."}')
             result=update(self.server.path,self.path[1:],self.rfile.read(size),self.headers.get('X-Version'))
         except Exception as e:
-            msg=str(e) if type(e)==ValueError and self.path in ('/save','/merge','/import','/masked','/lists','/preview','/attach','/document','/email') else 'Operation failed. Check the register format, Windows account and storage.'
+            msg=str(e) if type(e)==ValueError and self.path in ('/save','/save-files','/merge','/import','/masked','/lists','/preview','/attach','/document','/email') else 'Operation failed. Check the register format, Windows account and storage.'
             return self.reply(400,json.dumps(dict(error=msg)).encode())
         if isinstance(result,bytes):
             return self.reply(200,result,'application/octet-stream')

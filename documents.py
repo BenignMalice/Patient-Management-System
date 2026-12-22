@@ -2,12 +2,14 @@
 import re
 import datetime
 import io
+import json
 import zipfile
 import uuid
 from register import require
 
 LIMIT=15*1024*1024
-CATEGORIES=('Examination notes','Doctor report','Medical Report','Laboratory results','Radiology report','Other')
+BATCH_LIMIT=4*LIMIT
+CATEGORIES=('Patient details','Treatment','Admission','Surgery','Medevac','Follow-up','Examination notes','Doctor report','Medical Report','Laboratory results','Radiology report','Other')
 
 def identify(data):
     if data.startswith(b'\xff\xd8\xff'):
@@ -29,10 +31,33 @@ def identify(data):
             pass
     raise ValueError('Choose a PDF, DOCX, JPEG, PNG, WebP or HEIC file.')
 
+def unpack_visit(payload):
+    # UTF-8 JSON metadata followed by contiguous binary attachments.
+    end=payload.find(b'\n',0,1000000)
+    require(end>0,'Invalid visit data.')
+    meta=json.loads(payload[:end])
+    start=end+1
+    require(len(payload)-start<=BATCH_LIMIT,'Attach up to 60 MB per save.')
+    files=[]
+    for spec in meta['files']:
+        size=spec['size']
+        category=spec['category']
+        require(category in CATEGORIES and type(size) is int and 0<size<=LIMIT,
+                'Choose a supported document up to 15 MB.')
+        files.append((category,memoryview(payload)[start:start+size]))
+        start+=size
+    require(start==len(payload) and files,'Incomplete file transfer. Please select the files again.')
+    return meta['visit'],files
+
+
 def attach(con,db,payload,crypt):
     header,_,data=payload.partition(b'\n')
     require(0<len(data)<=LIMIT and len(header)<256,'Choose a file up to 15 MB.')
     visit_id,category=header.decode('ascii').split('|')
+    store(con,db,visit_id,category,data,crypt)
+
+
+def store(con,db,visit_id,category,data,crypt):
     visit=next((v for v in db['visits'] if v['id']==visit_id),None)
     require(visit is not None and category in CATEGORIES,'Select a saved visit and document category.')
     doc=dict(id=uuid.uuid4().hex,category=category,ext=identify(data),size=len(data),
