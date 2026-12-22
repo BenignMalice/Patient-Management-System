@@ -144,10 +144,10 @@ async function labBlob(f){
 }
 function orderLabs(day,queue=[]){
   const pid=patient
-  const {files}=dailyLabs(pid,day)
+  const {files,ranks}=dailyLabs(pid,day)
   modal('<h2>Confirm lab report order</h2><p>'+esc(db.patients[pid].name)+' · '+esc(displayDate(day))+
     '</p><p>Arrange reports from first to last using the collection times on the originals. Upload times may differ.</p>'+
-    '<div id="labOrder"></div><div class="actions">'+btn('close','Cancel')+'<button type="button" class="primary" id="confirmOrder">Confirm order</button></div>')
+    '<div id="labOrder"></div>'+(ranks.size?reasonInput('orderReason'):'')+'<div class="actions">'+btn('close','Cancel')+'<button type="button" class="primary" id="confirmOrder">Confirm order</button></div>')
   dialog.scrollTop=0
   const list=$('#labOrder'),save=$('#confirmOrder')
   function refresh(){
@@ -186,8 +186,11 @@ function orderLabs(day,queue=[]){
     const ids=Array.from(list.children,el=>el.dataset.id)
     save.disabled=true
     try{
-      if(db.demo)demoOrders.set(pid+':'+day,ids)
-      else await api('lab-order',JSON.stringify({pid,day,ids,confirmed:true}))
+      const editReason=readReason('orderReason')
+      if(db.demo){
+        demoOrders.set(pid+':'+day,ids)
+        noteView('Confirmed lab order',db.patients[pid].patientNumber,editReason,'Lab report order')
+      }else await api('lab-order',JSON.stringify({pid,day,ids,confirmed:true,editReason}))
       if(!dialog.open||!list.isConnected)return
       historyPage(pid)
       const pending=ids.filter(id=>queue.includes(id))
@@ -296,7 +299,7 @@ async function reviewLab(id,remaining=[]){
   if(!active())return
   status.textContent=warning
   const controls=document.createElement('div')
-  controls.innerHTML='<button type="button" class="link">＋ Add row</button><p><label><input type="checkbox" required>I verified the patient and visit against the original report.</label></p><button class="primary" type="button">Save reviewed results</button>'
+  controls.innerHTML=(f.labs?reasonInput('labReason'):'')+'<button type="button" class="link">＋ Add row</button><p><label><input type="checkbox" required>I verified the patient and visit against the original report.</label></p><button class="primary" type="button">Save reviewed results</button>'
   list.after(controls)
   for(const row of rows)labEditor(list,row)
   const add=()=>labEditor(list,{})
@@ -311,10 +314,12 @@ async function reviewLab(id,remaining=[]){
     const skip=$('#skipLab')
     if(skip)skip.disabled=true
     try{
+      const editReason=readReason('labReason')
       if(db.demo){
         if(data.some(r=>!r.test||!r.value))throw Error('Enter each test name and result.')
+        noteView('Saved reviewed lab results',db.patients[v.pid].patientNumber+' · '+v.number,editReason,'Laboratory results')
         f.labs={rows:data,confirmedAt:today()+'T'+new Date().toTimeString().slice(0,5)}
-      }else await api('confirm-labs',JSON.stringify({pid:v.pid,visit:v.id,document:id,confirmed:true,rows:data}))
+      }else await api('confirm-labs',JSON.stringify({pid:v.pid,visit:v.id,document:id,confirmed:true,rows:data,editReason}))
       if(active()){
         historyPage(v.pid)
         document.getElementById('visit-'+v.id)?.scrollIntoView()

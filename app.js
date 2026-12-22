@@ -743,6 +743,20 @@ function companyField(value=''){
     <small>Saving this visit adds the company to the list.</small></div></div>`
 }
 const isSLS=company=>company?.trim().toUpperCase()==='SLS'
+
+const personalFields=['firstName','lastName','dob','gender','email','phone','country']
+function reasonInput(id){
+  return '<label>Reason for edit (required)<textarea required maxlength="500" name="editReason" id="'+id+'" placeholder="Example: Incorrect spelling of name"></textarea></label><small>Visible to managers and administrators in the audit. Avoid repeating confidential details.</small>'
+}
+function checkReason(value){
+  if(!value||value.length>500||!/[\p{L}\p{N}]/u.test(value))throw Error('Explain why you are editing this record (up to 500 characters).')
+  return value.trim()
+}
+function readReason(id){
+  const input=$('#'+id)
+  if(!input||input.disabled)return ''
+  try{return checkReason(input.value)}catch(e){input.focus();throw e}
+}
 function form(pid='',eid='',fid='',prefill=null){
   if(pid)noteView('Opened visit editor',db.patients[pid].patientNumber)
   patient=pid;edit=eid;parent=fid
@@ -777,10 +791,19 @@ function form(pid='',eid='',fid='',prefill=null){
     grid(exam('lab'),exam('imaging'))+grid(...['admission','surgery','medevac','stock'].map(k=>k==='stock'?f(k,['Yes','No','N/A']):withFiles(f(k,['Yes','No','N/A']),k)))+
     grid(withFiles(f('comments',null,'area'),'other'))+'</section><section><h2>Follow-up</h2>'+
     grid(field('followRequired',values.followRequired,['No','Yes'],'select',true,'Follow-up required?'),'<div id="dueEntry">'+field('followDate',values.followDate,null,'date',true,'Follow-up date')+'</div>')+
-    slot('follow')+'<p id="outlookHint">'+(db.practice?'Practice only. No Outlook appointment will be created.':'Saving adds a private all-day appointment with the patient name and MSS number to the default classic Outlook calendar. Check that the calendar is approved for patient information.')+'</p>'+'</section><p id="fileCount" role="status"></p><div class="actions"><button class="primary">Save visit</button>'+btn('cancel','Cancel')+'</div></form>')
+    slot('follow')+'<p id="outlookHint">'+(db.practice?'Practice only. No Outlook appointment will be created.':'Saving adds a private all-day appointment with the patient name and MSS number to the default classic Outlook calendar. Check that the calendar is approved for patient information.')+'</p>'+'</section>'+
+    (pid?'<section id="reasonBlock">'+reasonInput('visitReason')+'</section>':'')+'<p id="fileCount" role="status"></p><div class="actions"><button class="primary">Save visit</button>'+btn('cancel','Cancel')+'</div></form>')
   initFiles(prefill?.staged||[])
   const el=$('form').elements
   function preview(){
+    if(person){
+      const fullName=[el.firstName.value.trim(),el.lastName.value.trim()].filter(Boolean).join(' ')
+      const changed=eid||fullName!==person.name||personalFields.some(k=>{
+        if(k==='gender'&&!el[k].value&&!['Male','Female'].includes(values[k]))return false
+        return el[k].value.trim()!==String(values[k]||'')
+      })
+      $('#reasonBlock').hidden=el.editReason.disabled=!changed
+    }
     $('#slsNumber').hidden=el.employee.disabled=!isSLS(el.company.value)
     el.dob.max=el.date.value&&el.date.value<today()?el.date.value:today()
     $('#age').value=ageToday(el.dob.value)
@@ -832,6 +855,7 @@ function duplicates(){
 async function submitVisit(force=false,skipReminder=false){
   if(!patient&&!force&&duplicates())return
   const v=draft()
+  v.editReason=readReason('visitReason')
   v.company=cleanCompany(v.company)
   if(!v.company)throw Error('Enter a company name.')
   const known=[...$('#companyChoice').options].slice(2).find(o=>o.value.toLowerCase()===v.company.toLowerCase())
@@ -1155,7 +1179,9 @@ async function action(a,id){
     case 'link':link();break
     case 'combine':
       if(confirm('Move all visits from '+db.patients[id].name+' ('+db.patients[id].patientNumber+') to '+db.patients[patient].name+' ('+db.patients[patient].patientNumber+')? Confirm you verified the same person. This cannot be undone in the app.')){
-        await api('merge',JSON.stringify({source:id,target:patient}));historyPage(patient)
+        const reason=prompt('Explain why you are linking these patient files. This is recorded in the audit.')
+        if(reason===null)break
+        await api('merge',JSON.stringify({source:id,target:patient,editReason:checkReason(reason)}));historyPage(patient)
       }break
     case 'duplicates':duplicates();break
     case 'enterNumber':dialog.close();$('form').elements.employee.focus();break

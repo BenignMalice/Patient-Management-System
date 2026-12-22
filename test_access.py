@@ -101,3 +101,58 @@ class Access(TestCase):
             self.call('login',pin='0101')
         with patch('access.time.time',return_value=10**10):
             self.assertEqual(self.call('login',pin='0101')['user']['role'],'Admin')
+
+    def test_edits_require_explanation_for_all_roles(self):
+        staff=self.create('Staff','3164')
+        manager=self.create('Manager','9353')
+        visit=dict(firstName='Demo',lastName='Example',company='CTG',country='Kenya',
+                   date='2026-03-02',complaint='Original complaint',kind='Medical')
+        def save(sid,version,**changes):
+            return app.update(self.path,'save',json.dumps({**visit,**changes}),str(version),actor=self.call('save',sid))
+        original=save(staff,0)['visits'][0]
+        visit.update(pid=original['pid'],id=original['id'])
+        for sid in [staff,manager,self.owner]:
+            for reason in [None,'   ','...','x'*501,False]:
+                with self.assertRaisesRegex(ValueError,'Explain why'):
+                    save(sid,1,editReason=reason,complaint='Changed')
+        with self.assertRaisesRegex(ValueError,'Explain why'):
+            save(staff,1,id='',parent=original['id'],lastName='Changed')
+        with self.assertRaisesRegex(ValueError,'Explain why'):
+            save(manager,1,id='',phone='123')
+        current=app.update(self.path,'load',b'',None)
+        self.assertEqual(current['version'],1)
+        self.assertEqual(current['visits'][0]['complaint'],'Original complaint')
+        self.assertFalse(self.call('audit',manager,term='Edited visit')['rows'])
+        result=save(manager,1,firstName='Revised',complaint='Private update',editReason='  Corrected transcription  ',fields='fake')
+        self.assertNotIn('Corrected transcription',json.dumps(result))
+        rows=self.call('audit',self.owner,term='chief complaint')['rows']
+        self.assertEqual(len(rows),1)
+        self.assertEqual(rows[0]['fields'],'First name, Chief complaint')
+        self.assertEqual(rows[0]['reason'],'Corrected transcription')
+        self.assertEqual(rows[0]['role'],'Manager')
+        self.assertNotIn('Private update',json.dumps(rows))
+        self.assertIn(original['number'],rows[0]['target'])
+        save(staff,2,id='',parent=original['id'],firstName='Revised',phone='123',editReason='Updated contact')
+        entry=self.call('audit',manager,term='Updated contact')['rows'][0]
+        self.assertEqual(entry['fields'],'Phone number')
+        self.assertEqual(entry['action'],'Recorded follow-up')
+        self.assertEqual(entry['role'],'Staff')
+        save(self.owner,3,id='',firstName='Revised',phone='123')
+
+    def test_lab_revision(self):
+        actor=self.call('save',self.owner)
+        def update(action,version,data):
+            payload=data if isinstance(data,bytes) else json.dumps(data)
+            return app.update(self.path,action,payload,str(version),actor=actor)
+        v=update('save',0,dict(name='Example',country='',company='CTG',kind='Medical',
+                               date='2026-04-01',complaint='Check'))['visits'][0]
+        payload=(v['id']+'|Laboratory results\n').encode()+b'%PDF- fictional'
+        doc=update('attach',1,payload)['visits'][0]['documents'][0]
+        req=dict(pid=v['pid'],visit=v['id'],document=doc['id'],confirmed=True,
+                 rows=[dict(test='Example',value='1',unit='',range='')])
+        update('confirm-labs',2,req)
+        req['rows'][0]['value']='2'
+        with self.assertRaisesRegex(ValueError,'Explain why'):
+            update('confirm-labs',3,req)
+        update('confirm-labs',3,dict(req,editReason='Report rechecked'))
+        self.assertEqual(self.call('audit',self.owner,term='Report rechecked')['rows'][0]['fields'],'Lab result')

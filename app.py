@@ -113,6 +113,7 @@ def update(path, action, payload, version,remote=False,actor=None):
                 v,d=next((v,d) for v in db['visits'] for d in v.get('documents',[]) if d['id']==key)
                 access.record(con,crypt,actor,'Opened '+d['category'],db['patients'][v['pid']]['patientNumber']+' · '+v['number'])
             return blob
+        details={}
         if action!='load':
             require(version==str(db['version']),'Another window saved changes. Reload before continuing.')
             if action in ('preview','import','masked','lists'):
@@ -130,9 +131,20 @@ def update(path, action, payload, version,remote=False,actor=None):
                     data['temperatures']=db.get('temperatures',{})
                     db=aliases(data) if action=='masked' else data
             elif action=='lab-order':
-                documents.confirm_lab_order(db,json.loads(payload))
+                data=json.loads(payload)
+                if documents.confirm_lab_order(db,data):
+                    details=access.explanation(data,['Lab report order'])
             elif action=='confirm-labs':
-                documents.confirm_labs(db,json.loads(payload))
+                data=json.loads(payload)
+                previous=documents.confirm_labs(db,data)
+                if previous is not None:
+                    old=previous['rows']
+                    new=data['rows']
+                    changed=['Lab result rows'] if len(old)!=len(new) else []
+                    for key,label in [('test','Lab test'),('value','Lab result'),('unit','Lab unit'),('range','Lab reference range')]:
+                        if any(a[key]!=b[key] for a,b in zip(old,new)):
+                            changed.append(label)
+                    details=access.explanation(data,changed)
             elif action=='temperatures':
                 data=json.loads(payload)
                 sitrep.save_readings(db,data['day'],data['readings'])
@@ -140,7 +152,13 @@ def update(path, action, payload, version,remote=False,actor=None):
                 documents.attach(con,db,payload,crypt)
             elif action in ('save','save-files','merge'):
                 data,files=documents.unpack_visit(payload) if action=='save-files' else (json.loads(payload),[])
-                (merge if action=='merge' else save)(db,data)
+                if action=='merge':
+                    details=access.explanation(data,['Linked patient files'])
+                    merge(db,data)
+                else:
+                    previous=db['patients'].get(data.get('pid'))
+                    old,visit=save(db,data)
+                    details=access.visit_edit(data,previous,db['patients'][visit['pid']],old,visit,files)
                 if files:
                     visit_id=data.get('id') or db['visits'][-1]['id']
                     for category,content in files:
@@ -153,7 +171,7 @@ def update(path, action, payload, version,remote=False,actor=None):
             if action=='load':
                 access.record(con,crypt,actor,'Loaded register')
             else:
-                access.log_change(con,crypt,actor,action,payload,db)
+                access.log_change(con,crypt,actor,action,payload,db,details)
         renamed=documents.name_documents(db)
         reports_changed=sitrep.refresh(db)
         if action!='load' or upgraded or renamed or reports_changed:

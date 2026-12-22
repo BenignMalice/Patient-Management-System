@@ -127,9 +127,11 @@ def confirm_labs(db,data):
                 all(isinstance(v,str) and len(v)<=100 and v==v.strip() and v.isprintable() for v in row.values())
                 and row['test'] and row['value'],'Check the test names and results.')
     stamp=datetime.datetime.now().isoformat(timespec='seconds')
+    previous=doc.get('labs')
     if 'labs' in doc:
         db['log'].append(dict(at=stamp,document=doc['id'],previousLabs=doc['labs']))
     doc['labs']=dict(rows=rows,confirmedAt=stamp)
+    return previous
 
 
 def daily_lab_ids(db,pid,day):
@@ -145,4 +147,6 @@ def confirm_lab_order(db,data):
     orders=db.setdefault('labOrders',{}).setdefault(pid,{})
     db['log'].append(dict(at=datetime.datetime.now().isoformat(),pid=pid,day=day,
                           previousLabOrder=orders.get(day,[]),labOrder=ids))
+    previous=orders.get(day)
     orders[day]=ids
+    return previous

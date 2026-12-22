@@ -31,7 +31,7 @@ class CalendarTest(TestCase):
         v=d['visits'][0]
         self.assertTrue(v['calendarPending'])
         self.assertEqual(d['patients'][v['pid']]['gender'],'Male')
-        self.data.update(pid=v['pid'],id=v['id'])
+        self.data.update(editReason='Appointment changed',pid=v['pid'],id=v['id'])
         def sync(version):
             return app.update(self.path,'calendar',v['id'].encode(),str(version))
         send.side_effect=OSError()
@@ -61,7 +61,7 @@ class CalendarTest(TestCase):
     def test_edit_while_syncing(self):
         v=self.save(0)['visits'][0]
         def edit(job):
-            self.data.update(pid=v['pid'],id=v['id'],followDate='2026-03-20')
+            self.data.update(editReason='Appointment changed',pid=v['pid'],id=v['id'],followDate='2026-03-20')
             self.save(1)
             return 'work'
         with patch('outlook.send',side_effect=edit):

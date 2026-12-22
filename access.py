@@ -1,6 +1,7 @@
 """Shared Windows register identities. Only the clinic host reads credentials and audit records."""
 from contextlib import closing
 from datetime import datetime
+from register import fields
 import hashlib
 import json
 import re
@@ -32,8 +33,8 @@ def encode(obj,crypt):
 def decode(data,crypt):
     return json.loads(crypt(data,False))
 
-def record(con,crypt,actor,action,target=''):
-    entry=dict(at=datetime.now().isoformat(timespec='seconds'),**actor,action=action,target=target)
+def record(con,crypt,actor,action,target='',**details):
+    entry=dict(at=datetime.now().isoformat(timespec='seconds'),**actor,action=action,target=target,**details)
     con.execute('INSERT INTO activity(content) VALUES(?)',(encode(entry,crypt),))
 
 def digest(pin,state):
@@ -182,13 +183,68 @@ class Gate:
             return actor,None
 
 
-def log_change(con,crypt,actor,action,payload,db):
+# Only field names and the explanation go into the audit, never the clinical values.
+FIELD_NAMES={
+    'firstName': 'First name',
+    'lastName': 'Last name',
+    'country': 'Country',
+    'company': 'Company',
+    'employee': 'Company number',
+    'date': 'Visit date',
+    'arrival': 'Time in',
+    'discharge': 'Time discharged',
+    'kind': 'Visit type',
+    'priority': 'Priority',
+    'complaint': 'Chief complaint',
+    'diagnosis': 'Differential diagnosis',
+    'treatment': 'Treatment, medications & advice',
+    'consultant': 'Consultant',
+    'nurse': 'RN / ALS / ILS',
+    'lab': 'Laboratory tests',
+    'imaging': 'Radiology exams',
+    'admission': 'Admission',
+    'surgery': 'Surgery',
+    'medevac': 'Medevac',
+    'stock': 'Stock captured',
+    'comments': 'Additional comments',
+    'dob': 'Date of birth',
+    'gender': 'Gender',
+    'email': 'Email address',
+    'phone': 'Phone number',
+    'followDate': 'Follow-up date',
+}
+
+def explanation(data,changed):
+    reason=data.get('editReason')
+    if not isinstance(reason,str) or len(reason)>500 or not any(c.isalnum() for c in reason):
+        raise ValueError('Explain why you are editing this record (up to 500 characters).')
+    return dict(reason=' '.join(reason.split()),fields=', '.join(changed) or 'No field values changed')
+
+def visit_edit(data,previous,patient,old,new,attached):
+    changed=[]
+    if previous:
+        if 'firstName' not in previous:
+            parts=previous['name'].split()
+            previous=dict(previous,firstName=parts[0] if parts else '',lastName=' '.join(parts[1:]))
+        for key in ('firstName','lastName','dob','gender','country','email','phone'):
+            if (previous.get(key) or '')!=(patient.get(key) or ''):
+                changed.append(FIELD_NAMES[key])
+        if previous['name']!=patient['name'] and not any(x in changed for x in ('First name','Last name')):
+            changed.append('Patient name')
+    if data.get('id'):
+        for key in (*fields,'followDate'):
+            if (old.get(key) or '')!=(new.get(key) or ''):
+                changed.append(FIELD_NAMES[key])
+        if attached:changed.append('Documents')
+    return explanation(data,changed) if changed or data.get('id') else {}
+
+def log_change(con,crypt,actor,action,payload,db,details):
     target=''
     event={'import':'Imported register','masked':'Imported aliases','lists':'Imported lists',
            'lab-order':'Confirmed lab order','confirm-labs':'Saved reviewed lab results',
            'temperatures':'Saved temperatures','merge':'Linked patient files'}.get(action)
     def reference(v):
-        return db['patients'][v['pid']]['patientNumber']+' · '+v['number']
+        return db['patients'][v['pid']]['patientNumber']+' · '+v['number']+' · '+'/'.join(v['date'].split('-')[::-1])
     if action in ('save','save-files'):
         if action=='save-files':
             meta=json.loads(payload.partition(b'\n')[0])
@@ -213,4 +269,4 @@ def log_change(con,crypt,actor,action,payload,db):
         else:
             target=(db['patients'][data['pid']]['patientNumber']+' · ' if 'pid' in data else '')+'/'.join(data['day'].split('-')[::-1])
     if event:
-        record(con,crypt,actor,event,target)
+        record(con,crypt,actor,event,target,**details)

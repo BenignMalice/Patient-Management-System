@@ -25,7 +25,7 @@ class DocumentTest(TestCase):
             self.assertNotIn(raw,path.read_bytes())
             with self.assertRaises(ValueError):
                 app.update(path,'attach',header+raw,'1')
-            data.update(pid=v['pid'],id=v['id'],complaint='Corrected')
+            data.update(pid=v['pid'],id=v['id'],complaint='Corrected',editReason='Corrected complaint')
             app.update(path,'save',json.dumps(data),'2')
             data.update(id='',parent=v['id'])
             d=app.update(path,'save',json.dumps(data),'3')
@@ -66,7 +66,7 @@ class DocumentTest(TestCase):
             app.update(path,'email',json.dumps(req),'3')
             draft.assert_called_once_with(req['recipient'],[(base+' (2).pdf',second)],
                                           f'Medical Records - Darryl Test - {datetime.date.today():%d/%m/%Y}')
-            data.update(name='Darryl / Test',id=v['id'],pid=v['pid'])
+            data.update(name='Darryl / Test',editReason='Spelling correction',id=v['id'],pid=v['pid'])
             updated=app.update(path,'save',json.dumps(data),'3')
             self.assertTrue(updated['visits'][0]['documents'][0]['filename'].startswith('Darryl _ Test - '))
             with self.assertRaises(ValueError):
@@ -102,6 +102,9 @@ class DocumentTest(TestCase):
             data.update(pid=v['pid'],parent=v['id'])
             d=save_batch(1,[('Follow-up',b'%PDF- follow')])
             data.update(id=v['id'],parent='')
+            with self.assertRaisesRegex(ValueError,'Explain why'):
+                save_batch(2,[('Radiology report',b'%PDF- image')])
+            data['editReason']='Added radiology report'
             d=save_batch(2,[('Radiology report',b'%PDF- image')])
             original,follow=d['visits']
             self.assertEqual(len(original['documents']),3)

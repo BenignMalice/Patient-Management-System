@@ -109,6 +109,7 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     assert '1 incomplete patient file' in p.inner_text('#incomplete')
     assert 'SLS company number' not in p.inner_text('#incomplete')
     click('Complete record')
+    fill('editReason','Completed missing details')
     assert p.input_value('[name=email]')=='test@example.org'
     fill('phone','00123')
     assert 'Laboratory Results.pdf' in p.inner_text('[data-kind=lab]')
@@ -153,6 +154,7 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     assert 'January 2027' in p.inner_text('.month-panel')
     click('Previous month')
     click('Edit schedule')
+    fill('editReason','Schedule changed')
     fill('followDate','2027-01-03')
     click('Save visit')
     click('View calendar')
@@ -161,6 +163,7 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     assert p.locator('.agenda article').count()==0
     click('Next month')
     click('Edit schedule')
+    fill('editReason','Schedule changed')
     p.select_option('[name=followRequired]','No')
     click('Save visit')
     p.get_by_role('button',name='＋ Add document').first.wait_for()
@@ -222,6 +225,7 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     click('Save visit')
     p.get_by_text('MSS20261223.01E',exact=False).first.wait_for()
     click('Edit')
+    fill('editReason','Corrected comments')
     fill('comments','Corrected')
     click('Save visit')
     click('Patient register')

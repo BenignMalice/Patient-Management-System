@@ -109,9 +109,10 @@ function editStaff(op,id){
 }
 async function activityAudit(before=0,term=''){
   const {rows,more}=await staffCall('audit',{before,term})
-  modal('<h2>Activity audit</h2><label>Search by staff, action, PAT or MSS number<input id="auditQuery" value="'+esc(term)+'" type="search" autocomplete="off"></label>'+
+  modal('<h2>Activity audit</h2><label>Search by staff, action, changed field, reason, PAT or MSS number<input id="auditQuery" value="'+esc(term)+'" type="search" autocomplete="off"></label>'+
     '<div class="actions"><button id="auditSearch">Search activity</button>'+btn('close','Close')+'</div><div class="account-list">'+
-    (rows.map(r=>'<article><b>'+esc(r.name)+'</b> · '+esc(r.action)+'<br>'+esc(r.target)+'<br><small>'+esc(displayStamp(r.at)+r.at.slice(16,19)+' · '+r.desk+' · '+r.role)+'</small></article>').join('')||'<p>No matching activity.</p>')+
+    (rows.map(r=>'<article><b>'+esc(r.name)+'</b> · '+esc(r.action)+'<br>'+esc(r.target)+
+      (r.reason?'<p><b>Changed fields</b> · '+esc(r.fields)+'</p><p><b>Reason</b> · '+esc(r.reason)+'</p>':'')+'<br><small>'+esc(displayStamp(r.at)+r.at.slice(16,19)+' · '+r.desk+' · '+r.role)+'</small></article>').join('')||'<p>No matching activity.</p>')+
     '</div>'+(more?'<button id="older">Older entries</button>':''))
   dialog.scrollTop=0
   $('#auditSearch').onclick=()=>activityAudit(0,$('#auditQuery').value).catch(fail)

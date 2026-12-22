@@ -22,6 +22,14 @@ Choose unique PINs. Have each person use **Change PIN** privately after handover
 
 **Activity audit** lists the clinic time, display name, role, desk, action and relevant record references. Search by staff, event, PAT or MSS number. Audit starts with this release. Clinical changes and document retrieval are logged on the server. Screen views and search events depend on the connected app reporting them. The register loads all records into the signed-in window. The log cannot prove every read, who was at the keyboard, or whether an Outlook draft was sent. Accounts and activity are included in the encrypted register backups. Restoring an earlier copy also rolls back permissions, PIN changes and audit history. Recheck accounts and access before resuming work.
 
+## Corrections and reasons
+
+Every role, including Manager and Admin, must enter **Reason for edit** when saving an existing visit. Describe why the change is needed in up to 500 characters. For example, “Incorrect spelling of name on the original form.” Avoid including patient details in the explanation. The same rule covers completing an incomplete record, editing a scheduled follow-up, revising confirmed lab results or an existing report order, and linking patient files.
+
+A new visit or follow-up needs a reason only if it changes the shared patient details. Adding a document directly or recording initial lab results is logged separately and requires no correction reason.
+
+The clinic checks the submitted edit and saves the explanation and changed field names with the record in one transaction. Managers and administrators can search **Activity audit** for the explanation or a field such as **Chief complaint**. The audit shows field names without copying the old or new clinical values. Earlier entries have no retroactive reasons. Use this version on both desks.
+
 ## Try it first
 
 Open **Practice.cmd**. A practice banner should appear. Use fictional details only. Start with a new SLS dental visit dated 22 December 2026. In an empty practice register it should receive MSS20261222.01RD. Use Follow up the next day, then New Visit on that day for DOS medical. Expect the original number for the follow-up and MSS20261223.01E for the new problem. Close and reopen Practice to confirm persistence. The practice database is separate and stays on the PC.

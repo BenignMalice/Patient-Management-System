@@ -42,7 +42,7 @@ class DailyTest(TestCase):
             self.assertIn(text,body)
         for text in ('Synthetic Patient','A789','Confidential note','PAT-',first['number']):
             self.assertNotIn(text,body)
-        self.add(pid=first['pid'],id=follow['id'],date='2025-01-03',complaint='Recheck')
+        self.add(pid=first['pid'],id=follow['id'],date='2025-01-03',complaint='Recheck',editReason='Corrected visit date and complaint')
         self.assertEqual(len(self.db['sitreps']['2025-01-02']),1)
         self.assertEqual(self.db['sitreps']['2025-01-03'][0]['complaint'],'Recheck')
         self.assertNotIn(b'Headache',self.path.read_bytes())

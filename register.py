@@ -84,13 +84,16 @@ def save(db, a):
         v['followDate']=dt.date.fromisoformat(due).isoformat()
         require(v['followDate']>=v['date'],'Follow-up cannot precede this visit.')
     v.update(pid=pid)
+    before=None
     if a.get('id'):
         old = next(x for x in visits if x['id']==a['id'])
         others=[x for x in visits if x is not old and x['episode']==old['episode']]
         if old['date']!=v['date']:
             require(all(v['date']>=x['date'] for x in others if not x['follow']) if old['follow'] else all(v['date']<=x['date'] for x in others),'Check the dates of the initial visit and follow-ups.')
-        db['log'].append(dict(at=dt.datetime.now().isoformat(), before=old.copy(), patient=db['patients'][pid]))
+        before=old.copy()
+        db['log'].append(dict(at=dt.datetime.now().isoformat(), before=before, patient=db['patients'][pid]))
         old.update(v)
+        v=old
     else:
         v.update(id=uid(), follow=bool(a.get('parent')))
         if v['follow']:
@@ -103,6 +106,7 @@ def save(db, a):
     db['companies']=sorted(companies.values(),key=str.casefold)
     db['patients'][pid]=patient
     assign_patient_numbers(db)
+    return before,v
 
 def merge(db,a):
     source,target=a['source'],a['target']
