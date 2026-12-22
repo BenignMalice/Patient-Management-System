@@ -48,7 +48,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
                 click('＋ Lab results')
                 p.set_input_files('#attachment',str(out/'sample.pdf'))
                 click('Save document')
-            click('Extract results')
+            p.get_by_text('Review lab results',exact=True).wait_for()
             p.wait_for_selector('#labRows fieldset')
             tests=p.locator('#labRows [data-col=test]').evaluate_all('els=>els.map(e=>e.value)')
             values=p.locator('#labRows [data-col=value]').evaluate_all('els=>els.map(e=>e.value)')
@@ -56,6 +56,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
             assert values[tests.index('Gran (%)')]=='67.5' and '5.58' in values
             click('Save reviewed results')
             assert p.locator('dialog').is_visible()
+            assert 'labs' not in app.update(path,'load',b'',None)['visits'][0]['documents'][-1]
             for checkbox in p.locator('dialog input[type=checkbox]').all():checkbox.check()
             p.locator('#labRows [data-col=range]').first.fill('5 - 11.6')
             assert not p.locator('#labRows input[type=checkbox]').first.is_checked()

@@ -91,6 +91,10 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     p.get_by_text('Ultrasound · Renal',exact=True).click()
     click('Apply selections')
     click('Save visit')
+    p.get_by_text('Review lab results',exact=True).wait_for()
+    click('Cancel')
+    assert p.locator('[data-act=extractLab]').count()==1
+    assert not p.evaluate('db.visits[0].documents.some(f=>f.labs)')
     p.get_by_text('MSS20261222.01RD',exact=False).first.wait_for()
     p.get_by_text('Saved to Outlook',exact=True).wait_for()
     assert 'Born 15/06/1990' in p.inner_text('main')

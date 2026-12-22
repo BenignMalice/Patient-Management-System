@@ -106,9 +106,19 @@ async function scanLab(blob,pdf,active,status,showPage){
 }
 
 const labFields={test:'Test',value:'Result',unit:'Unit',range:'Reference range'}
+const readableLab=f=>f.category==='Laboratory results'&&['png','jpg','jpeg','webp','pdf'].includes(f.ext)
+function reviewUploads(visitId,count){
+  if(!count)return false
+  const visit=mine(patient).find(v=>v.id===visitId)
+  // Both upload paths append attachments in selection order. Never reopen older files on edit.
+  const queue=filesFor(visit).slice(-count).filter(readableLab).map(f=>f.id)
+  if(!queue.length)return false
+  reviewLab(queue[0],queue.slice(1)).catch(fail)
+  return true
+}
 function labSummary(f){
   if(f.category!=='Laboratory results')return ''
-  if(!['png','jpg','jpeg','webp','pdf'].includes(f.ext))return '<p>To extract results, attach a JPEG, PNG, WebP or PDF.</p>'
+  if(!readableLab(f))return '<p>To extract results, attach a JPEG, PNG, WebP or PDF.</p>'
   const summary=f.labs?'<p>Reviewed lab results · '+esc(displayStamp(f.labs.confirmedAt))+'</p>'+
     table(Object.values(labFields),f.labs.rows.map(row=>Object.keys(labFields).map(k=>esc(row[k]||'—')))):''
   return '<div class="lab-summary">'+summary+btn('extractLab',f.labs?'Edit reviewed results':'Extract results',f.id,'primary')+'</div>'
@@ -124,15 +134,20 @@ function labEditor(container,r){
   row.querySelector('.lab-inputs').oninput=()=>row.querySelector('[type=checkbox]').checked=false
   container.append(row)
 }
-async function reviewLab(id){
+async function reviewLab(id,remaining=[]){
   const v=mine(patient).find(x=>filesFor(x).some(d=>d.id===id))
   const f=filesFor(v).find(d=>d.id===id)
   const person=db.patients[v.pid]
-  modal('<div class="lab-review"><div class="row"><h2>Review lab results</h2>'+btn('close','Cancel')+'</div>'+
+  const next=()=>reviewLab(remaining[0],remaining.slice(1)).catch(fail)
+  modal('<div class="lab-review"><div class="row"><h2>Review lab results</h2>'+
+    (remaining.length?'<button type="button" id="skipLab">Skip to next report</button>':btn('close','Cancel'))+'</div>'+
+    '<p>'+esc(f.filename)+(remaining.length?' · '+remaining.length+' more to review':'')+'</p>'+
+    '<p>Check each result before saving. Skipping or cancelling keeps the report without saving these changes.</p>'+
     '<p>'+esc([person.name,person.patientNumber,v.number,displayDate(v.date)].join(' · '))+'</p>'+
     '<div class="lab-layout"><div id="labSource"></div><div><p id="labState" role="status">Opening report…</p><div id="labRows"></div></div></div></div>')
   dialog.scrollTop=0
   const list=$('#labRows'),status=$('#labState'),source=$('#labSource')
+  if(remaining.length)$('#skipLab').onclick=next
   const active=()=>dialog.open&&list.isConnected
   let data=f.file
   if(!db.demo){
@@ -200,6 +215,8 @@ async function reviewLab(id){
     for(const input of dialog.querySelectorAll('input'))if(!input.reportValidity())return
     const data=Array.from(list.children,row=>Object.fromEntries(Array.from(row.querySelectorAll('[data-col]'),input=>[input.dataset.col,input.value.trim()])))
     save.disabled=true
+    const skip=$('#skipLab')
+    if(skip)skip.disabled=true
     try{
       if(db.demo){
         if(data.some(r=>!r.test||!r.value))throw Error('Enter each test name and result.')
@@ -208,8 +225,9 @@ async function reviewLab(id){
       if(active()){
         historyPage(v.pid)
         document.getElementById('visit-'+v.id)?.scrollIntoView()
+        if(remaining.length){next();return}
         notice(db.demo?'Reviewed results kept in this tab until refresh.':'Reviewed results saved with the lab report.')
       }
-    }catch(e){fail(e)}finally{save.disabled=false}
+    }catch(e){fail(e)}finally{save.disabled=false;if(skip)skip.disabled=false}
   }
 }

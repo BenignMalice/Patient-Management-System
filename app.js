@@ -504,6 +504,7 @@ function uploadDialog(id,category='Examination notes'){
     (db.demo?'<p>Use fictional files only. Files stay in this tab and disappear on refresh or reset.</p>':'')+
     field('category',category,Object.values(uploadKinds),'select',true,'Document type')+
     '<p><label>Choose a scan, photo or report<input id="attachment" type="file" accept=".pdf,.docx,.heic,.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp,image/heic,application/pdf"></label></p>'+
+    '<p>Saving a lab report opens automatic extraction and review for JPEG, PNG, WebP or PDF (up to 4 pages).</p>'+
     '<p>PDF, DOCX, JPEG, PNG, WebP or HEIC · Up to 15 MB each</p><div class="actions">'+btn('close','Cancel')+btn('attach','Save document',id,'primary')+'</div>')
 }
 async function attach(id){
@@ -516,13 +517,14 @@ async function attach(id){
   }
   historyPage(patient)
   document.getElementById('visit-'+id)?.scrollIntoView()
-  notice(db.demo?'Attached temporarily in this tab':'Document saved')
+  if(!reviewUploads(id,1))notice(db.demo?'Attached temporarily in this tab':'Document saved')
 }
 let docUrl
 function releaseDoc(){
   if(docUrl){URL.revokeObjectURL(docUrl);docUrl=null}
 }
-dialog.addEventListener('close',releaseDoc)
+// An upload can reopen the same dialog for review before the previous close event arrives.
+dialog.addEventListener('close',()=>{if(!dialog.open)releaseDoc()})
 async function viewDoc(id){
   const files=db.demo?[...localFiles.values()].flat():mine(patient).flatMap(v=>v.documents||[])
   const f=files.find(x=>x.id===id)
@@ -849,7 +851,8 @@ async function submitVisit(force=false,skipReminder=false){
   window.saving=true
   try{await saveWithFiles({...v,id:edit,parent,pid:patient})}
   finally{window.saving=false}
-  historyPage(patient||db.visits.at(-1).pid);notice('Visit saved')
+  historyPage(patient||db.visits.at(-1).pid)
+  if(!reviewUploads(edit||db.visits.at(-1).id,v.staged.length))notice('Visit saved')
 }
 const tests=['Full blood count','Blood glucose','HbA1c','Malaria rapid test','Malaria smear','Visa bloods','Urinalysis','Urine dipstick','Urine culture','Pregnancy test','Electrolytes','Renal function','Liver function','CRP','ESR','Troponin','D-dimer','Lipid profile','Blood group','HIV','Hepatitis B','Hepatitis C','Influenza','COVID-19','Stool examination','Blood culture']
 const exams=['Chest','Abdomen','Pelvis','Skull','Facial bones','Cervical spine','Thoracic spine','Lumbar spine','Ribs','Shoulder','Humerus','Elbow','Forearm','Wrist','Hand','Finger','Hip','Femur','Knee','Lower leg','Ankle','Foot','Toe','Peri-apical','Panoramic'].map(x=>'X-ray · '+x).concat(['Abdomen','Pelvis','Renal','Bladder','Obstetric','Thyroid','Breast','Soft tissue','Vascular Doppler','FAST','Musculoskeletal'].map(x=>'Ultrasound · '+x))
