@@ -42,6 +42,8 @@ Different files may belong to the same person. Verify identity before using Link
 
 ## Patient details and follow-up dates
 
+Optional email and phone fields are shared across all visits. Edit any visit to update them. The patient email is separate from the manager address.
+
 Gender choices are Male and Female. Earlier values are preserved until a replacement is selected. Date of birth and gender belong to the patient file and are optional for older records. Age today is calculated in completed years using the PC date. For a 29 February birthday the year increments on 1 March in a non-leap year. Unknown dates leave age blank. The date of birth must not be later than today or a recorded visit.
 
 Choose **Follow-up required? → Yes**, select a date on or after the visit and save. This schedules a return without creating another visit or assigning an MSS number. Use the existing **Follow up** button to record actual attendance.
@@ -70,7 +72,7 @@ Each saved document stays with its visit, including when a patient file is linke
 
 ## Email selected documents to a manager
 
-Open a patient with saved documents, choose **Email documents to manager**, verify the prefilled manager email address (dms.mia.somalia@mssteam.net) and tick the desired attachments across that patient's visits. No files are preselected. The combined limit is 15 MB before email encoding. Mailbox limits can be lower.
+Open a patient with saved documents, choose **Email documents to manager**, verify the prefilled manager email address (dms.mia.somalia@mssteam.net) and tick the desired attachments across that patient's visits. No files are preselected. Upload a ROMIF under Patient details or select ROMIF under Add document on a saved visit. If the selected attachments omit a ROMIF, tick the acknowledgement to continue without one. Changing the selection clears the acknowledgement. The combined limit is 15 MB before email encoding. Mailbox limits can be lower.
 
 **Open Outlook draft** uses classic Outlook for Windows and requires an approved PowerShell configuration, as with calendar integration. Verify the sending account, recipient, patient, attachments and any required organisational email encryption before sending manually in Outlook. The subject uses Medical Records - Patient Name - DD/MM/YYYY with the local date when the draft is created. Both subject and filenames identify the patient and may appear in message notifications. Outlook's Confidential flag does not encrypt email. Practice and mobile previews never email files.
 

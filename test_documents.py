@@ -58,6 +58,10 @@ class DocumentTest(TestCase):
                     app.update(path,'email',json.dumps({**req,**change}),'3')
             with patch.object(app,'PRACTICE',True),self.assertRaises(ValueError):
                 app.update(path,'email',json.dumps(req),'3')
+            for ack in (None,False,'false'):
+                with self.assertRaisesRegex(ValueError,'ROMIF'):
+                    app.update(path,'email',json.dumps(dict(req,acknowledgeNoRomif=ack)),'3')
+            req['acknowledgeNoRomif']=True
             draft.assert_not_called()
             app.update(path,'email',json.dumps(req),'3')
             draft.assert_called_once_with(req['recipient'],[(base+' (2).pdf',second)],
@@ -68,6 +72,15 @@ class DocumentTest(TestCase):
             with self.assertRaises(ValueError):
                 app.update(path,'email',json.dumps(req),'3')
             self.assertEqual(draft.call_count,1)
+            db=app.update(path,'attach',(v['id']+'|ROMIF\n').encode()+first,'4')
+            romif=db['visits'][0]['documents'][-1]
+            self.assertTrue(romif['filename'].endswith(' - ROMIF.pdf'))
+            del req['acknowledgeNoRomif']
+            with self.assertRaisesRegex(ValueError,'ROMIF'):
+                app.update(path,'email',json.dumps(req),'5')
+            req['ids'].append(romif['id'])
+            app.update(path,'email',json.dumps(req),'5')
+            self.assertEqual(draft.call_args.args[1][-1],(romif['filename'],first))
 
     def test_section_uploads_atomic(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(app,'crypt',lambda b,p:b[::-1]):

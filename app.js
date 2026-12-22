@@ -290,22 +290,32 @@ function emailPicker(){
     '<p>Subject<br><b>'+esc(mailSubject(p))+'</b></p>'+
     '<p>Select documents from this patient’s visits. Maximum 15 MB combined.</p><div class="file-options">'+
     items.map(({v,f})=>`<label><input type="checkbox" name="mailfile" value="${esc(f.id)}"><span>${esc(f.filename)}<br><small>Visit ${esc(slashDate(v.date))} · ${Math.ceil(f.size/1024)} KB</small></span></label>`).join('')+
-    '</div><p id="totalSize"></p><div class="actions">'+btn('close','Cancel')+btn('draftEmail',db.practice?'Preview email':'Open Outlook draft','','primary')+'</div>')
-  const selected=()=>Array.from(dialog.querySelectorAll('[name=mailfile]:checked'),x=>x.value)
+    '</div><p id="totalSize"></p>'+
+    '<div id="romifWarning" hidden><p role="status"><strong>No ROMIF selected.</strong> Select a ROMIF above or acknowledge below to continue.</p>'+
+    '<label><input type="checkbox" id="withoutRomif">I acknowledge that these documents will be sent without a ROMIF.</label></div>'+
+    '<div class="actions">'+btn('close','Cancel')+btn('draftEmail',db.practice?'Preview email':'Open Outlook draft','','primary')+'</div>')
+  const ack=$('#withoutRomif')
   const refresh=()=>{
-    const ids=selected()
+    const ids=selectedMailIds()
+    const missing=ids.length>0&&!includesRomif(ids)
+    $('#romifWarning').hidden=!missing
     const size=items.reduce((sum,{f})=>sum+(ids.includes(f.id)?f.size:0),0)
     $('#totalSize').textContent=ids.length+' selected · '+Math.ceil(size/1024)+' KB'+(size>15*1024*1024?' · Exceeds 15 MB':'')
-    dialog.querySelector('[data-act=draftEmail]').disabled=!ids.length||size>15*1024*1024
+    dialog.querySelector('[data-act=draftEmail]').disabled=!ids.length||size>15*1024*1024||(missing&&!ack.checked)
   }
-  dialog.querySelector('.file-options').onchange=refresh
+  dialog.querySelector('.file-options').onchange=()=>{ack.checked=false;refresh()}
+  ack.onchange=refresh
   refresh()
 }
+const selectedMailIds=()=>Array.from(dialog.querySelectorAll('[name=mailfile]:checked'),x=>x.value)
+const includesRomif=ids=>mine(patient).flatMap(filesFor).some(f=>f.category==='ROMIF'&&ids.includes(f.id))
 async function draftEmail(){
   const input=$('#recipient')
   if(!input.reportValidity())return
   const recipient=input.value.trim()
-  const ids=Array.from(dialog.querySelectorAll('[name=mailfile]:checked'),x=>x.value)
+  const ids=selectedMailIds()
+  const acknowledgeNoRomif=$('#withoutRomif').checked
+  if(!includesRomif(ids)&&!acknowledgeNoRomif)throw Error('Select a ROMIF or acknowledge its absence.')
   if(!ids.length)throw Error('Select at least one document.')
   if(db.practice){
     const selected=mine(patient).flatMap(filesFor).filter(f=>ids.includes(f.id))
@@ -313,13 +323,13 @@ async function draftEmail(){
       selected.map(f=>'<li>'+esc(f.filename)+'</li>').join('')+'</ul><p>No draft created or email sent.</p>'+btn('close','Close'))
     return
   }
-  await api('email',JSON.stringify({pid:patient,recipient,ids}))
+  await api('email',JSON.stringify({pid:patient,recipient,ids,acknowledgeNoRomif}))
   dialog.close()
   notice('Outlook draft opened. Review the recipient and attachments before sending.')
 }
 
 const uploadKinds={
-  patient:'Patient details',notes:'Examination notes',report:'Medical Report',treatment:'Treatment',
+  patient:'Patient details',romif:'ROMIF',notes:'Examination notes',report:'Medical Report',treatment:'Treatment',
   lab:'Laboratory results',imaging:'Radiology report',admission:'Admission',surgery:'Surgery',
   medevac:'Medevac',other:'Other',follow:'Follow-up'
 }
@@ -328,7 +338,7 @@ function fileSlot(key,visit){
   const category=uploadKinds[key]
   const saved=visit?filesFor(visit).filter(f=>f.category===category||(key==='report'&&f.category==='Doctor report')):[]
   return `<div class="file-slot" data-kind="${key}">
-    ${btn('chooseFiles','＋ Upload '+category.toLowerCase(),key,'link')}
+    ${btn('chooseFiles','＋ Upload '+(key==='romif'?category:category.toLowerCase()),key,'link')}
     <input type="file" multiple hidden accept="${fileAccept}" aria-label="${category} files">
     ${saved.map(f=>btn('viewDoc',f.filename,f.id,'link saved-file')).join('')}
     <div class="pending-files" aria-live="polite"></div>
@@ -437,7 +447,7 @@ function ageToday(dob,asOf=today()){
   return String(Number(asOf.slice(0,4))-Number(dob.slice(0,4))-(asOf.slice(5)<dob.slice(5)?1:0))
 }
 function demographics(p){
-  return [p.dob?'Born '+slashDate(p.dob):'',p.dob?'Age '+ageToday(p.dob):'',p.gender,p.country].filter(Boolean).map(esc).join(' · ')
+  return [p.dob?'Born '+slashDate(p.dob):'',p.dob?'Age '+ageToday(p.dob):'',p.gender,p.country,p.email&&'Email: '+p.email,p.phone&&'Phone: '+p.phone].filter(Boolean).map(esc).join(' · ')
 }
 const syncing=new Set()
 function calendarLabel(v){
@@ -615,11 +625,12 @@ function form(pid='',eid='',fid='',prefill=null){
   const withFiles=(content,key)=>'<div class="section-field">'+content+slot(key)+'</div>'
   const exam=k=>withFiles(examField(k,values[k]),k)
   page(head(eid?'Edit visit':fid?'Follow-up':pid?'New problem':'New patient',btn('cancel','Cancel'))+
-    '<form autocomplete="off"><section><h2>Patient details</h2>'+(person?tag(patientRef(person)):'<p>A permanent patient number is assigned when you save.</p>')+(pid?'<p>Name, birth date, gender and country apply to every visit in this file. Company and SLS company number apply to this visit.</p>':'')+
+    '<form autocomplete="off"><section><h2>Patient details</h2>'+(person?tag(patientRef(person)):'<p>A permanent patient number is assigned when you save.</p>')+(pid?'<p>Name, birth date, gender, country and contact details apply to every visit in this file. Company and SLS company number apply to this visit.</p>':'')+
     grid(f('firstName',null,'text',true),f('lastName'))+
     grid(field('dob',values.dob,null,'date',false,'Date of birth'),'<label>Age today (years)<input id="age" readonly placeholder="—"></label>',field('gender',['Male','Female'].includes(values.gender)?values.gender:'',['Male','Female'],'select',false,'Gender'))+
+    grid(field('email',person?person.email:values.email,null,'email',false,'Email address'),field('phone',person?person.phone:values.phone,null,'tel',false,'Phone number'))+
     grid(pick('country'),companyField(values.company),'<div id="slsNumber" hidden>'+field('employee',values.employee,null,'text',false,'SLS company number')+'</div>')+
-    slot('patient')+'<div id="similar"></div></section><section><h2>Visit</h2><p id="number"></p>'+
+    grid(slot('patient'),slot('romif'))+'<div id="similar"></div></section><section><h2>Visit</h2><p id="number"></p>'+
     grid(f('date',null,'date',true),f('arrival'),f('discharge'),f('kind',kinds,'select',true),f('priority',['1','2','3','4']))+
     grid(withFiles(f('complaint',null,'area',true),'notes'),withFiles(f('diagnosis',null,'area'),'report'),withFiles(f('treatment',null,'area'),'treatment'))+
     grid(pick('consultant'),pick('nurse'))+'</section><section><h2>Investigations & disposition</h2>'+

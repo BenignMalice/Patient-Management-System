@@ -8,6 +8,17 @@ class RegisterTest(unittest.TestCase):
         data=dict(name='Example',company='ABC',country='',kind='Medical',date='2026-12-22',complaint='Example')
         save(self.db,{**data,**kwargs})
         return self.db['visits'][-1]
+    def test_contacts(self):
+        v=self.add(email=' test@example.org ',phone=' +44 0123 ')
+        pid=v['pid']
+        self.add(pid=pid,parent=v['id'])
+        self.assertEqual(self.db['patients'][pid]['phone'],'+44 0123')
+        self.assertEqual(self.db['patients'][pid]['email'],'test@example.org')
+        with self.assertRaises(ValueError):
+            self.add(pid=pid,email='invalid')
+        self.add(pid=pid,id=v['id'],phone='00123',email='')
+        self.assertEqual(self.db['patients'][pid]['phone'],'00123')
+        self.assertEqual(self.db['patients'][pid]['email'],'')
     def test_numbers(self):
         for i,(company,kind,suffix) in enumerate([('ABC','Medical',''),('sls','Medical','R'),(' SLS ','Dental','RD'),('DOS','Trauma','E'),('DOS','Dental','ED'),('ABC','Dental','')],1):
             v=self.add(company=company,kind=kind)

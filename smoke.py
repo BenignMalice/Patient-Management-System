@@ -35,6 +35,9 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
             click('＋ Upload '+label)
         chooser.value.set_files(dict(name='test.pdf',mimeType='application/pdf',buffer=b'%PDF-1.7 example'))
     visit('Mohammed')
+    fill('email','test@example.org')
+    fill('phone','+44 0123')
+    upload_section('ROMIF')
     upload_section('laboratory results')
     assert p.locator('#slsNumber').is_visible()
     p.select_option('#companyChoice','CTG')
@@ -88,6 +91,8 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     assert '1 incomplete patient file' in p.inner_text('#incomplete')
     assert 'SLS company number' not in p.inner_text('#incomplete')
     click('Complete record')
+    assert p.input_value('[name=email]')=='test@example.org'
+    fill('phone','00123')
     assert 'Laboratory Results.pdf' in p.inner_text('[data-kind=lab]')
     upload_section('radiology report')
     click('Choose laboratory tests')
@@ -137,6 +142,7 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     assert p.locator('.agenda article').count()==0
     click('Patient register')
     click('Mohammed Van Holt')
+    assert 'Phone: 00123' in p.inner_text('main') and 'Email: test@example.org' in p.inner_text('main')
     assert 'Radiology Report.pdf' in p.inner_text('.documents')
     click('＋ Lab results')
     assert p.input_value('dialog select')=='Laboratory results'
@@ -155,6 +161,15 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     subject='Medical Records - Mohammed Van Holt - '+p.evaluate('slashDate(today())')
     assert subject in p.inner_text('dialog')
     p.locator('.file-options label').filter(has_text=filename).locator('input').check()
+    ack=p.locator('#withoutRomif')
+    assert ack.is_visible() and p.get_by_text('Open Outlook draft').is_disabled()
+    ack.check()
+    romif=p.locator('.file-options label').filter(has_text='ROMIF.pdf').locator('input')
+    romif.check()
+    assert ack.is_hidden() and p.get_by_text('Open Outlook draft').is_enabled()
+    romif.uncheck()
+    assert not ack.is_checked() and p.get_by_text('Open Outlook draft').is_disabled()
+    ack.check()
     click('Open Outlook draft')
     p.locator('dialog').wait_for(state='hidden')
     assert drafts[0][0]=='dms.mia.somalia@mssteam.net' and drafts[0][2]==subject and drafts[0][1][0][0]==filename

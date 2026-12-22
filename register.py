@@ -71,7 +71,10 @@ def save(db, a):
     # Preserve legacy values until staff explicitly choose a replacement.
     if not gender and previous.get('gender') not in (None,'Male','Female'):
         gender=previous['gender']
-    patient.update(dob=dob,gender=gender)
+    email=a.get('email',previous.get('email','')).strip()
+    phone=a.get('phone',previous.get('phone','')).strip()
+    require(not email or re.fullmatch(r'[^@\s]+@[^@\s]+',email),'Enter a valid patient email address.')
+    patient.update(dob=dob,gender=gender,email=email,phone=phone)
     old_date=next((x.get('followDate','') for x in visits if x['id']==a.get('id')),'')
     requested=a.get('followRequired','Yes' if old_date else 'No')
     v['followDate']=''

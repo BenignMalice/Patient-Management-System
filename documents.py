@@ -9,7 +9,7 @@ from register import require
 
 LIMIT=15*1024*1024
 BATCH_LIMIT=4*LIMIT
-CATEGORIES=('Patient details','Treatment','Admission','Surgery','Medevac','Follow-up','Examination notes','Doctor report','Medical Report','Laboratory results','Radiology report','Other')
+CATEGORIES=('Patient details','ROMIF','Treatment','Admission','Surgery','Medevac','Follow-up','Examination notes','Doctor report','Medical Report','Laboratory results','Radiology report','Other')
 
 def identify(data):
     if data.startswith(b'\xff\xd8\xff'):
@@ -81,7 +81,7 @@ def name_documents(db):
         for doc in visit.get('documents',[]):
             patient=db['patients'][visit['pid']]
             name=safe_part(patient['name']) or patient['patientNumber']
-            kind='Medical Report' if doc['category']=='Doctor report' else doc['category'].title()
+            kind={'Doctor report':'Medical Report','ROMIF':'ROMIF'}.get(doc['category'],doc['category'].title())
             stem=f"{name} - {safe_part(visit['number'])} - {safe_part(kind)}"
             key=(visit['pid'],stem.casefold(),doc['ext'])
             counts[key]=counts.get(key,0)+1
@@ -106,4 +106,6 @@ def mail_selection(con,db,request,crypt):
     allowed={f['id']:f for v in db['visits'] if v['pid']==request.get('pid') for f in v.get('documents',[])}
     require(all(key in allowed for key in ids),'Select documents belonging to this patient only.')
     require(sum(allowed[k]['size'] for k in ids)<=LIMIT,'Choose at most 15 MB per email.')
+    require(any(allowed[k]['category']=='ROMIF' for k in ids) or request.get('acknowledgeNoRomif') is True,
+            'Select a ROMIF or acknowledge its absence.')
     return recipient,[(allowed[k]['filename'],retrieve(con,db,k,crypt)) for k in ids]
