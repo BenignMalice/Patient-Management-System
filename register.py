@@ -1,0 +1,139 @@
+import re, uuid, datetime as dt, io, zipfile
+
+def uid():
+    return uuid.uuid4().hex
+
+def empty():
+    return dict(version=0, patients={}, visits=[], counters={}, lists={}, imported=False, log=[])
+
+def suffix(company, kind):
+    code = {'SLS':'R','DOS':'E'}.get(company.strip().upper(),'')
+    return code + ('D' if code and kind == 'Dental' else '')
+
+def allocate(db, v):
+    day = v['date'].replace('-', '')
+    seq = db['counters'].get(day, 0) + 1
+    db['counters'][day] = seq
+    return f"MSS{day}.{seq:02}" + suffix(v['company'], v['kind'])
+
+def require(ok, msg):
+    if not ok:
+        raise ValueError(msg)
+
+fields='date arrival discharge company employee kind priority complaint diagnosis treatment imaging lab consultant nurse admission surgery medevac stock comments'.split()
+
+def save(db, a):
+    v = {k:str(a.get(k,'')).strip() for k in fields}
+    name = a['name'].strip()
+    require(name and v['company'] and v['complaint'], 'Enter name, company and complaint.')
+    require(v['kind'] in ('Medical','Dental','Trauma'), 'Choose a visit type.')
+    v['date'] = dt.date.fromisoformat(v['date']).isoformat()
+    pid = a.get('pid')
+    if not pid:
+        require(not a.get('id') and not a.get('parent'), 'Choose a patient first.')
+        pid = uid()
+    else:
+        require(pid in db['patients'], 'Unknown patient.')
+    patient = dict(name=name, country=a['country'].strip())
+    visits = [x for x in db['visits'] if x['pid']==pid]
+    v.update(pid=pid)
+    if a.get('id'):
+        old = next(x for x in visits if x['id']==a['id'])
+        others=[x for x in visits if x is not old and x['episode']==old['episode']]
+        if old['date']!=v['date']:
+            require(all(v['date']>=x['date'] for x in others if not x['follow']) if old['follow'] else all(v['date']<=x['date'] for x in others),'Check the dates of the initial visit and follow-ups.')
+        db['log'].append(dict(at=dt.datetime.now().isoformat(), before=old.copy(), patient=db['patients'][pid]))
+        old.update(v)
+    else:
+        v.update(id=uid(), follow=bool(a.get('parent')))
+        if v['follow']:
+            parent = next(x for x in visits if x['id']==a['parent'])
+            require(v['date']>=parent['date'],'Follow-up cannot precede the selected visit.')
+            v.update(number=parent['number'],episode=parent['episode'])
+        else:
+            v.update(number=allocate(db,v),episode=v['id'])
+        db['visits'].append(v)
+    db['patients'][pid]=patient
+
+def merge(db,a):
+    source,target=a['source'],a['target']
+    require(source!=target and target in db['patients'],'Choose two files.')
+    ids=[]
+    for v in db['visits']:
+        if v['pid']==source:
+            v['pid']=target
+            ids.append(v['id'])
+    db['log'].append(dict(at=dt.datetime.now().isoformat(),merged=db['patients'].pop(source),target=target,visits=ids))
+
+def string(x):
+    return '' if x is None else str(int(x)) if isinstance(x,float) and x.is_integer() else str(x).strip()
+
+def date(x):
+    import pyxlsb
+    s=string(x)
+    if isinstance(x,float) and 1<x<100000:
+        return pyxlsb.convert_date(x).date().isoformat()
+    if re.fullmatch(r'\d{8}\.\d+',s):
+        s=s[:8]
+    for f in ('%Y%m%d','%d/%m.%Y','%d/%m/%Y','%Y-%m-%d'):
+        try:
+            return dt.datetime.strptime(s,f).date().isoformat()
+        except ValueError:
+            pass
+    raise ValueError('Unrecognised date in register. Check columns A and C.')
+
+def clock(x):
+    import pyxlsb
+    return pyxlsb.convert_date(x).strftime('%H:%M') if isinstance(x,float) and 0<=x<1 else string(x)
+
+def parse(raw, lists_only=False):
+    import pyxlsb
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+        require(sum(x.file_size for x in z.infolist())<64000000,'Workbook too large.')
+    out=empty()
+    with pyxlsb.open_workbook(io.BytesIO(raw)) as w:
+        with w.get_sheet('Sheet1') as sheet:
+            rows={r[0].r:[string(c.v) for c in r] for r in sheet.rows(sparse=True)}
+        require(rows[0][7]=='Country' and rows[0][0]=='Consultants','Check Sheet1 layout.')
+        out['lists']=dict(country=[r[7] for i,r in rows.items() if i and r[7]],
+            consultant=[r[0] for i,r in rows.items() if 1<=i<=12 and r[0]],
+            nurse=[r[0] for i,r in rows.items() if 13<=i and r[0]])
+        if lists_only:
+            return out
+        for title in w.sheets:
+            if title=='Sheet1':
+                continue
+            with w.get_sheet(title) as sheet:
+                rows=sheet.rows(sparse=True)
+                header=next(rows)
+                require(header[6].v=='Name' and header[24].v=='Additional Comments','Unexpected register layout.')
+                for row in rows:
+                    r=[c.v for c in row[:26]]
+                    if not string(r[6]):
+                        require(not any(string(x) for x in r[4:25]),'Clinical row without a name. Check workbook.')
+                        continue
+                    day=date(r[2]).replace('-','')
+                    match=re.fullmatch(r'(\d+)([A-Za-z]*)',string(r[3]))
+                    require(match and string(r[1]).upper()=='MSS','Check the patient number columns.')
+                    n=int(match[1])
+                    num=f'MSS{day}.{n:02}'+match[2].upper()
+                    out['counters'][day]=max(n,out['counters'].get(day,0))
+                    v=dict(zip(fields,map(string,[r[0],r[4],r[5],r[8],r[9],r[10],*r[12:25]])))
+                    v.update(date=date(r[0]),arrival=clock(r[4]),discharge=clock(r[5]))
+                    for k in ('lab','imaging'):
+                        if v[k].casefold() in ('n/a','none','no','nil','-'):
+                            v[k]=''
+                    follow=string(r[11]).lower() in ('yes','y')
+                    p=dict(name=string(r[6]),country=string(r[7]))
+                    # Never coalesce two different numbers on a name alone.
+                    prior=next((x for x in out['visits'] if x['number']==num and out['patients'][x['pid']]==p and x['company']==v['company'] and x['employee']==v['employee']),None)
+                    pid=prior['pid'] if prior and follow else uid()
+                    out['patients'][pid]=p
+                    vid=uid()
+                    review=not isinstance(r[0],float) or len(string(r[2]))>8 or '/' in string(r[2]) or (not follow and (day!=v['date'].replace('-','') or match[2]!=suffix(v['company'],v['kind']) or prior is not None))
+                    v.update(id=vid, pid=pid, episode=prior['episode'] if prior and follow else vid,
+                        number=num,follow=follow,raw=r,sheet=title,row=row[0].r+1,review=review)
+                    out['visits'].append(v)
+        require(out['visits'],'No named visits found.')
+        out['imported']=True
+    return out

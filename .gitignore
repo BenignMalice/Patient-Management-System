@@ -1,0 +1,7 @@
+__pycache__/
+*.sqlite*
+*.xls*
+*.csv
+*.zip
+runtime/
+.env

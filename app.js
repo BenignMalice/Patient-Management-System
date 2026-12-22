@@ -1,0 +1,264 @@
+'use strict'
+const $=s=>document.querySelector(s), main=$('main'), dialog=$('dialog')
+let token=location.hash.slice(1), db, patient, query='', edit, parent, idle, timer, section='Overview', filters={}
+history.replaceState(null,'','/')
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
+const btn=(a,t,id='',cls='')=>`<button type="button" class="${cls}" data-act="${a}" data-id="${esc(id)}">${esc(t)}</button>`
+const tag=(s,w=false)=>`<span class="tag ${w?'warn':''}">${esc(s)}</span>`
+const grid=(...s)=>'<div class="grid">'+s.join('')+'</div>'
+const head=(t,buttons='')=>`<div class="row"><h1>${esc(t)}</h1><div class="actions">${buttons}</div></div>`
+const table=(cols,rows)=>`<table><thead><tr>${cols.map(x=>'<th>'+x+'</th>').join('')}</tr></thead><tbody>${rows.map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')}</tbody></table>`
+const sorted=vs=>vs.slice().reverse().sort((a,b)=>(b.date+b.arrival).localeCompare(a.date+a.arrival))
+const mine=id=>sorted(db.visits.filter(v=>v.pid===id))
+const unique=a=>[...new Set(a.filter(Boolean))].sort()
+const today=()=>{let d=new Date();return new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)}
+function notice(msg){
+  clearTimeout(timer)
+  const n=$('#notice')
+  n.hidden=false;n.textContent=msg;timer=setTimeout(()=>n.hidden=true,5500)
+}
+function modal(html){
+  dialog.innerHTML=html+'<p role="alert"></p>'
+  if(!dialog.open)dialog.showModal()
+}
+function page(html,tab='home'){
+  dialog.close()
+  main.innerHTML=(db?.practice?'<p>'+tag('PRACTICE • Use fictional data only',true)+'</p>':'')+html
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.act===tab))
+  scrollTo(0,0)
+}
+function lock(){
+  token='';db=null;workbook=null;dialog.innerHTML=''
+  page('<section><h2>Register locked</h2>Close this window and launch Start Register again. Unsaved changes were discarded.</section>','')
+  $('header').hidden=true
+}
+function reset(){
+  clearTimeout(idle)
+  if(token) idle=setTimeout(lock,15*60*1000)
+}
+for(const ev of ['click','keydown','input']) document.addEventListener(ev,reset)
+reset()
+async function api(action,body=''){
+  const resp=await fetch('/'+action,{method:'POST',headers:{'X-Session':token,'X-Version':String(db?.version??0)},body})
+  const data=await resp.json()
+  if(!resp.ok)throw Error(data.error||'Session ended. Relaunch the app.')
+  if(action!=='preview')db=data
+  return data
+}
+function fail(e){
+  const msg=e.message||'Relaunch the app.'
+  if(dialog.open)dialog.querySelector('[role=alert]').textContent=msg
+  else notice(msg)
+}
+const norm=s=>s.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim()
+function similar(x,y){
+  let a=norm(x),b=norm(y)
+  if(!a||!b)return false
+  if(a===b)return true
+  const close=(s,t)=>{
+    if(s===t)return true
+    let limit=Math.min(s.length,t.length)<4?0:Math.min(s.length,t.length)<9?1:2
+    if(Math.abs(s.length-t.length)>limit)return false
+    let prev=Array.from({length:t.length+1},(_,i)=>i)
+    for(let i=1;i<=s.length;i++){
+      let row=[i]
+      for(let j=1;j<=t.length;j++)row.push(Math.min(row[j-1]+1,prev[j]+1,prev[j-1]+(s[i-1]!==t[j-1])))
+      prev=row
+    }
+    return prev[t.length]<=limit
+  }
+  return close(a,b)||a.split(' ').every(s=>b.split(' ').some(t=>close(s,t)))
+}
+const matches=(q,p)=>norm(p.name).includes(norm(q))||similar(q,p.name)||similar(p.name,q)
+function home(){
+  page(head('Patient register',btn('new','＋ New patient','','primary'))+
+  (!db.lists.country?'<section><h2>Set up your register</h2><p>Import the original workbook before adding visits, or load only the country and staff lists for testing.</p>'+btn('setup','Choose workbook')+'</section>':'')+
+  `<section><label>Find a patient<input type="search" id="search" autocomplete="off" placeholder="Name, company or MSS number" value="${esc(query)}"></label><p id="count"></p><div id="results"></div></section>`)
+  $('#search').oninput=e=>{query=e.target.value;results()};results()
+}
+function results(){
+  const q=query.trim().toLowerCase(), groups=new Map()
+  for(const v of sorted(db.visits)){
+    if(!groups.has(v.pid))groups.set(v.pid,[])
+    groups.get(v.pid).push(v)
+  }
+  const rows=[]
+  for(const [id,vs] of groups){
+    const p=db.patients[id], hit=vs.find(v=>[v.company,v.number].some(x=>x.toLowerCase().includes(q)))
+    if(q&&!hit&&!matches(q,p))continue
+    const v=hit||vs[0]
+    rows.push([btn('patient',p.name,id),esc(v.company),esc(v.number),esc(v.date),vs.length,vs.some(x=>x.review)?tag('Review',true):tag(v.kind)])
+  }
+  $('#count').textContent=rows.length+' patient files • Open a name for all linked visits'
+  $('#results').innerHTML=rows.length?table(['Name','Company','MSS number','Visit date','Visits','Status'],rows):'<p>No matching files.</p>'
+}
+function historyPage(id){
+  patient=id
+  const p=db.patients[id], vs=mine(id)
+  page(btn('home','‹ Register','','link')+head(p.name,btn('link','Link another file')+btn('problem','＋ New problem','','primary'))+
+  `<p>${esc(p.country)} · ${vs.length} visits · ${new Set(vs.map(v=>v.episode)).size} episodes</p>`+
+  vs.map(v=>`<section><div class="row"><h3>${esc(v.date)} &nbsp; ${esc(v.number)} &nbsp; ${tag(v.follow?'Follow-up':v.kind)} ${v.review?tag('Review source',true):''}</h3><div class="actions">${btn('edit','Edit',v.id)}${btn('follow','Follow up',v.id,'primary')}</div></div>
+  <b>${esc(v.complaint)}</b><p>${esc([v.company,v.employee,v.kind,'P'+v.priority,v.arrival,v.consultant].filter(Boolean).join(' · '))}</p>
+  <details><summary>Visit details</summary>${Object.keys(labels).map(k=>'\n'+labels[k]+' — '+esc(v[k]||'—')).join('')}</details>
+  ${v.raw?'<details><summary>Excel source · '+esc(v.sheet)+' · row '+v.row+'</summary>'+v.raw.map((x,i)=>'\n'+String.fromCharCode(65+i)+' — '+esc(x)).join('')+'</details>':''}</section>`).join(''))
+}
+function candidates(q,action,except){
+  return Object.entries(db.patients).filter(([id,p])=>id!==except&&matches(q,p)).map(([id,p])=>{
+    let v=mine(id)[0]
+    return '<p>'+btn(action,p.name,id)+' '+esc([p.country,v.company,v.employee,v.number].filter(Boolean).join(' · '))+'</p>'
+  }).join('')
+}
+function link(){
+  modal('<h2>Link visits to '+esc(db.patients[patient].name)+'</h2><p>Check identity first. The current file’s name and country will be kept.</p><input id="find"><div id="choices"></div>'+btn('close','Cancel'))
+  let f=$('#find');f.value=db.patients[patient].name
+  f.oninput=()=>$('#choices').innerHTML=candidates(f.value,'combine',patient)||'<p>No matches. Try another spelling.</p>'
+  f.oninput()
+}
+const labels={name:'Full name',country:'Country',company:'Company',employee:'Employee no. (SLS / CTG)',date:'Visit date',arrival:'Time in',discharge:'Time discharged',kind:'Visit type',priority:'Priority',complaint:'Chief complaint',diagnosis:'Differential diagnosis',treatment:'Treatment, medications & advice',consultant:'Consultant',nurse:'RN / ALS / ILS',lab:'Laboratory tests',imaging:'Radiology exams',admission:'Admission',surgery:'Surgery',medevac:'Medevac',stock:'Stock captured',comments:'Additional comments'}
+const kinds=['Medical','Trauma','Dental']
+function field(k,value='',options=null,type='text',required=false,title=labels[k]){
+  let attrs=`name="${k}" ${required?'required':''}`
+  const opts=items=>items.map(x=>`<option value="${esc(x)}" ${x===value?'selected':''}>${esc(x)}</option>`).join('')
+  let input=type==='area'?`<textarea ${attrs}>${esc(value)}</textarea>`:
+    options&&type!=='list'?`<select ${attrs}><option value="">Select…</option>${opts([...new Set([...options,...(value?[value]:[])])])}</select>`:
+    `<input ${attrs} type="${type==='list'?'text':type}" value="${esc(value)}" ${options?'list="list'+k+'"':''}>`+(options?`<datalist id="list${k}">${opts(options)}</datalist>`:'')
+  return '<label>'+title+(required?' *':'')+input+'</label>'
+}
+function form(pid='',eid='',fid='',draft=null){
+  patient=pid;edit=eid;parent=fid
+  const vs=mine(pid), src=vs.find(v=>v.id===(eid||fid))||vs[0]||{}
+  const initial=eid?src:{date:today(),arrival:new Date().toTimeString().slice(0,5),company:src.company,employee:src.employee,kind:fid?src.kind:'Medical',complaint:fid?src.complaint:'',priority:'',admission:'No',surgery:'No',medevac:'No',stock:'No'}
+  const values={...initial,...draft,...db.patients[pid]}
+  const f=(k,o=null,t='text',r=false)=>field(k,values[k],o,t,r)
+  const pick=k=>f(k,db.lists[k]||[],db.lists[k]?.length?'select':'list')
+  const exam=k=>'<div>'+f(k,null,'area')+btn('pick','Choose '+labels[k].toLowerCase(),k,'link')+'</div>'
+  page(head(eid?'Edit visit':fid?'Follow-up':pid?'New problem':'New patient',btn('cancel','Cancel'))+
+    '<form autocomplete="off"><section><h2>Patient details</h2>'+(pid?'<p>Name and country apply to every visit in this file. Company and employee number apply to this visit.</p>':'')+
+    grid(f('name',null,'text',true),pick('country'),f('company',unique(['SLS','DOS','CTG',...db.visits.map(v=>v.company)]),'list',true),f('employee'))+
+    '<div id="similar"></div></section><section><h2>Visit</h2><p id="number"></p>'+
+    grid(f('date',null,'date',true),f('arrival'),f('discharge'),f('kind',kinds,'select',true),f('priority',['1','2','3','4']))+
+    grid(f('complaint',null,'area',true),f('diagnosis',null,'area'),f('treatment',null,'area'))+
+    grid(pick('consultant'),pick('nurse'))+'</section><section><h2>Investigations & disposition</h2>'+
+    grid(exam('lab'),exam('imaging'))+grid(...['admission','surgery','medevac','stock'].map(k=>f(k,['Yes','No','N/A'])))+
+    grid(f('comments',null,'area'))+'</section><div class="actions"><button class="primary">Save visit</button>'+btn('cancel','Cancel')+'</div></form>')
+  const el=$('form').elements
+  function preview(){
+    let day=el.date.value.replaceAll('-',''),s={SLS:'R',DOS:'E'}[el.company.value.trim().toUpperCase()]||''
+    $('#number').textContent=eid||fid?src.number+' · '+(fid||src.follow?'Follow-up':'Initial visit')+' · Number stays fixed':
+    'Next number   MSS'+day+'.'+String((db.counters[day]||0)+1).padStart(2,'0')+s+(s&&el.kind.value==='Dental'?'D':'')
+  }
+  $('form').oninput=preview;preview()
+  if(!pid)el.namedItem('name').oninput=e=>{
+    let q=e.target.value.trim()
+    $('#similar').innerHTML=q.length>=3&&Object.values(db.patients).some(p=>matches(q,p))?'<p>Possible existing patient. '+btn('duplicates','Review matches','','link')+'</p>':''
+  }
+  $('form').onsubmit=e=>{e.preventDefault();submitVisit().catch(fail)}
+}
+const draft=()=>Object.fromEntries(new FormData($('form')))
+function duplicates(){
+  let list=candidates(draft().name,'existing')
+  if(!list)return false
+  modal('<h2>Is this an existing patient?</h2><p>Choose a name to use that file, or confirm that this is a different person.</p>'+list+btn('close','Back')+' '+btn('separate','Create separate file','','primary'))
+  return true
+}
+async function submitVisit(force=false){
+  if(!patient&&!force&&duplicates())return
+  const v=draft()
+  if(window.saving)return
+  window.saving=true
+  try{await api('save',JSON.stringify({...v,id:edit,parent,pid:patient}))}
+  finally{window.saving=false}
+  historyPage(patient||db.visits.at(-1).pid);notice('Visit saved')
+}
+const tests=['Full blood count','Blood glucose','HbA1c','Malaria rapid test','Malaria smear','Visa bloods','Urinalysis','Urine dipstick','Urine culture','Pregnancy test','Electrolytes','Renal function','Liver function','CRP','ESR','Troponin','D-dimer','Lipid profile','Blood group','HIV','Hepatitis B','Hepatitis C','Influenza','COVID-19','Stool examination','Blood culture']
+const exams=['Chest','Abdomen','Pelvis','Skull','Facial bones','Cervical spine','Thoracic spine','Lumbar spine','Ribs','Shoulder','Humerus','Elbow','Forearm','Wrist','Hand','Finger','Hip','Femur','Knee','Lower leg','Ankle','Foot','Toe','Peri-apical','Panoramic'].map(x=>'X-ray · '+x).concat(['Abdomen','Pelvis','Renal','Bladder','Obstetric','Thyroid','Breast','Soft tissue','Vascular Doppler','FAST','Musculoskeletal'].map(x=>'Ultrasound · '+x))
+const items=s=>unique(s.split(/[;\n]/).map(x=>x.trim()))
+function picker(k){
+  let checked=items($('form').elements[k].value)
+  modal('<h2>'+labels[k]+'</h2><p>Select performed procedures. Add other tests or laterality in the text field, separated by semicolons.</p><div class="checks">'+[...new Set([...(k==='lab'?tests:exams),...checked])].map(x=>`<label><input type="checkbox" value="${esc(x)}" ${checked.includes(x)?'checked':''}>${esc(x)}</label>`).join('')+'</div>'+btn('close','Cancel')+' '+btn('apply','Apply selections',k,'primary'))
+}
+function stats(){
+  const controls=['from','to','company','kind','country','consultant','nurse','priority']
+  page(head('Statistics',btn('clear','Clear filters'))+'<section>'+grid(...controls.map(k=>field(k,filters[k],['from','to'].includes(k)?null:unique(db.visits.map(v=>k==='country'?db.patients[v.pid].country:v[k])),['from','to'].includes(k)?'date':'select',false,labels[k]||({from:'From',to:'Through'})[k])))+'</section><div class="row"><div class="actions">'+['Overview','Dental','Laboratory','Radiology'].map(s=>btn('tab',s,s,section===s?'primary':'')).join('')+'</div></div><div id="metrics"></div>','stats')
+  main.onchange=e=>{if($('#metrics')){filters[e.target.name]=e.target.value;metrics()}}
+  metrics()
+}
+function metrics(){
+  let vs=db.visits.filter(v=>Object.entries(filters).every(([k,x])=>!x||(k==='from'?v.date>=x:k==='to'?v.date<=x:k==='country'?db.patients[v.pid].country===x:v[k]===x)))
+  const key={Laboratory:'lab',Radiology:'imaging'}[section]
+  if(key)vs=vs.filter(v=>v[key])
+  if(section==='Dental')vs=vs.filter(v=>v.kind==='Dental')
+  const count=fn=>vs.filter(fn).length
+  const chart=(title,values)=>{
+    const tally=new Map()
+    for(const x of values)tally.set(x||'Unspecified',(tally.get(x||'Unspecified')||0)+1)
+    const max=Math.max(...tally.values())
+    return '<section><h2>'+title+'</h2>'+[...tally].sort((a,b)=>b[1]-a[1]).map(([x,n])=>`<div style="display:flex;justify-content:space-between;gap:12px"><span>${esc(x)}</span><b>${n}</b></div><div class="bar" style="width:${100*n/max}%"></div>`).join('')+'</section>'
+  }
+  const procedures=key?vs.flatMap(v=>items(v[key])):[]
+  const cards={'Visits':vs.length,'Patient files':new Set(vs.map(v=>v.pid)).size,'New problems':count(v=>!v.follow),'Follow-ups':count(v=>v.follow)}
+  if(key)cards['Recorded items']=procedures.length
+  $('#metrics').innerHTML=grid(...Object.entries(cards).map(([k,n])=>'<div class="card"><small>'+k+'</small><b>'+n+'</b></div>'))+
+  '<p>Counts use visit date. Unlinked files may represent the same person. '+(key?'Each semicolon-separated item counts once per visit. Legacy free text may group multiple procedures.':'')+'</p>'+
+  (!vs.length?'<section>No visits for these filters.</section>':grid(
+    key?chart('Recorded procedures',procedures):chart('Visit type',vs.map(v=>v.kind)),
+    chart('Company',vs.map(v=>v.company)),chart('Priority',vs.map(v=>v.priority?'P'+v.priority:'')),
+    '<section><h2>Activity</h2>'+table(['Measure','Visits'],[['Admissions','admission'],['Surgery','surgery'],['Medevac','medevac'],['Stock captured','stock'],['Laboratory','lab'],['Radiology','imaging']].map(([t,k])=>[t,count(v=>['lab','imaging'].includes(k)?v[k]:/^y(es)?$/i.test(v[k]))]))+'</section>')+chart('Visits by month',vs.map(v=>v.date.slice(0,7))))
+}
+let workbook
+function setup(){
+  workbook=null
+  modal('<h2>Import Patient Register.xlsb</h2><p>Choose your trusted original workbook. It stays on this computer. Excel macros do not run. Load lists only for a trial, or preview all visits before the first entry.</p><input id="file" type="file" accept=".xlsb"><p id="preview"></p><div class="actions">'+btn('close','Cancel')+btn('lists','Load lists only')+(db.practice?'<small>Practice register · lists only</small>':!db.visits.length?btn('preview','Preview visits','','primary'):'<small>Full import requires an empty register.</small>')+'</div>')
+  $('#file').onchange=()=>{workbook=null;$('#preview').innerHTML=''}
+}
+async function action(a,id){
+  switch(a){
+    case 'home':home();break
+    case 'setup':setup();break
+    case 'lock':lock();break
+    case 'close':dialog.close();break
+    case 'new':form();break
+    case 'patient':historyPage(id);break
+    case 'problem':form(patient);break
+    case 'cancel':patient?historyPage(patient):home();break
+    case 'follow':form(patient,'',id);break
+    case 'edit':form(patient,id);break
+    case 'link':link();break
+    case 'combine':
+      if(confirm('Move all visits from '+db.patients[id].name+' to '+db.patients[patient].name+'? Confirm you verified the same person. This cannot be undone in the app.')){
+        await api('merge',JSON.stringify({source:id,target:patient}));historyPage(patient)
+      }break
+    case 'duplicates':duplicates();break
+    case 'separate':await submitVisit(true);break
+    case 'existing':
+      modal('<h2>'+esc(db.patients[id].name)+'</h2><p>Use existing demographics. Choose a new problem or follow up a specific visit.</p>'+btn('reuse','New problem',id,'primary')+' '+btn('close','Back')+mine(id).map(v=>'<p>'+btn('reuseFollow',v.number,v.id)+' '+esc(v.date+' · '+v.complaint)+'</p>').join(''));break
+    case 'reuse':form(id,'','',draft());break
+    case 'reuseFollow':{
+      const v=db.visits.find(x=>x.id===id),d=draft()
+      form(v.pid,'',id,{...d,kind:v.kind,complaint:d.complaint||v.complaint,company:d.company||v.company});break
+    }
+    case 'pick':picker(id);break
+    case 'apply':$('form').elements[id].value=Array.from(dialog.querySelectorAll('input:checked'),x=>x.value).join('; ');dialog.close();break
+    case 'stats':stats();break
+    case 'tab':section=id;stats();break
+    case 'clear':filters={};stats();break
+    case 'preview':case 'lists':case 'import':{
+      const file=$('#file').files[0]
+      if(!file)throw Error('Choose a workbook first.')
+      if(a==='import'&&file!==workbook)throw Error('Preview this file first.')
+      let d=await api(a,file)
+      if(a==='preview'){
+        workbook=file
+        $('#preview').innerHTML=`${d.count} visits including ${d.follow} follow-ups. ${d.review} source rows flagged for review. Different numbers stay in separate files until you link them.<br><br>`+btn('import','Import visits and lists','','primary')
+      }else{workbook=null;home();notice(a==='lists'?'Lists loaded':'Register imported')}
+      break
+    }
+  }
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-act]')
+  if(b&&$('form')&&['home','stats','cancel','setup'].includes(b.dataset.act)&&!confirm('Leave this form and discard unsaved changes?'))return
+  if(b&&db){b.disabled=true;action(b.dataset.act,b.dataset.id).catch(fail).finally(()=>b.disabled=false)}
+})
+setInterval(()=>{if(token)api('ping').catch(fail)},240000)
+api('load').then(home).catch(fail)

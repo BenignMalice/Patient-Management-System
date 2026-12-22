@@ -1,0 +1,115 @@
+import os, sys, json, sqlite3, secrets, ctypes, time, subprocess
+from pathlib import Path
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from contextlib import closing
+from register import empty, save, merge, parse, require
+
+ROOT=Path(__file__).resolve().parent
+TOKEN=secrets.token_urlsafe(32)
+ACTIVE=time.monotonic()
+PRACTICE='--practice' in sys.argv
+
+class Blob(ctypes.Structure):
+    _fields_=[('size',ctypes.c_uint32),('data',ctypes.c_void_p)]
+
+def crypt(data, protect):
+    buf=ctypes.create_string_buffer(data)
+    source=Blob(len(data),ctypes.addressof(buf))
+    dest=Blob()
+    dll=ctypes.windll.crypt32
+    fn=dll.CryptProtectData if protect else dll.CryptUnprotectData
+    if not fn(ctypes.byref(source),None,None,None,None,1,ctypes.byref(dest)):
+        raise ctypes.WinError()
+    try:
+        return ctypes.string_at(dest.data,dest.size)
+    finally:
+        ctypes.windll.kernel32.LocalFree(ctypes.c_void_p(dest.data))
+
+def update(path, action, payload, version):
+    with closing(sqlite3.connect(path)) as con, con:
+        con.execute('CREATE TABLE IF NOT EXISTS register(id INTEGER PRIMARY KEY, content BLOB)')
+        con.execute('BEGIN IMMEDIATE')
+        row=con.execute('SELECT content FROM register WHERE id=1').fetchone()
+        db=json.loads(crypt(row[0],False)) if row else empty()
+        if action!='load':
+            require(version==str(db['version']),'Another window saved changes. Reload before continuing.')
+            if action in ('preview','import','lists'):
+                data=parse(payload,action=='lists')
+                if action=='preview':
+                    return dict(count=len(data['visits']),follow=sum(x['follow'] for x in data['visits']),
+                                review=sum(x['review'] for x in data['visits']))
+                if action=='lists':
+                    db['lists']=data['lists']
+                else:
+                    require(not db['visits'],'Full import requires an empty register.')
+                    data['version']=db['version']
+                    db=data
+            elif action in ('save','merge'):
+                (save if action=='save' else merge)(db,json.loads(payload))
+            else:
+                raise ValueError('Unknown action')
+            db['version']+=1
+            con.execute('INSERT OR REPLACE INTO register VALUES(1,?)',(crypt(json.dumps(db).encode(),True),))
+        db['practice']=PRACTICE
+        db['changes']=len(db.pop('log'))
+        return db
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self,*args):
+        pass
+    def reply(self,code,content,mime='application/json'):
+        self.send_response(code)
+        self.send_header('Content-Type',mime+'; charset=utf-8')
+        self.send_header('Cache-Control','no-store')
+        self.send_header('Referrer-Policy','no-referrer')
+        self.send_header('X-Content-Type-Options','nosniff')
+        self.send_header('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'")
+        self.end_headers()
+        self.wfile.write(content)
+    def do_GET(self):
+        files={'/':('index.html','text/html'),'/app.js':('app.js','text/javascript'),'/style.css':('style.css','text/css')}
+        if self.path not in files:
+            return self.reply(404,b'')
+        file,mime=files[self.path]
+        self.reply(200,(ROOT/file).read_bytes(),mime)
+    def do_POST(self):
+        global ACTIVE
+        if self.headers.get('Origin')!=self.server.origin or not secrets.compare_digest(self.headers.get('X-Session',''),TOKEN):
+            return self.reply(403,b'{}')
+        try:
+            size=int(self.headers.get('Content-Length',0))
+            require(0<=size<=10000000,'Maximum file size is 10 MB.')
+            ACTIVE=time.monotonic()
+            if self.path=='/ping':
+                return self.reply(200,b'{}')
+            if PRACTICE and self.path in ('/preview','/import'):
+                return self.reply(400,b'{"error":"Use the main register for import."}')
+            result=update(self.server.path,self.path[1:],self.rfile.read(size),self.headers.get('X-Version'))
+        except Exception as e:
+            msg=str(e) if type(e)==ValueError and self.path in ('/save','/merge','/import','/lists','/preview') else 'Operation failed. Check the register format, Windows account and storage.'
+            return self.reply(400,json.dumps(dict(error=msg)).encode())
+        self.reply(200,json.dumps(result).encode())
+
+def server(path):
+    s=ThreadingHTTPServer(('127.0.0.1',0),Handler)
+    s.origin='http://127.0.0.1:'+str(s.server_port)
+    s.path=path
+    s.timeout=2
+    return s
+
+def run():
+    folder=Path(os.environ['LOCALAPPDATA'])/'MSS Patient Register'
+    folder.mkdir(exist_ok=True)
+    edge=next((Path(os.environ[k])/'Microsoft/Edge/Application/msedge.exe' for k in ('ProgramFiles(x86)','ProgramFiles','LOCALAPPDATA') if k in os.environ and (Path(os.environ[k])/'Microsoft/Edge/Application/msedge.exe').exists()),None)
+    if not edge:
+        raise RuntimeError('Install Microsoft Edge to open the register.')
+    with server(folder/('practice.sqlite' if PRACTICE else 'register.sqlite')) as s:
+        subprocess.Popen([str(edge),'--app='+s.origin+'/#'+TOKEN,'--no-first-run','--disable-sync','--disable-extensions','--user-data-dir='+str(folder/'Browser')])
+        while time.monotonic()-ACTIVE<1200:
+            s.handle_request()
+
+if __name__=='__main__':
+    try:
+        run()
+    except Exception as e:
+        ctypes.windll.user32.MessageBoxW(None,str(e),'MSS startup error',16)
