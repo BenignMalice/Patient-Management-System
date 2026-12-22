@@ -12,6 +12,55 @@ const sorted=vs=>vs.slice().reverse().sort((a,b)=>(b.date+b.arrival).localeCompa
 const mine=id=>sorted(db.visits.filter(v=>v.pid===id))
 const unique=a=>[...new Set(a.filter(Boolean))].sort()
 const today=()=>{let d=new Date();return new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)}
+const displayDate=iso=>iso?iso.slice(0,10).split('-').reverse().join(' '):''
+const displayStamp=iso=>displayDate(iso)+' '+iso.slice(11,16)
+const localStamp=d=>displayDate(new Date(+d-d.getTimezoneOffset()*60000).toISOString())+' '+d.toTimeString().slice(0,5)
+function dateControls(){
+  for(const picker of main.querySelectorAll('input[type=date]')){
+    const title=picker.closest('label').textContent.trim()
+    const box=document.createElement('span')
+    box.className='date-control'
+    picker.before(box)
+    const text=document.createElement('input')
+    text.type='text'
+    text.inputMode='numeric'
+    text.placeholder='DD MM YYYY'
+    text.autocomplete='off'
+    text.setAttribute('aria-label',title+' (DD MM YYYY)')
+    picker.setAttribute('aria-label','Choose '+title+' from calendar')
+    const icon=document.createElement('span')
+    icon.className='date-icon'
+    icon.setAttribute('aria-hidden','true')
+    icon.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 2v6m8-6v6"/></svg>'
+    box.append(text,icon,picker)
+    picker.className='date-picker'
+    const show=()=>{
+      text.value=displayDate(picker.value)
+      text.setCustomValidity('')
+    }
+    show()
+    picker.addEventListener('input',show)
+    picker.addEventListener('change',show)
+    picker.addEventListener('click',()=>{try{picker.showPicker()}catch{}})
+    function read(e){
+      e.stopPropagation()
+      const raw=text.value.trim()
+      const digits=raw.replace(/[ .\/-]/g,'')
+      const iso=/^\d{8}$/.test(digits)?digits.slice(4)+'-'+digits.slice(2,4)+'-'+digits.slice(0,2):''
+      picker.value=iso
+      text.setCustomValidity(raw&&!picker.value?'Enter a valid date as DD MM YYYY.':'')
+      if(!raw||picker.value){
+        if(e.type==='change'||raw===digits)show()
+        picker.dispatchEvent(new Event(e.type,{bubbles:true}))
+      }else if(e.type==='change')text.reportValidity()
+      else if(picker.form)picker.form.oninput?.({target:picker})
+    }
+    text.oninput=read
+    text.onchange=read
+    picker.syncDisabled=()=>{text.disabled=picker.disabled}
+  }
+}
+
 function notice(msg){
   clearTimeout(timer)
   const n=$('#notice')
@@ -24,6 +73,7 @@ function modal(html){
 function page(html,tab='home'){
   dialog.close()
   main.innerHTML=(db?.practice?'<p>'+tag('PRACTICE • Use fictional data only',true)+'</p>':'')+html
+  dateControls()
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.act===tab))
   scrollTo(0,0)
 }
@@ -98,7 +148,7 @@ function incompleteNotice(){
   const count=new Set(issues.map(i=>i.v.pid)).size
   return `<details id="incomplete"><summary>${count} incomplete patient ${count===1?'file':'files'} · Review missing details</summary><label class="gap-filter">Filter incomplete records<input id="gapFilter" type="search" placeholder="Name, number or missing detail" autocomplete="off"></label><p id="noGaps" hidden>No matching incomplete records.</p><div class="gap-list">${issues.map(({v,gaps})=>{
     const p=db.patients[v.pid]
-    return `<article><div><b>${esc(p.name)} · ${esc(p.patientNumber)}</b><br><small>${esc(v.date)} · ${esc(v.number)} · ${esc(v.company)}</small><p>Missing — ${esc(gaps.map(g=>g[1]).join(', '))}</p></div>${btn('completeVisit','Complete record',v.id)}</article>`
+    return `<article><div><b>${esc(p.name)} · ${esc(p.patientNumber)}</b><br><small>${esc(displayDate(v.date))} · ${esc(v.number)} · ${esc(v.company)}</small><p>Missing — ${esc(gaps.map(g=>g[1]).join(', '))}</p></div>${btn('completeVisit','Complete record',v.id)}</article>`
   }).join('')}</div></details>`
 }
 function completeVisit(id){
@@ -130,7 +180,7 @@ const followCount=rows=>rows.filter(r=>r.follow).length
 function reportCard(day,archive=false){
   const rows=dailyReports()[day]||[]
   const title=day===today()?'Today’s SITREP':'Daily SITREP'
-  return `<div class="row"><h2>${title} <small>${esc(day)}</small></h2><div class="actions">
+  return `<div class="row"><h2>${title} <small>${esc(displayDate(day))}</small></h2><div class="actions">
     ${archive?'':btn('reports','Search archive')}${btn('reportEmail','Email SITREP',day,'primary')}</div></div>
     <div class="daily-totals"><span>Total visits <b>${rows.length}</b></span><span>Follow-up visits <b>${followCount(rows)}</b></span></div>
     ${rows.length?'<div class="daily-rows">'+table(['Presenting problem','Company','Country'],rows.map((r,i)=>[
@@ -144,10 +194,10 @@ function reportArchive(){
     '<div class="actions">'+btn('resetReports','Clear filters','','link')+'</div><p id="reportCount"></p><div id="reportList"></div></section>','home')
   function filter(){
     const q=$('#reportSearch').value.trim().toLowerCase(),day=$('#reportDate').value
-    const dates=Object.keys(days).sort().reverse().filter(d=>(!day||d===day)&&(!q||d.includes(q)||days[d].some(r=>
+    const dates=Object.keys(days).sort().reverse().filter(d=>(!day||d===day)&&(!q||displayDate(d).includes(q)||d.includes(q)||days[d].some(r=>
       [r.complaint,r.company,r.country,r.follow?'follow-up':''].join(' ').toLowerCase().includes(q))))
     $('#reportCount').textContent=dates.length+' matching daily reports · Open a date to see the entire day.'
-    $('#reportList').innerHTML=dates.map(d=>`<div class="report-day">${btn('dayReport',d,d,'link')}<span>${days[d].length} visits · ${followCount(days[d])} follow-ups</span></div>`).join('')
+    $('#reportList').innerHTML=dates.map(d=>`<div class="report-day">${btn('dayReport',displayDate(d),d,'link')}<span>${days[d].length} visits · ${followCount(days[d])} follow-ups</span></div>`).join('')
   }
   $('#reportSearch').oninput=filter
   $('#reportDate').onchange=filter
@@ -156,7 +206,7 @@ function reportArchive(){
 function previewReport(day){
   const rows=dailyReports()[day]||[]
   const lines=rows.map((r,i)=>(i+1)+') '+[r.complaint,r.company,r.country].join(' | ')+(r.follow?' | Follow-up':''))
-  const subject='MSS SITREP - '+day
+  const subject='MSS SITREP - '+displayDate(day)
   const body=[subject,'','Total visits: '+rows.length,'Follow-up visits: '+followCount(rows),'','Presenting problem | Company | Country',...(lines.length?lines:['No visits recorded.'])].join('\n')
   modal('<h2>Review SITREP email</h2><p>To '+managerEmail+'<br>Subject: '+esc(subject)+'</p><div class="report-body">'+esc(body)+'</div>'+
     '<p>Check presenting problems for identifying details before sharing.</p>'+
@@ -204,7 +254,7 @@ function results(){
     const p=db.patients[id], hit=vs.find(v=>[v.company,v.number].some(x=>x.toLowerCase().includes(q)))
     if(q&&!hit&&!matches(q,p))continue
     const v=hit||vs[0]
-    rows.push([btn('patient',p.name,id)+'<br>'+tag(p.patientNumber),esc(v.company),esc(v.number),esc(v.date),vs.length,vs.some(x=>x.review)?tag('Review',true):tag(v.kind)])
+    rows.push([btn('patient',p.name,id)+'<br>'+tag(p.patientNumber),esc(v.company),esc(v.number),esc(displayDate(v.date)),vs.length,vs.some(x=>x.review)?tag('Review',true):tag(v.kind)])
   }
   $('#count').textContent=rows.length+' patient files • Open a name for all linked visits'
   $('#results').innerHTML=rows.length?table(['Name / patient no.','Company','MSS number','Visit date','Visits','Status'],rows):'<p>No matching files.</p>'
@@ -227,7 +277,7 @@ function nameDemoFiles(pid){
     }
   }
 }
-const mailSubject=p=>'Medical Records - '+p.name.trim().replace(/\s+/g,' ')+' - '+today()
+const mailSubject=p=>'Medical Records - '+p.name.trim().replace(/\s+/g,' ')+' - '+displayDate(today())
 function emailPicker(){
   const p=db.patients[patient]
   const items=mine(patient).flatMap(v=>filesFor(v).map(f=>({v,f})))
@@ -236,7 +286,7 @@ function emailPicker(){
     '<label>Manager email address<input type="email" required id="recipient" autocomplete="off" value="'+managerEmail+'"></label>'+
     '<p>Subject<br><b>'+esc(mailSubject(p))+'</b></p>'+
     '<p>Select documents from this patient’s visits. Maximum 15 MB combined.</p><div class="file-options">'+
-    items.map(({v,f})=>`<label><input type="checkbox" name="mailfile" value="${esc(f.id)}"><span>${esc(f.filename)}<br><small>Visit ${esc(v.date)} · ${Math.ceil(f.size/1024)} KB</small></span></label>`).join('')+
+    items.map(({v,f})=>`<label><input type="checkbox" name="mailfile" value="${esc(f.id)}"><span>${esc(f.filename)}<br><small>Visit ${esc(displayDate(v.date))} · ${Math.ceil(f.size/1024)} KB</small></span></label>`).join('')+
     '</div><p id="totalSize"></p><div class="actions">'+btn('close','Cancel')+btn('draftEmail',db.practice?'Preview email':'Open Outlook draft','','primary')+'</div>')
   const selected=()=>Array.from(dialog.querySelectorAll('[name=mailfile]:checked'),x=>x.value)
   const refresh=()=>{
@@ -268,11 +318,11 @@ async function draftEmail(){
 function documentList(v){
   const files=filesFor(v)
   return '<div class="documents"><div class="actions"><b>Documents ('+files.length+')</b>'+btn('upload','＋ Add document',v.id)+'</div>'+
-    files.map(f=>'<div class="actions">'+btn('viewDoc',f.filename,f.id,'link')+'<small>'+esc(f.created.replace('T',' ').slice(0,16))+' · '+Math.ceil(f.size/1024)+' KB</small></div>').join('')+'</div>'
+    files.map(f=>'<div class="actions">'+btn('viewDoc',f.filename,f.id,'link')+'<small>'+esc(displayStamp(f.created))+' · '+Math.ceil(f.size/1024)+' KB</small></div>').join('')+'</div>'
 }
 function uploadDialog(id){
   const v=mine(patient).find(x=>x.id===id)
-  modal('<h2>Add document</h2><p>'+esc(db.patients[patient].name)+' · '+esc(db.patients[patient].patientNumber)+' · '+esc(v.number)+' · '+esc(v.date)+'</p>'+
+  modal('<h2>Add document</h2><p>'+esc(db.patients[patient].name)+' · '+esc(db.patients[patient].patientNumber)+' · '+esc(v.number)+' · '+esc(displayDate(v.date))+'</p>'+
     (db.demo?'<p>Use fictional files only. Files stay in this tab and disappear on refresh or reset.</p>':'')+
     field('category','Examination notes',['Examination notes','Medical Report','Laboratory results','Radiology report','Other'],'select',true,'Document type')+
     '<p><label>Choose a scan, photo or report<input id="attachment" type="file" accept=".pdf,.docx,.heic,.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp,image/heic,application/pdf"></label></p>'+
@@ -285,7 +335,7 @@ async function attach(id){
     const ext=file.name.split('.').pop().toLowerCase()
     if(!Object.hasOwn(docTypes,ext))throw Error('Unsupported file type.')
     const list=localFiles.get(id)||[]
-    list.push({file,ext,category,size:file.size,id:crypto.randomUUID(),created:new Date().toLocaleString()})
+    list.push({file,ext,category,size:file.size,id:crypto.randomUUID(),created:today()+'T'+new Date().toTimeString().slice(0,5)})
     localFiles.set(id,list)
   }else{
     await api('attach',new Blob([id+'|'+category+'\n',file]))
@@ -321,7 +371,7 @@ function ageToday(dob,asOf=today()){
   return String(Number(asOf.slice(0,4))-Number(dob.slice(0,4))-(asOf.slice(5)<dob.slice(5)?1:0))
 }
 function demographics(p){
-  return [p.dob?'Born '+p.dob:'',p.dob?'Age '+ageToday(p.dob):'',p.gender,p.country].filter(Boolean).map(esc).join(' · ')
+  return [p.dob?'Born '+displayDate(p.dob):'',p.dob?'Age '+ageToday(p.dob):'',p.gender,p.country].filter(Boolean).map(esc).join(' · ')
 }
 const syncing=new Set()
 function calendarLabel(v){
@@ -361,15 +411,15 @@ function plannedCalendar(day='',shift=0){
   for(let n=1;n<=end.getDate();n++){
     const iso=calendarMonth+'-'+String(n).padStart(2,'0')
     const count=byDay.get(iso)?.length||0
-    const label=format(iso,{weekday:'long',day:'numeric',month:'long',year:'numeric'})
+    const label=displayDate(iso)
     cells.push(`<button data-act="calDay" data-id="${iso}" aria-label="${label}, ${count} planned" aria-pressed="${selectedDay===iso}" ${now===iso?'aria-current="date"':''} class="${count?'booked':''}">${n}${count?'<b>'+count+'</b>':''}</button>`)
   }
   const groups=selectedDay?[[selectedDay,byDay.get(selectedDay)||[]]]:[...byDay]
-  const agenda=groups.map(([iso,visits])=>`<h3>${format(iso,{weekday:'long',day:'numeric',month:'long'})}${iso===now?' · Today':''}</h3>`+
+  const agenda=groups.map(([iso,visits])=>`<h3>${format(iso,{weekday:'long'})+' '+displayDate(iso)}${iso===now?' · Today':''}</h3>`+
     (visits.length?visits.map(v=>`<article>
     ${btn('calVisit',db.patients[v.pid].name,v.id,'link')} ${tag(v.kind)}
     <div>${esc(db.patients[v.pid].patientNumber)} · ${esc(v.number)} · ${esc(v.company)}</div>
-    <small>Visit on ${esc(v.date)}${v.consultant?' · '+esc(v.consultant):''}</small>
+    <small>Visit on ${esc(displayDate(v.date))}${v.consultant?' · '+esc(v.consultant):''}</small>
     <div class="actions">${btn('calEdit','Edit schedule',v.id)}${btn('calFollow','Record follow-up',v.id)}</div></article>`).join(''):'<p>No follow-ups planned for this day.</p>')).join('')
   page(head('Follow-up calendar',btn('calDay','Today',now)+(upcoming?btn('calDay','Next scheduled',upcoming.followDate,'primary'):''))+
     `<div class="calendar-layout"><section class="month-panel">
@@ -387,7 +437,7 @@ function plannedCalendar(day='',shift=0){
 
 function followSummary(v){
   if(!v.followDate&&!v.calendarPending)return ''
-  const title=v.followDate?'Follow-up due '+v.followDate:'Follow-up cancelled'
+  const title=v.followDate?'Follow-up due '+displayDate(v.followDate):'Follow-up cancelled'
   return '<div class="actions">'+tag(title)+(v.followDate?btn('calDay','View calendar',v.followDate,'link'):'')+'<small>'+calendarLabel(v)+'</small></div>'
 }
 function calendarBanner(){
@@ -431,17 +481,17 @@ function historyPage(id){
   if(db.demo)nameDemoFiles(id)
   page(btn('home','‹ Register','','link')+head(p.name,(vs.some(v=>filesFor(v).length)?btn('emailPicker','Email documents to manager'):'')+btn('link','Link another file')+btn('problem','＋ New problem','','primary'))+
   `<div class="actions">${tag(patientRef(p))}${p.formerNumbers?.length?'<small>Also searchable by '+esc(p.formerNumbers.join(', '))+'</small>':''}</div><p>${demographics(p)} · ${vs.length} visits · ${new Set(vs.map(v=>v.episode)).size} episodes</p>`+
-  vs.map(v=>`<section id="visit-${v.id}"><div class="row"><h3>${esc(v.date)} &nbsp; ${esc(v.number)} &nbsp; ${tag(v.follow?'Follow-up':v.kind)} ${v.review?tag('Review source',true):''}</h3><div class="actions">${btn('edit','Edit',v.id)}${btn('follow','Follow up',v.id,'primary')}</div></div>
+  vs.map(v=>`<section id="visit-${v.id}"><div class="row"><h3>${esc(displayDate(v.date))} &nbsp; ${esc(v.number)} &nbsp; ${tag(v.follow?'Follow-up':v.kind)} ${v.review?tag('Review source',true):''}</h3><div class="actions">${btn('edit','Edit',v.id)}${btn('follow','Follow up',v.id,'primary')}</div></div>
   <b>${esc(v.complaint)}</b><p>${esc([v.company,v.employee,v.kind,'P'+v.priority,v.arrival,v.consultant].filter(Boolean).join(' · '))}</p>
   <div id="follow-${v.id}">${followSummary(v)}</div>
   ${documentList(v)}
-  <details><summary>Visit details</summary>${Object.keys(labels).map(k=>'\n'+labels[k]+' — '+esc(v[k]||'—')).join('')}</details>
+  <details><summary>Visit details</summary>${Object.keys(labels).map(k=>'\n'+labels[k]+' — '+esc((k==='date'?displayDate(v[k]):v[k])||'—')).join('')}</details>
   ${v.raw?'<details><summary>Excel source · '+esc(v.sheet)+' · row '+v.row+'</summary>'+v.raw.map((x,i)=>'\n'+String.fromCharCode(65+i)+' — '+esc(x)).join('')+'</details>':''}</section>`).join(''))
 }
 function candidates(q,action,except){
   return Object.entries(db.patients).filter(([id,p])=>id!==except&&(matches(q,p)||(except&&mine(id).some(v=>v.number.toLowerCase()===q.trim().toLowerCase())))).map(([id,p])=>{
     let v=mine(id)[0]
-    return '<p>'+btn(action,p.name,id)+' '+esc([p.patientNumber,p.dob,p.gender,p.country,v.company,v.employee,v.number].filter(Boolean).join(' · '))+'</p>'
+    return '<p>'+btn(action,p.name,id)+' '+esc([p.patientNumber,displayDate(p.dob),p.gender,p.country,v.company,v.employee,v.number].filter(Boolean).join(' · '))+'</p>'
   }).join('')
 }
 function link(){
@@ -519,6 +569,7 @@ function form(pid='',eid='',fid='',prefill=null){
     $('#outlookHint').hidden=!required&&!initial.followDate
     if(!db.practice&&initial.followDate)$('#outlookHint').textContent=required?'Saving updates the private appointment in classic Outlook.':'Saving removes the linked Outlook appointment.'
     el.followDate.disabled=!required
+    el.followDate.syncDisabled()
     el.followDate.min=el.date.value
     let day=el.date.value.replaceAll('-',''),s={SLS:'R',DOS:'E'}[el.company.value.trim().toUpperCase()]||''
     $('#number').textContent=eid||fid?src.number+' · '+(fid||src.follow?'Follow-up':'Initial visit')+' · Number stays fixed':
@@ -612,7 +663,7 @@ function metrics(){
   (!vs.length?'<section>No visits for these filters.</section>':grid(
     key?chart('Recorded procedures',procedures):chart('Visit type',vs.map(v=>v.kind)),
     chart('Company',vs.map(v=>v.company)),chart('Priority',vs.map(v=>v.priority?'P'+v.priority:'')),
-    '<section><h2>Activity</h2>'+table(['Measure','Visits'],[['Admissions','admission'],['Surgery','surgery'],['Medevac','medevac'],['Stock captured','stock'],['Laboratory','lab'],['Radiology','imaging']].map(([t,k])=>[t,count(v=>['lab','imaging'].includes(k)?v[k]:/^y(es)?$/i.test(v[k]))]))+'</section>')+chart('Visits by month',vs.map(v=>v.date.slice(0,7))))
+    '<section><h2>Activity</h2>'+table(['Measure','Visits'],[['Admissions','admission'],['Surgery','surgery'],['Medevac','medevac'],['Stock captured','stock'],['Laboratory','lab'],['Radiology','imaging']].map(([t,k])=>[t,count(v=>['lab','imaging'].includes(k)?v[k]:/^y(es)?$/i.test(v[k]))]))+'</section>')+chart('Visits by month',vs.map(v=>v.date.slice(5,7)+' '+v.date.slice(0,4))))
 }
 let workbook
 function setup(){
@@ -677,7 +728,7 @@ async function action(a,id){
     case 'skipNumber':await submitVisit(id==='separate',true);break
     case 'separate':await submitVisit(true);break
     case 'existing':
-      modal('<h2>'+esc(db.patients[id].name)+'</h2><p>Use existing demographics. Choose a new problem or follow up a specific visit.</p>'+btn('reuse','New problem',id,'primary')+' '+btn('close','Back')+mine(id).map(v=>'<p>'+btn('reuseFollow',v.number,v.id)+' '+esc(v.date+' · '+v.complaint)+'</p>').join(''));break
+      modal('<h2>'+esc(db.patients[id].name)+'</h2><p>Use existing demographics. Choose a new problem or follow up a specific visit.</p>'+btn('reuse','New problem',id,'primary')+' '+btn('close','Back')+mine(id).map(v=>'<p>'+btn('reuseFollow',v.number,v.id)+' '+esc(displayDate(v.date)+' · '+v.complaint)+'</p>').join(''));break
     case 'reuse':form(id,'','',draft());break
     case 'reuseFollow':{
       const v=db.visits.find(x=>x.id===id),d=draft()
@@ -720,7 +771,7 @@ async function showBackup(action='status',open=false,root=''){
   if(!open)return
   modal('<h2>Hourly OneDrive backups</h2><p>'+esc(info.message)+'</p>'+
     (info.folder?'<p>'+esc(info.folder)+'</p>':'')+
-    (last?'<p>Last local copy · '+esc(last.toLocaleString())+'<br>'+esc(info.filename)+'</p>':'')+
+    (last?'<p>Last local copy · '+esc(localStamp(last))+'<br>'+esc(info.filename)+'</p>':'')+
     '<p>Use an approved OneDrive account. Restore requires the original Windows profile. Run Enable hourly backups.cmd once to continue while the register is closed and Windows is signed in.</p>'+
     (info.roots.length>1||info.error?info.roots.map(r=>'<p>'+btn('backup-select','Use '+r,r)+'</p>').join(''):'')+
     btn('close','Close')+' '+btn('backup-now','Back up now','','primary'))

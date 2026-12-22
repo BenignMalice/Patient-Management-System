@@ -30,7 +30,7 @@ def accounts():
 
 def snapshot(source, folder, now):
     folder.mkdir(exist_ok=True)
-    label = datetime.fromtimestamp(now, timezone.utc).strftime('%Y%m%d-%H%M%SZ')
+    label = datetime.fromtimestamp(now, timezone.utc).strftime('%d %m %Y-%H%M%SZ')
     final = folder / f'MSS-{label}-{uuid.uuid4().hex[:8]}.sqlite'
     temp = final.with_suffix('.partial')
     try:

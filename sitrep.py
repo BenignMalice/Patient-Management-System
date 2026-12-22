@@ -31,7 +31,7 @@ def refresh(db):
 def message(db,day):
     require(day in db['sitreps'],'Choose a saved daily report.')
     rows=db['sitreps'][day]
-    title=f'MSS SITREP - {day}'
+    title=f'MSS SITREP - {date.fromisoformat(day):%d %m %Y}'
     lines=[title,'',f'Total visits: {len(rows)}',
            f"Follow-up visits: {sum(r['follow'] for r in rows)}",'',
            'Presenting problem | Company | Country']
