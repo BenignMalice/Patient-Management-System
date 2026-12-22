@@ -222,14 +222,19 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     p.fill('#reportSearch','Other')
     click('23/12/2026')
     assert p.locator('dialog tbody tr').count()==2
+    assert p.locator('dialog .daily h3').all_text_contents()==['Medical visits: 1','Dental visits: 1']
+    assert [t.split(')')[0] for t in p.locator('dialog tbody td:first-child').all_text_contents()]==['1','1']
     click('Email SITREP')
     assert 'Follow-up visits: 1' in p.inner_text('.report-body')
     assert p.inner_text('dialog').count('MSS SITREP - 23/12/2026')==2
-    assert 'Mohammed' not in p.inner_text('.report-body')
+    preview=p.locator('.report-body').text_content()
+    assert 'Mohammed' not in preview
+    assert '1) Other' in preview and '1) Example' in preview
     click('Open Outlook draft')
     p.locator('dialog').wait_for(state='hidden')
     assert drafts[1][1]==[] and drafts[1][2]=='MSS SITREP - 23/12/2026'
     assert 'Total visits: 2' in drafts[1][3]
+    assert drafts[1][3].splitlines()==preview.splitlines()
     click('Patient register')
     p.fill('#search','00123')
     assert p.locator('#results tbody tr').count()==1

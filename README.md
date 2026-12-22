@@ -20,7 +20,7 @@ The main page displays dates with a full month name, for example 05 December 202
 
 ## Daily SITREP
 
-The main page shows today's visits using the local visit date. The total includes follow-ups, with a separate follow-up count. Scheduled appointments only count when an actual visit is saved. Each numbered line shows the presenting problem, company and country. An empty field appears as Not recorded.
+The main page shows today's visits using the local visit date. The total includes follow-ups, with a separate follow-up count. Scheduled appointments only count when an actual visit is saved. Medical and Dental visits are numbered separately from 1 in entry order, including in archived reports and email drafts. Trauma visits count as Medical. This does not change MSS numbers. Each numbered line shows the presenting problem, company and country. An empty field appears as Not recorded.
 
 **Search archive** supports a date picker and text searches by problem, company, country or date. Select a date to open the complete report. The encrypted Windows register builds reports for existing visits, captures days without recorded visits from first use of this feature and updates the daily records when staff correct details. The archive reflects corrections and does not preserve a separate copy of each email. Reports are part of the database backups. The demo uses temporary session data.
 

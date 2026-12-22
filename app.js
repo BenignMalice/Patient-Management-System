@@ -173,11 +173,26 @@ function dailyReports(){
   const value=s=>s?.trim().replace(/\s+/g,' ')||'Not recorded'
   for(const v of db.visits){
     const rows=reports[v.date]??=[]
-    rows.push({complaint:value(v.complaint),company:value(v.company),country:value(db.patients[v.pid].country),follow:v.follow})
+    rows.push({kind:v.kind,complaint:value(v.complaint),company:value(v.company),country:value(db.patients[v.pid].country),follow:v.follow})
   }
   return reports
 }
 const followCount=rows=>rows.filter(r=>r.follow).length
+function reportGroups(rows){
+  const medical=[],dental=[]
+  for(const row of rows){
+    if(row.kind?.trim().toLowerCase()==='dental')dental.push(row)
+    else medical.push(row)
+  }
+  return [['Medical',medical],['Dental',dental]]
+}
+function reportSection([name,visits]){
+  const heading='<h3>'+name+' visits: '+visits.length+'</h3>'
+  if(!visits.length)return heading
+  return heading+'<div class="daily-rows">'+table(['Presenting problem','Company','Country'],visits.map((r,i)=>[
+    (i+1)+') '+esc(r.complaint)+(r.follow?' '+tag('Follow-up'):''),esc(r.company),esc(r.country)
+  ]))+'</div>'
+}
 function reportCard(day,archive=false){
   const rows=dailyReports()[day]||[]
   const title=day===today()?'Today’s SITREP':'Daily SITREP'
@@ -185,9 +200,7 @@ function reportCard(day,archive=false){
     ${archive?'':btn('reports','Search archive')}${btn('reportEmail','Email SITREP',day,'primary')}</div></div>
     <div class="daily-totals"><span>Total visits <b>${rows.length}</b></span><span>Follow-up visits <b>${followCount(rows)}</b></span>
     ${archive?'':'<button class="planned" data-act="calDay" data-id="'+esc(day)+'">Scheduled today <b>'+db.visits.filter(v=>v.followDate===day).length+'</b></button>'}</div>
-    ${rows.length?'<div class="daily-rows">'+table(['Presenting problem','Company','Country'],rows.map((r,i)=>[
-      (i+1)+') '+esc(r.complaint)+(r.follow?' '+tag('Follow-up'):''),esc(r.company),esc(r.country)
-    ]))+'</div>':'<div class="no-visits"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5H5v16h14V5h-3M9 3h6v4H9zM8 11h8m-8 4h5"/></svg>No visits recorded for this date.</div>'}`
+    ${rows.length?reportGroups(rows).map(reportSection).join(''):'<div class="no-visits"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5H5v16h14V5h-3M9 3h6v4H9zM8 11h8m-8 4h5"/></svg>No visits recorded for this date.</div>'}`
 }
 function reportArchive(){
   const days=dailyReports()
@@ -207,9 +220,15 @@ function reportArchive(){
 }
 function previewReport(day){
   const rows=dailyReports()[day]||[]
-  const lines=rows.map((r,i)=>(i+1)+') '+[r.complaint,r.company,r.country].join(' | ')+(r.follow?' | Follow-up':''))
   const subject='MSS SITREP - '+displayDate(day)
-  const body=[subject,'','Total visits: '+rows.length,'Follow-up visits: '+followCount(rows),'','Presenting problem | Company | Country',...(lines.length?lines:['No visits recorded.'])].join('\n')
+  const lines=[subject,'','Total visits: '+rows.length,'Follow-up visits: '+followCount(rows)]
+  for(const [name,visits] of reportGroups(rows)){
+    lines.push('',name+' visits: '+visits.length)
+    if(visits.length)lines.push('Presenting problem | Company | Country')
+    visits.forEach((r,i)=>lines.push((i+1)+') '+[r.complaint,r.company,r.country].join(' | ')+(r.follow?' | Follow-up':'')))
+  }
+  if(!rows.length)lines.push('','No visits recorded.')
+  const body=lines.join('\n')
   modal('<h2>Review SITREP email</h2><p>To '+managerEmail+'<br>Subject: '+esc(subject)+'</p><div class="report-body">'+esc(body)+'</div>'+
     '<p>Check presenting problems for identifying details before sharing.</p>'+
     (db.practice?'<p>Practice preview only. No email will be created.</p>':'')+

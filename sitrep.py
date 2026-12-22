@@ -20,7 +20,7 @@ def refresh(db):
     for visit in db['visits']:
         person=db['patients'][visit['pid']]
         reports.setdefault(visit['date'],[]).append(dict(
-            complaint=value(visit['complaint']),company=value(visit['company']),
+            kind=visit['kind'],complaint=value(visit['complaint']),company=value(visit['company']),
             country=value(person.get('country')),follow=bool(visit['follow'])))
     if reports==db.get('sitreps'):
         return False
@@ -33,11 +33,18 @@ def message(db,day):
     rows=db['sitreps'][day]
     title=f'MSS SITREP - {date.fromisoformat(day):%d/%m/%Y}'
     lines=[title,'',f'Total visits: {len(rows)}',
-           f"Follow-up visits: {sum(r['follow'] for r in rows)}",'',
-           'Presenting problem | Company | Country']
-    for i,r in enumerate(rows,1):
-        note=' | Follow-up' if r['follow'] else ''
-        lines.append(f"{i}) {r['complaint']} | {r['company']} | {r['country']}{note}")
+           f"Follow-up visits: {sum(r['follow'] for r in rows)}"]
+    groups={'Medical':[], 'Dental':[]}
+    for row in rows:
+        group='Dental' if row['kind'].strip().lower()=='dental' else 'Medical'
+        groups[group].append(row)
+    for name,visits in groups.items():
+        lines.extend(['',f'{name} visits: {len(visits)}'])
+        if visits:
+            lines.append('Presenting problem | Company | Country')
+        for i,r in enumerate(visits,1):
+            note=' | Follow-up' if r['follow'] else ''
+            lines.append(f"{i}) {r['complaint']} | {r['company']} | {r['country']}{note}")
     if not rows:
-        lines.append('No visits recorded.')
+        lines.extend(['','No visits recorded.'])
     return title,'\r\n'.join(lines)

@@ -89,6 +89,7 @@ button:disabled{opacity:.6;cursor:default}
 .daily-totals{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:10px}
 .daily-totals span{display:flex;align-items:center;gap:10px;background:#e6f5f1;color:#07584f;padding:7px 12px;border-radius:7px}
 .daily-totals b{font-size:20px}
+.daily h3{margin:18px 0 8px;color:var(--green)}
 .daily-rows{max-height:265px;overflow:auto}
 .daily-rows table{white-space:normal;table-layout:fixed;overflow-wrap:anywhere}
 .daily-rows th{position:sticky;top:0}

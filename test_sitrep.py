@@ -51,3 +51,17 @@ class DailyTest(TestCase):
         with patch.object(app,'PRACTICE',True),self.assertRaises(ValueError):
             self.run_action('email',sitrep='2025-01-02')
         draft.assert_called_once()
+
+    def test_separate_numbering(self):
+        self.add(kind='Dental',complaint='Toothache')
+        self.add()
+        self.add(kind='Dental',complaint='Filling')
+        self.add(kind='Trauma',complaint='Sprain')
+        _,body=sitrep.message(self.run_action('load'),'2025-01-01')
+        self.assertIn('Total visits: 4',body)
+        medical,dental=body.split('Dental visits: 2')
+        self.assertIn('Medical visits: 2',medical)
+        self.assertIn('1) Headache',medical)
+        self.assertIn('2) Sprain',medical)
+        self.assertIn('1) Toothache',dental)
+        self.assertIn('2) Filling',dental)
