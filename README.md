@@ -76,6 +76,16 @@ For previous visits, open the patient's history and use **＋ Lab results** or *
 
 Each saved document stays with its visit, including when a patient file is linked. The Windows register encrypts the original bytes with DPAPI and stores them in the same SQLite database. Hourly snapshots include attachments, so monitor OneDrive storage carefully. Source files, photo metadata, external viewers and exported copies may contain identifiers. The app does not protect downloaded copies.
 
+## Offline lab result review (experimental)
+
+In the Windows register, use **＋ Lab results** on a saved visit or upload under Laboratory results when entering a visit. After saving, select **Extract results** beside the report. Printed JPEG, PNG, WebP and PDF reports up to four pages are supported. Use a well-lit, straight, uncropped scan. PDF pages are rendered for optical character recognition. DOCX and HEIC remain attachment-only formats.
+
+Review the original alongside the proposed fields. Check the patient and visit manually, even when the software detects a matching MSS number. If it detects a conflicting number, automatic entry stops. Verify each test, decimal, exponent, unit and reference range. Check percentage and absolute counts separately. The reader can miss results or associate numbers with the wrong row, especially in dense tables. Highlighted uncertainty is only a hint. Never infer missing units or treat a blank as zero. Correct or remove rows, add missed results and tick each verification box. If the original is incomplete or unclear, cancel and request a complete copy. This feature has been tested with synthetic reports only.
+
+**Save reviewed results** stores checked rows under the original document in the encrypted register. Corrections retain the previous values in the change log. These results do not change test orders, statistics or email attachments. The app does not interpret abnormal values. No OCR service or cloud upload is required. Existing OneDrive backups still apply.
+
+The Windows ZIP includes the offline assets. For source builds, run `npm ci --ignore-scripts` followed by `python prepare_ocr.py` once to stage Tesseract.js, the English model, PDF.js and licence notices in `ocr/`. Keep that directory next to app.py. The Linux integration test `python smoke_labs.py` uses Chromium, Playwright, Pillow, DejaVu Sans and ReportLab with synthetic documents and mock encryption.
+
 ## Email selected documents to a manager
 
 Open a patient with saved documents, choose **Email documents to manager**, verify the prefilled manager email address (dms.mia.somalia@mssteam.net) and tick the desired attachments across that patient's visits. No files are preselected. Upload a ROMIF under Patient details or select ROMIF under Add document on a saved visit. If the selected attachments omit a ROMIF, tick the acknowledgement to continue without one. Changing the selection clears the acknowledgement. The combined limit is 15 MB before email encoding. Mailbox limits can be lower.

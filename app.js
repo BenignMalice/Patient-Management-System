@@ -496,7 +496,7 @@ async function saveWithFiles(data){
 function documentList(v){
   const files=filesFor(v)
   return '<div class="documents"><div class="actions"><b>Documents ('+files.length+')</b>'+btn('upload','＋ Add document',v.id)+btn('labUpload','＋ Lab results',v.id)+btn('imagingUpload','＋ Radiology report',v.id)+'</div>'+
-    files.map(f=>'<div class="actions">'+btn('viewDoc',f.filename,f.id,'link')+'<small>'+esc(displayStamp(f.created))+' · '+Math.ceil(f.size/1024)+' KB</small></div>').join('')+'</div>'
+    files.map(f=>'<div class="actions">'+btn('viewDoc',f.filename,f.id,'link')+'<small>'+esc(displayStamp(f.created))+' · '+Math.ceil(f.size/1024)+' KB</small></div>'+labSummary(f)).join('')+'</div>'
 }
 function uploadDialog(id,category='Examination notes'){
   const v=mine(patient).find(x=>x.id===id)
@@ -980,6 +980,7 @@ async function action(a,id){
     case 'attach':await attach(id);break
     case 'emailPicker':emailPicker();break
     case 'draftEmail':await draftEmail();break
+    case 'extractLab':await reviewLab(id);break
     case 'viewDoc':await viewDoc(id);break
     case 'sync':await syncCalendar();break
     case 'calendar':plannedCalendar();break

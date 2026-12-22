@@ -109,3 +109,21 @@ def mail_selection(con,db,request,crypt):
     require(any(allowed[k]['category']=='ROMIF' for k in ids) or request.get('acknowledgeNoRomif') is True,
             'Select a ROMIF or acknowledge its absence.')
     return recipient,[(allowed[k]['filename'],retrieve(con,db,k,crypt)) for k in ids]
+
+
+def confirm_labs(db,data):
+    require(data.get('confirmed') is True,'Check the patient and results before saving.')
+    visit=next((v for v in db['visits'] if v['id']==data.get('visit') and v['pid']==data.get('pid')),None)
+    require(visit is not None,'Unknown patient or visit.')
+    doc=next((d for d in visit.get('documents',[]) if d['id']==data.get('document') and d['category']=='Laboratory results'),None)
+    require(doc is not None,'Select a laboratory report from this visit.')
+    rows=data.get('rows')
+    require(isinstance(rows,list) and 1<=len(rows)<=100,'Check the number of results.')
+    for row in rows:
+        require(isinstance(row,dict) and row.keys()=={'test','value','unit','range'} and
+                all(isinstance(v,str) and len(v)<=100 and v==v.strip() and v.isprintable() for v in row.values())
+                and row['test'] and row['value'],'Check the test names and results.')
+    stamp=datetime.datetime.now().isoformat(timespec='seconds')
+    if 'labs' in doc:
+        db['log'].append(dict(at=stamp,document=doc['id'],previousLabs=doc['labs']))
+    doc['labs']=dict(rows=rows,confirmedAt=stamp)

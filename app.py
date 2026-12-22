@@ -105,6 +105,8 @@ def update(path, action, payload, version):
                     data['sitreps']=db.get('sitreps',{})
                     data['temperatures']=db.get('temperatures',{})
                     db=aliases(data) if action=='masked' else data
+            elif action=='confirm-labs':
+                documents.confirm_labs(db,json.loads(payload))
             elif action=='temperatures':
                 data=json.loads(payload)
                 sitrep.save_readings(db,data['day'],data['readings'])
@@ -139,11 +141,15 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Cache-Control','no-store')
         self.send_header('Referrer-Policy','no-referrer')
         self.send_header('X-Content-Type-Options','nosniff')
-        self.send_header('Content-Security-Policy',"default-src 'none'; img-src blob:; frame-src blob:; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'")
+        self.send_header('Content-Security-Policy',"default-src 'none'; img-src blob:; frame-src blob:; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'")
         self.end_headers()
         self.wfile.write(content)
     def do_GET(self):
         files={'/':('index.html','text/html'),'/app.js':('app.js','text/javascript'),'/style.css':('style.css','text/css')}
+        files['/labs.js']=('labs.js','text/javascript')
+        for asset in ('tesseract.min.js','worker.min.js','tesseract-core-lstm.wasm.js','pdf.min.mjs','pdf.worker.min.mjs','eng.traineddata.gz'):
+            if (ROOT/'ocr'/asset).is_file():
+                files['/ocr/'+asset]=('ocr/'+asset,'application/octet-stream' if asset.endswith('.gz') else 'text/javascript')
         if self.path not in files:
             return self.reply(404,b'')
         file,mime=files[self.path]
@@ -168,7 +174,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(400,b'{"error":"Use the main register for import."}')
             result=update(self.server.path,self.path[1:],self.rfile.read(size),self.headers.get('X-Version'))
         except Exception as e:
-            msg=str(e) if type(e)==ValueError and self.path in ('/save','/save-files','/merge','/import','/masked','/lists','/preview','/attach','/document','/email','/temperatures') else 'Operation failed. Check the register format, Windows account and storage.'
+            msg=str(e) if type(e)==ValueError and self.path in ('/save','/save-files','/merge','/import','/masked','/lists','/preview','/attach','/document','/email','/temperatures','/confirm-labs') else 'Operation failed. Check the register format, Windows account and storage.'
             return self.reply(400,json.dumps(dict(error=msg)).encode())
         if isinstance(result,bytes):
             return self.reply(200,result,'application/octet-stream')
