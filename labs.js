@@ -69,7 +69,7 @@ async function* labPages(blob,pdf){
     yield canvas
   }
 }
-async function scanLab(blob,pdf,active,status){
+async function scanLab(blob,pdf,active,status,showPage){
   if(!window.Tesseract)await new Promise((resolve,reject)=>{
     const script=document.createElement('script')
     script.src='/ocr/tesseract.min.js'
@@ -87,6 +87,7 @@ async function scanLab(blob,pdf,active,status){
     let page=0
     for await(const canvas of labPages(blob,pdf)){
       if(!active())break
+      if(showPage)showPage(canvas)
       status.textContent='Reading page '+(++page)+' on this device…'
       // Boost the contrast of the red instrument values while retaining the printed labels.
       const ctx=canvas.getContext('2d'),pixels=ctx.getImageData(0,0,canvas.width,canvas.height)
@@ -106,10 +107,11 @@ async function scanLab(blob,pdf,active,status){
 
 const labFields={test:'Test',value:'Result',unit:'Unit',range:'Reference range'}
 function labSummary(f){
-  if(f.category!=='Laboratory results'||!['png','jpg','jpeg','webp','pdf'].includes(f.ext))return ''
+  if(f.category!=='Laboratory results')return ''
+  if(!['png','jpg','jpeg','webp','pdf'].includes(f.ext))return '<p>To extract results, attach a JPEG, PNG, WebP or PDF.</p>'
   const summary=f.labs?'<p>Reviewed lab results · '+esc(displayStamp(f.labs.confirmedAt))+'</p>'+
     table(Object.values(labFields),f.labs.rows.map(row=>Object.keys(labFields).map(k=>esc(row[k]||'—')))):''
-  return '<div class="lab-summary">'+summary+btn('extractLab',f.labs?'Edit reviewed results':'Extract results',f.id)+'</div>'
+  return '<div class="lab-summary">'+summary+btn('extractLab',f.labs?'Edit reviewed results':'Extract results',f.id,'primary')+'</div>'
 }
 function labEditor(container,r){
   const row=document.createElement('fieldset')
@@ -132,9 +134,13 @@ async function reviewLab(id){
   dialog.scrollTop=0
   const list=$('#labRows'),status=$('#labState'),source=$('#labSource')
   const active=()=>dialog.open&&list.isConnected
-  const response=await fetch('/document',{method:'POST',headers:{'X-Session':token},body:id})
-  if(!response.ok)throw Error('Could not open the lab report.')
-  const blob=new Blob([await response.blob()],{type:docTypes[f.ext]})
+  let data=f.file
+  if(!db.demo){
+    const response=await fetch('/document',{method:'POST',headers:{'X-Session':token},body:id})
+    if(!response.ok)throw Error('Could not open the lab report.')
+    data=await response.blob()
+  }
+  const blob=new Blob([data],{type:docTypes[f.ext]})
   if(!active())return
   releaseDoc()
   docUrl=URL.createObjectURL(blob)
@@ -142,11 +148,30 @@ async function reviewLab(id){
   source.innerHTML=pdf?'<iframe title="Original laboratory report" src="'+docUrl+'"></iframe>':
     '<img alt="Original laboratory report" src="'+docUrl+'"><button type="button">Zoom image</button>'
   if(!pdf)source.querySelector('button').onclick=()=>source.classList.toggle('zoom')
+  // Mobile browsers often cannot display embedded PDFs. Keep a copy of each original page before contrast processing.
+  let showPage
+  if(pdf&&db.demo){
+    source.innerHTML='<button type="button">Zoom report</button>'
+    source.querySelector('button').onclick=()=>source.classList.toggle('zoom')
+    showPage=canvas=>{
+      const copy=document.createElement('canvas')
+      copy.width=canvas.width
+      copy.height=canvas.height
+      copy.getContext('2d').drawImage(canvas,0,0)
+      source.insertBefore(copy,source.lastChild)
+    }
+    if(f.labs){
+      for await(const canvas of labPages(blob,true)){
+        if(!active())return
+        showPage(canvas)
+      }
+    }
+  }
   let rows=f.labs?.rows,warning='Check the patient identity and every field against the original. Remove incorrect rows.'
   if(!rows){
     status.textContent='Starting offline recognition…'
     try{
-      const scan=await scanLab(blob,pdf,active,status)
+      const scan=await scanLab(blob,pdf,active,status,showPage)
       if(!active())return
       if([...scan.ids].some(n=>n!==v.number.toUpperCase())){
         status.textContent='Possible MSS number mismatch. Check the original and patient file before proceeding.'
@@ -176,11 +201,14 @@ async function reviewLab(id){
     const data=Array.from(list.children,row=>Object.fromEntries(Array.from(row.querySelectorAll('[data-col]'),input=>[input.dataset.col,input.value.trim()])))
     save.disabled=true
     try{
-      await api('confirm-labs',JSON.stringify({pid:v.pid,visit:v.id,document:id,confirmed:true,rows:data}))
+      if(db.demo){
+        if(data.some(r=>!r.test||!r.value))throw Error('Enter each test name and result.')
+        f.labs={rows:data,confirmedAt:today()+'T'+new Date().toTimeString().slice(0,5)}
+      }else await api('confirm-labs',JSON.stringify({pid:v.pid,visit:v.id,document:id,confirmed:true,rows:data}))
       if(active()){
         historyPage(v.pid)
         document.getElementById('visit-'+v.id)?.scrollIntoView()
-        notice('Reviewed results saved with the lab report.')
+        notice(db.demo?'Reviewed results kept in this tab until refresh.':'Reviewed results saved with the lab report.')
       }
     }catch(e){fail(e)}finally{save.disabled=false}
   }
