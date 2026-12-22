@@ -20,6 +20,10 @@ Date of birth and gender belong to the patient file and are optional for older r
 
 Choose **Follow-up required? → Yes**, select a date on or after the visit and save. This schedules a return without creating another visit or assigning an MSS number. Use the existing **Follow up** button to record actual attendance.
 
+Open **Calendar** to see how many follow-ups are planned for each day and the month’s schedule. Choose a day to see the patient names, MSS numbers, companies and original visits. Use **Today**, **Next scheduled**, the month arrows or **Go to date** to navigate. Select **Show month** to return to the full monthly schedule.
+
+Select a name to open the corresponding visit. **Edit schedule** opens the original visit to change the date or set Follow-up required to No. **Record follow-up** opens a return visit with the original MSS number. The calendar shows planned dates, including past dates, independently of attendance. Recording attendance does not erase the planned date. The calendar uses saved register data even while Outlook is unavailable.
+
 In the main Windows register, saving automatically attempts to create a private all-day appointment in the default calendar of classic Outlook for Windows. First confirm that the shared Windows profile uses an approved clinical Outlook account. The subject is MSS follow-up. The body contains the patient name and MSS number only. No invitations are sent. Outlook private flags do not prevent every delegate or administrator from reading the details. Verify calendar permissions and the organisation’s privacy policy.
 
 Edit the original visit to reschedule. Changing the requirement to No removes the linked event. Sync is one-way. Avoid moving the appointment or converting it into a meeting. Editing a shared patient name also updates the linked appointment details. Changes made in Outlook do not update this register. Saved to Outlook indicates local Outlook acceptance. Check cloud synchronisation separately.

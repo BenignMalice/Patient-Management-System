@@ -48,3 +48,26 @@ summary{cursor:pointer;color:var(--green)}
 @media(max-width:780px){header .wrap{height:auto;flex-wrap:wrap;padding:10px 0}nav{order:4;flex-basis:100%;margin:0}nav button{height:44px}.checks{grid-template-columns:1fr}}
 
 .documents{border-top:1px solid var(--line);margin:14px 0;padding-top:12px}.documents .actions{margin-bottom:8px}.documents b{font-size:14px}.documents button{font-size:14px}dialog a{color:var(--green)}
+.calendar-layout{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(340px,1fr);gap:18px;align-items:start}
+.calendar-layout h2{margin:0}
+.month-panel .row button{font-size:23px;padding:4px 15px}
+.month-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;text-align:center}
+.month-grid small{font-weight:600;padding:5px 0}
+.month-grid button{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:67px;padding:4px 0;gap:3px;border-color:#e0eaed}
+.month-grid button.booked{background:#e1f4ef;color:#00574c}
+.month-grid b{font-size:12px;min-width:21px;padding:1px 5px;border-radius:20px;background:#006e63;color:white}
+.month-grid button[aria-current]{box-shadow:inset 0 0 0 2px var(--green)}
+.month-grid button[aria-pressed=true],.month-grid button:hover{background:#143749;color:white}
+.month-grid button[aria-pressed=true] b{color:#143749;background:white}
+.agenda h3{background:#f1f6f7;border-radius:6px;padding:10px;font-size:15px}
+.agenda article{padding:14px 0;line-height:1.75;overflow-wrap:anywhere;border-bottom:1px solid var(--line);margin-bottom:10px}
+.agenda article .link{font-size:17px;padding-left:0}
+.agenda article .actions{margin-top:8px;font-size:13px;gap:6px}
+@media(min-width:781px) and (max-width:1020px){header .wrap,nav{gap:4px}nav{margin-left:0}header button{padding:8px 6px;font-size:13px}}
+@media(max-width:780px){
+  nav{gap:0}nav button{font-size:14px;padding:6px 4px;flex:auto;white-space:nowrap}
+  .calendar-layout{display:block}.calendar-layout section{padding:12px}
+  .month-grid{gap:3px}.month-grid button{min-height:47px;font-size:14px}
+  .month-panel p{font-size:13px}.month-panel .row{margin-bottom:8px}
+}
+nav button.active:hover{background:#1b4459;color:white}

@@ -154,10 +154,65 @@ function calendarLabel(v){
   if(v.calendarPending)return 'Outlook pending · Check classic Outlook'
   return v.calendarSaved?'Saved to Outlook':''
 }
+let calendarMonth='',selectedDay=''
+function plannedCalendar(day='',shift=0){
+  const now=today()
+  if(day){calendarMonth=day.slice(0,7);selectedDay=day}
+  if(!calendarMonth)calendarMonth=now.slice(0,7)
+  const dateOf=iso=>new Date(iso+'T12:00:00')
+  const format=(iso,options)=>dateOf(iso).toLocaleDateString('en-GB',options)
+  const start=dateOf(calendarMonth+'-01')
+  if(shift){
+    start.setMonth(start.getMonth()+shift)
+    if(start.getFullYear()<1||start.getFullYear()>9999)return
+    calendarMonth=String(start.getFullYear()).padStart(4,'0')+'-'+String(start.getMonth()+1).padStart(2,'0')
+    selectedDay=''
+  }
+  const monthLabel=format(calendarMonth+'-01',{month:'long',year:'numeric'})
+  const plans=db.visits.filter(v=>v.followDate).sort((a,b)=>
+    a.followDate.localeCompare(b.followDate)||db.patients[a.pid].name.localeCompare(db.patients[b.pid].name))
+  const upcoming=plans.find(v=>v.followDate>=now)
+  const monthVisits=plans.filter(v=>v.followDate.startsWith(calendarMonth+'-'))
+  const byDay=new Map()
+  for(const v of monthVisits){
+    if(!byDay.has(v.followDate))byDay.set(v.followDate,[])
+    byDay.get(v.followDate).push(v)
+  }
+  const end=new Date(start)
+  end.setMonth(end.getMonth()+1,0)
+  const cells=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(x=>'<small>'+x+'</small>')
+  for(let i=0;i<(start.getDay()+6)%7;i++)cells.push('<span></span>')
+  for(let n=1;n<=end.getDate();n++){
+    const iso=calendarMonth+'-'+String(n).padStart(2,'0')
+    const count=byDay.get(iso)?.length||0
+    const label=format(iso,{weekday:'long',day:'numeric',month:'long',year:'numeric'})
+    cells.push(`<button data-act="calDay" data-id="${iso}" aria-label="${label}, ${count} planned" aria-pressed="${selectedDay===iso}" ${now===iso?'aria-current="date"':''} class="${count?'booked':''}">${n}${count?'<b>'+count+'</b>':''}</button>`)
+  }
+  const groups=selectedDay?[[selectedDay,byDay.get(selectedDay)||[]]]:[...byDay]
+  const agenda=groups.map(([iso,visits])=>`<h3>${format(iso,{weekday:'long',day:'numeric',month:'long'})}${iso===now?' · Today':''}</h3>`+
+    (visits.length?visits.map(v=>`<article>
+    ${btn('calVisit',db.patients[v.pid].name,v.id,'link')} ${tag(v.kind)}
+    <div>${esc(v.number)} · ${esc(v.company)}</div>
+    <small>Visit on ${esc(v.date)}${v.consultant?' · '+esc(v.consultant):''}</small>
+    <div class="actions">${btn('calEdit','Edit schedule',v.id)}${btn('calFollow','Record follow-up',v.id)}</div></article>`).join(''):'<p>No follow-ups planned for this day.</p>')).join('')
+  page(head('Follow-up calendar',btn('calDay','Today',now)+(upcoming?btn('calDay','Next scheduled',upcoming.followDate,'primary'):''))+
+    `<div class="calendar-layout"><section class="month-panel">
+    <div class="row"><button data-act="calPrev" aria-label="Previous month">‹</button><h2>${monthLabel}</h2><button data-act="calNext" aria-label="Next month">›</button></div>
+    <div class="month-grid">${cells.join('')}</div>
+    <p>Counts show planned visits. Select a day to see the patients.</p>
+    <label>Go to date<input type="date" id="calJump" value="${selectedDay}"></label>
+    </section><section class="agenda" aria-live="polite">
+    <div class="row"><h2>${selectedDay?'Day schedule':'Month schedule'}</h2>${selectedDay?btn('calMonth','Show month'):tag(monthVisits.length+' planned')}</div>
+    ${agenda||'<p>No follow-ups planned this month.</p>'}
+    </section></div><p>Dates come from saved visits, including any pending Outlook updates. To schedule a return, set Follow-up required to Yes on a visit and choose a date.</p>`,'calendar')
+  $('#calJump').onchange=e=>{if(e.target.value&&e.target.value.length===10)plannedCalendar(e.target.value)}
+  if(day&&matchMedia('(max-width:780px)').matches) $('.agenda').scrollIntoView({block:'nearest'})
+}
+
 function followSummary(v){
   if(!v.followDate&&!v.calendarPending)return ''
   const title=v.followDate?'Follow-up due '+v.followDate:'Follow-up cancelled'
-  return '<div class="actions">'+tag(title)+'<small>'+calendarLabel(v)+'</small></div>'
+  return '<div class="actions">'+tag(title)+(v.followDate?btn('calDay','View calendar',v.followDate,'link'):'')+'<small>'+calendarLabel(v)+'</small></div>'
 }
 function calendarBanner(){
   const panel=$('#calendarStatus')
@@ -383,6 +438,22 @@ async function action(a,id){
     case 'attach':await attach(id);break
     case 'viewDoc':await viewDoc(id);break
     case 'sync':await syncCalendar();break
+    case 'calendar':plannedCalendar();break
+    case 'calPrev':plannedCalendar('',-1);break
+    case 'calNext':plannedCalendar('',1);break
+    case 'calDay':plannedCalendar(id);break
+    case 'calMonth':selectedDay='';plannedCalendar();break
+    case 'calVisit':case 'calEdit':case 'calFollow':{
+      const v=db.visits.find(x=>x.id===id)
+      if(a==='calVisit'){
+        historyPage(v.pid)
+        document.getElementById('visit-'+id).scrollIntoView({block:'nearest'})
+      }else if(a==='calEdit'){
+        form(v.pid,id)
+        $('form').elements.followDate.focus()
+      }else form(v.pid,'',id)
+      break
+    }
     case 'home':home();break
     case 'setup':setup();break
     case 'lock':lock();break
@@ -427,7 +498,7 @@ async function action(a,id){
 }
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]')
-  if(b&&$('form')&&['home','stats','cancel','setup'].includes(b.dataset.act)&&!confirm('Leave this form and discard unsaved changes?'))return
+  if(b&&$('form')&&['home','stats','calendar','cancel','setup'].includes(b.dataset.act)&&!confirm('Leave this form and discard unsaved changes?'))return
   if(b&&db){b.disabled=true;action(b.dataset.act,b.dataset.id).catch(fail).finally(()=>b.disabled=false)}
 })
 setInterval(()=>{if(token)api('ping').catch(fail)},240000)
