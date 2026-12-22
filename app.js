@@ -217,27 +217,34 @@ function previewReport(day){
     (db.practice?'<p>Practice preview only. No email will be created.</p>':'')+
     '<div class="actions">'+btn('close','Close')+(db.practice?'':btn('reportDraft','Open Outlook draft',day,'primary'))+'</div>')
 }
+const fullDate=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'long',year:'numeric'})
+function updateDashboard(){
+  const clock=$('#clock')
+  if(!clock)return
+  const now=new Date()
+  clock.textContent=now.toTimeString().slice(0,8)
+  $('#today').textContent=fullDate.format(now)
+  checkReportDate()
+}
 function checkReportDate(){
   const card=$('#daily')
   if(!card||!db||dialog.open||card.dataset.day===today())return
   card.dataset.day=today()
-  $('#today').textContent=displayDate(today())
   card.innerHTML=reportCard(today())
   if(!db.demo)api('load').then(()=>{if($('#daily')===card)card.innerHTML=reportCard(today())}).catch(fail)
 }
-setInterval(checkReportDate,30000)
-window.addEventListener('focus',checkReportDate)
+setInterval(updateDashboard,1000)
+window.addEventListener('focus',updateDashboard)
 
 function home(){
-  page(`<div class="register-title"><h1>Patient register</h1><span id="today"></span></div>
+  page(`<div class="register-title"><h1>Patient register</h1><div class="local-time"><span id="today"></span><time id="clock" aria-label="Local time"></time></div></div>
     <section class="lookup"><div class="search-row"><label><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6"/></svg><input type="search" aria-label="Find a patient" id="search" autocomplete="off" placeholder="Name, company or ID" title="Search by name, company, PAT or MSS number"></label>
     ${btn('new','＋ New patient','','primary')}</div>
     <p id="count" role="status"></p><div id="results"></div></section>`+
   (!db.lists.country?'<section><h2>Set up your register</h2><p>Import the original workbook before adding visits, or load only the country and staff lists for testing.</p>'+btn('setup','Choose workbook')+'</section>':'')+
   incompleteNotice()+
   `<section class="daily" id="daily" data-day="${db.demo?today():db.sitrepThrough}">${reportCard(today())}</section>`)
-  $('#today').textContent=displayDate(today())
-  checkReportDate()
+  updateDashboard()
   const filter=$('#gapFilter')
   if(filter)filter.oninput=()=>{
     const term=filter.value.trim().toLowerCase()
@@ -598,12 +605,54 @@ function field(k,value='',options=null,type='text',required=false,title=labels[k
   return '<label>'+title+(required?' *':'')+input+'</label>'
 }
 const cleanCompany=s=>s.trim().replace(/\s+/g,' ')
-function companyField(value=''){
+function companyNames(){
   const companies=new Map()
   for(const name of ['SLS','DOS','CTG',...(db.companies||[]),...db.visits.map(v=>v.company)]){
     const label=cleanCompany(name),key=label.toLowerCase()
     if(label&&!companies.has(key))companies.set(key,label)
   }
+  return companies
+}
+function companyDirectory(){
+  const names=companyNames()
+  const groups=new Map()
+  for(const visit of sorted(db.visits)){
+    const key=cleanCompany(visit.company).toLowerCase()
+    if(!groups.has(key))groups.set(key,{name:names.get(key)||'Unassigned',people:new Map()})
+    const {people}=groups.get(key)
+    if(!people.has(visit.pid))people.set(visit.pid,{id:visit.pid,last:visit.date,count:0})
+    people.get(visit.pid).count++
+  }
+  const companies=[...groups.values()].sort((a,b)=>a.name.localeCompare(b.name))
+  page(head('Companies')+`
+    <section class="directory">
+      <label>Find a company<input id="companyFilter" type="search" autocomplete="off" placeholder="Company name"></label>
+      <p>Each patient appears once per company recorded in their visits. Select a name for their full history.</p>
+      ${companies.map(({name,people})=>`<details><summary>${esc(name)} <span class="tag">${people.size} ${people.size===1?'patient':'patients'}</span></summary><div></div></details>`).join('')}
+      <p id="noCompanies" ${companies.length?'hidden':''}>${companies.length?'No matching companies.':'Companies will appear after the first visit is saved.'}</p>
+    </section>`,'companies')
+  const rows=main.querySelectorAll('.directory details')
+  rows.forEach((row,index)=>{
+    row.ontoggle=()=>{
+      const list=row.querySelector('div')
+      if(!row.open||list.childElementCount)return
+      const people=[...companies[index].people.values()]
+      people.sort((a,b)=>db.patients[a.id].name.localeCompare(db.patients[b.id].name))
+      list.innerHTML=people.map(({id,last,count})=>{
+        const p=db.patients[id]
+        return `<article><div>${btn('patient',p.name,id,'link')} <small>${esc(p.patientNumber)}</small></div>
+          <small>${count} ${count===1?'visit':'visits'} · Last visit ${esc(displayDate(last))}</small></article>`
+      }).join('')
+    }
+  })
+  $('#companyFilter').oninput=e=>{
+    const q=cleanCompany(e.target.value).toLowerCase()
+    rows.forEach((row,i)=>row.hidden=!companies[i].name.toLowerCase().includes(q))
+    $('#noCompanies').hidden=!!main.querySelector('.directory details:not([hidden])')
+  }
+}
+function companyField(value=''){
+  const companies=companyNames()
   const known=companies.get(cleanCompany(value).toLowerCase())
   const options=[...companies.values()].sort((a,b)=>a.localeCompare(b))
   return `<div><label>Company *<select id="companyChoice" required>
@@ -878,6 +927,7 @@ async function action(a,id){
       await api('email',JSON.stringify({sitrep:id}))
       dialog.close();notice('SITREP draft opened in Outlook for review.');break
     case 'home':home();break
+    case 'companies':companyDirectory();break
     case 'setup':setup();break
     case 'lock':lock();break
     case 'close':dialog.close();break
@@ -923,7 +973,7 @@ async function action(a,id){
 }
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]')
-  if(b&&$('form')&&['home','stats','calendar','cancel','setup'].includes(b.dataset.act)&&!confirm('Leave this form and discard unsaved changes?'))return
+  if(b&&$('form')&&['home','companies','stats','calendar','cancel','setup'].includes(b.dataset.act)&&!confirm('Leave this form and discard unsaved changes?'))return
   if(b&&db){b.disabled=true;action(b.dataset.act,b.dataset.id).catch(fail).finally(()=>b.disabled=false)}
 })
 setInterval(()=>{if(token)api('ping').catch(fail)},240000)

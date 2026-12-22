@@ -208,3 +208,24 @@ input:focus,textarea:focus,select:focus{outline:2px solid #04877b;outline-offset
   input,select,textarea{font-size:16px}
 }
 @media(max-width:420px){nav svg{display:none}header strong{font-size:18px;gap:6px}header button{padding:7px 4px}}
+
+.local-time{display:flex;align-items:center;gap:14px}
+#clock{font-size:17px;font-weight:600;font-variant-numeric:tabular-nums;color:#00695f;border-left:1px solid #c6d5de;padding-left:14px}
+.directory details{white-space:normal;border:1px solid var(--line);border-radius:10px;margin:10px 0 0}
+.directory summary{padding:15px;font-weight:600;line-height:26px}
+.directory summary .tag{float:right;line-height:18px}
+.directory summary:hover,.directory details[open] summary{background:#f2f8fa;border-radius:10px}
+.directory article{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;padding:12px 16px;border-top:1px solid var(--line)}
+.directory article button{overflow-wrap:anywhere;padding-left:0}
+@media(min-width:781px) and (max-width:1100px){
+  header .wrap,nav{gap:5px}nav{margin-left:0}header button{font-size:13px;padding:7px 5px}nav svg{display:none}
+}
+@media(max-width:580px){
+  .register-title{flex-direction:column;align-items:stretch;gap:7px}
+  .local-time{justify-content:space-between}
+  #clock{border:0;font-size:15px}
+  nav svg{display:none}
+  nav button{font-size:12px;padding:5px 2px}
+  .directory article{flex-direction:column;align-items:start}
+}
+@media(max-width:365px){nav button{font-size:11px}}

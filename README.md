@@ -28,7 +28,9 @@ The main page shows today's visits using the local visit date. The total include
 
 ## Incomplete records
 
-The register opens with patient names hidden. Search by name, company, PAT or MSS number. Clear the search or return to the register to hide results. Scheduled today opens today’s planned follow-ups in the calendar.
+The main page shows the computer’s local date (22 December 2026) and a live 24-hour clock. The register opens with patient names hidden. Search by name, company, PAT or MSS number. Clear the search or return to the register to hide results. Scheduled today opens today’s planned follow-ups in the calendar.
+
+Open **Companies** and search or expand a company to see its patients. Each file appears once per company with its visit count and most recent visit there. If the company changed between visits, either group opens the same full record. Visits without a company appear under Unassigned.
 
 For incomplete files, expand Review details. Filter by name, PAT or MSS number, company or missing detail. Complete record opens the specific visit and highlights missing fields. Return to the register after saving to see the updated count. Each file counts once. Shared patient details appear against the most recent visit, while individual visit gaps appear against the affected visit.
 

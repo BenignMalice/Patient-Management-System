@@ -34,6 +34,14 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
         with p.expect_file_chooser() as chooser:
             click('＋ Upload '+label)
         chooser.value.set_files(dict(name='test.pdf',mimeType='application/pdf',buffer=b'%PDF-1.7 example'))
+    p.wait_for_selector('#clock')
+    start=p.inner_text('#clock')
+    p.clock.fast_forward(2000)
+    assert p.inner_text('#clock')!=start
+    assert p.inner_text('#today')==p.evaluate("new Date().toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'})")
+    click('Companies')
+    assert p.locator('#noCompanies').is_visible()
+    click('Patient register')
     visit('Mohammed')
     fill('email','test@example.org')
     fill('phone','+44 0123')
@@ -255,6 +263,15 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     fill('company','  North   Star  ')
     fill('complaint','Test company')
     click('Save visit')
+    click('Companies')
+    for company in ['SLS','North Star']:
+        p.fill('#companyFilter',company.lower())
+        assert p.locator('.directory details:visible').count()==1
+        p.locator('.directory summary:visible').click()
+        p.get_by_role('button',name='Mohammed Van Holt',exact=True).wait_for()
+        assert p.get_by_role('button',name='Mohammed Van Holt').count()==1
+    click('Mohammed Van Holt')
+    assert 'Test company' in p.inner_text('main') and 'MSS20261222.01RD' in p.inner_text('main')
     click('Patient register')
     click('＋ New patient')
     p.select_option('#companyChoice','North Star')
