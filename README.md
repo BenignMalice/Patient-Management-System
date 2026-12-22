@@ -14,6 +14,14 @@ Open **Practice.cmd**. A practice banner should appear. Use fictional details on
 4. Select an existing company or choose **＋ Add new company**, enter the name and save the visit. The register remembers the name for future visits and ignores differences in case or extra spaces. The hidden country and staff lists load from Sheet1. Select the visit type, choose tests or exams, and use semicolons to separate extra procedures. Enter times as HH:MM. For a returning person open their name, then choose **Follow up** on the appropriate visit or **New problem**. The first preserves the episode number. New problems share a daily sequence across companies. Issued numbers stay fixed on edits, including date and employer corrections.
 5. Statistics use inclusive visit dates. Patient files are not verified unique people. Imported free text may combine items or use abbreviations. Reconcile procedure counts before reporting. A blank investigation field indicates no recorded procedure.
 
+## Daily SITREP
+
+The main page shows today's visits using the local visit date. The total includes follow-ups, with a separate follow-up count. Scheduled appointments only count when an actual visit is saved. Each numbered line shows the presenting problem, company and country. An empty field appears as Not recorded.
+
+**Search archive** supports a date picker and text searches by problem, company, country or date. Select a date to open the complete report. The encrypted Windows register builds reports for existing visits, captures days without recorded visits from first use of this feature and updates the daily records when staff correct details. The archive reflects corrections and does not preserve a separate copy of each email. Reports are part of the database backups. The demo uses temporary session data.
+
+**Email SITREP** previews a plain-text report for dms.mia.somalia@mssteam.net. Check the free-text complaints for identifying information. Names, PAT and MSS numbers, diagnoses, documents and contact details are not added as separate fields. The main Windows app opens a classic Outlook draft for review and manual sending. Practice mode only shows a preview.
+
 ## Incomplete records
 
 On Patient register, expand Review missing details. Filter by name, PAT or MSS number, company or missing detail. Complete record opens the specific visit and highlights missing fields. Return to the register after saving to see the updated count. Each file counts once. Shared patient details appear against the most recent visit, while individual visit gaps appear against the affected visit.

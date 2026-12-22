@@ -84,3 +84,16 @@ nav button.active:hover{background:#1b4459;color:white}
 .file-options label:hover{background:#eef7f5}.file-options input{height:18px;width:18px;flex-shrink:0}
 .documents .link,.file-options span,dialog li{overflow-wrap:anywhere}
 button:disabled{opacity:.6;cursor:default}
+.daily h2{margin:0}.daily h2 small{font-size:14px;font-weight:400}
+.daily .row{margin-bottom:12px}.daily .actions{gap:8px}
+.daily-totals{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+.daily-totals span{display:flex;align-items:center;gap:10px;background:#e6f5f1;color:#07584f;padding:7px 12px;border-radius:7px}
+.daily-totals b{font-size:20px}
+.daily-rows{max-height:265px;overflow:auto}
+.daily-rows table{white-space:normal;table-layout:fixed;overflow-wrap:anywhere}
+.daily-rows th{position:sticky;top:0}
+.daily-rows th:first-child{width:46%}
+.daily-rows td,.daily-rows th{padding:10px 6px}
+.report-day{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.report-body{white-space:pre-wrap;overflow-wrap:anywhere;padding:14px;border-radius:8px;background:#f2f6f7;line-height:1.6;max-height:44vh;overflow:auto}
+@media(max-width:600px){.daily{padding:12px}.daily button,.daily-rows td,.daily-rows th,.daily-totals span{font-size:13px}.daily-totals{gap:6px}.daily-totals span{padding:5px 7px;gap:5px}.daily-rows .tag{padding:3px;font-size:11px}.daily-rows td,.daily-rows th{padding:8px 3px}}

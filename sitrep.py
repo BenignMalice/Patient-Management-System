@@ -1,0 +1,43 @@
+"""Daily visit summaries kept inside the encrypted register."""
+from datetime import date, timedelta
+from register import require
+
+MANAGER='dms.mia.somalia@mssteam.net'
+
+
+def value(text):
+    return ' '.join((text or '').split()) or 'Not recorded'
+
+
+def refresh(db):
+    # Keep previously recorded days even if a visit is moved to another date.
+    reports={day:[] for day in db.get('sitreps',{})}
+    today=date.today()
+    previous=date.fromisoformat(db.get('sitrepThrough',today.isoformat()))
+    for offset in range(max(0,(today-previous).days)+1):
+        reports.setdefault((today-timedelta(days=offset)).isoformat(),[])
+    db['sitrepThrough']=today.isoformat()
+    for visit in db['visits']:
+        person=db['patients'][visit['pid']]
+        reports.setdefault(visit['date'],[]).append(dict(
+            complaint=value(visit['complaint']),company=value(visit['company']),
+            country=value(person.get('country')),follow=bool(visit['follow'])))
+    if reports==db.get('sitreps'):
+        return False
+    db['sitreps']=reports
+    return True
+
+
+def message(db,day):
+    require(day in db['sitreps'],'Choose a saved daily report.')
+    rows=db['sitreps'][day]
+    title=f'MSS SITREP - {day}'
+    lines=[title,'',f'Total visits: {len(rows)}',
+           f"Follow-up visits: {sum(r['follow'] for r in rows)}",'',
+           'Presenting problem | Company | Country']
+    for i,r in enumerate(rows,1):
+        note=' | Follow-up' if r['follow'] else ''
+        lines.append(f"{i}) {r['complaint']} | {r['company']} | {r['country']}{note}")
+    if not rows:
+        lines.append('No visits recorded.')
+    return title,'\r\n'.join(lines)

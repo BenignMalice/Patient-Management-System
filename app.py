@@ -1,6 +1,6 @@
 import datetime
 import threading
-import backups, documents, outlook
+import backups, documents, outlook, sitrep
 from register import aliases, assign_patient_numbers
 import os, sys, json, sqlite3, secrets, ctypes, time, subprocess
 from pathlib import Path
@@ -59,13 +59,19 @@ def prepare_email(path,payload,version):
         con.execute('BEGIN')
         row=con.execute('SELECT content FROM register WHERE id=1').fetchone()
         db=json.loads(crypt(row[0],False))
-        require(str(db['version'])==version,'Register changed. Reopen the patient and review your selection.')
+        require(str(db['version'])==version,'Register changed. Reopen the register and review the latest information.')
         request=json.loads(payload)
-        recipient,files=documents.mail_selection(con,db,request,crypt)
-        name=' '.join(db['patients'][request['pid']]['name'].split())
-        subject=f"Medical Records - {name} - {datetime.date.today().isoformat()}"
+        if 'sitrep' in request:
+            subject,body=sitrep.message(db,request['sitrep'])
+        else:
+            recipient,files=documents.mail_selection(con,db,request,crypt)
+            name=' '.join(db['patients'][request['pid']]['name'].split())
+            subject=f"Medical Records - {name} - {datetime.date.today().isoformat()}"
     try:
-        outlook.draft(recipient,files,subject)
+        if 'sitrep' in request:
+            outlook.draft(sitrep.MANAGER,[],subject,body)
+        else:
+            outlook.draft(recipient,files,subject)
     except Exception as exc:
         raise ValueError('Could not confirm the Outlook draft. Check classic Outlook and Drafts before retrying.') from exc
     return dict(ok=True)
@@ -96,6 +102,7 @@ def update(path, action, payload, version):
                 else:
                     require(not db['visits'],'Full import requires an empty register.')
                     data['version']=db['version']
+                    data['sitreps']=db.get('sitreps',{})
                     db=aliases(data) if action=='masked' else data
             elif action=='attach':
                 documents.attach(con,db,payload,crypt)
@@ -106,7 +113,8 @@ def update(path, action, payload, version):
             else:
                 raise ValueError('Unknown action')
         renamed=documents.name_documents(db)
-        if action!='load' or upgraded or renamed:
+        reports_changed=sitrep.refresh(db)
+        if action!='load' or upgraded or renamed or reports_changed:
             db['version']+=1
             con.execute('INSERT OR REPLACE INTO register VALUES(1,?)',(crypt(json.dumps(db).encode(),True),))
         db['practice']=PRACTICE

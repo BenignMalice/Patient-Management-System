@@ -38,7 +38,7 @@ def sync(db,visit_id):
     visit.pop('calendarPending',None)
 
 
-def draft(recipient,files,subject):
+def draft(recipient,files,subject,body='Please review the attached documents in confidence.'):
     """Attach copies by value and present a draft. Never invoke Outlook.Send."""
     import tempfile
     ps=Path(os.environ['SystemRoot'])/'System32/WindowsPowerShell/v1.0/powershell.exe'
@@ -51,7 +51,7 @@ def draft(recipient,files,subject):
             with path.open('xb') as output:
                 output.write(data)
             paths.append(str(path))
-        job=dict(recipient=recipient,paths=paths,subject=subject)
+        job=dict(recipient=recipient,paths=paths,subject=subject,body=body)
         subprocess.run([str(ps),'-NoProfile','-NonInteractive','-STA','-File',
                         str(Path(__file__).with_name('draft.ps1'))],
                        input=json.dumps(job,ensure_ascii=True).encode('ascii'),

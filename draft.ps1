@@ -5,7 +5,7 @@ $mail = $app.CreateItem(0)
 $mail.BodyFormat = 1
 $mail.Sensitivity = 3
 $mail.Subject = $request.subject
-$mail.Body = 'Please review the attached documents in confidence.'
+$mail.Body = $request.body
 $null = $mail.Recipients.Add($request.recipient)
 foreach ($file in $request.paths) {
     $null = $mail.Attachments.Add([string]$file, 1)

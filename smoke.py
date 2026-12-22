@@ -5,7 +5,7 @@ from playwright.sync_api import sync_playwright
 app.crypt=lambda data,protect:data
 app.outlook.send=lambda job:'mock'
 drafts=[]
-app.outlook.draft=lambda recipient,files,subject:drafts.append((recipient,files,subject))
+app.outlook.draft=lambda recipient,files,subject,*args:drafts.append((recipient,files,subject,*args))
 with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite') as s, sync_playwright() as pw:
     cloud=Path(tmp)/'Synthetic OneDrive'
     cloud.mkdir()
@@ -141,6 +141,19 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     click('Edit')
     fill('comments','Corrected')
     click('Save visit')
+    click('Patient register')
+    click('Search archive')
+    p.fill('#reportDate','2026-12-23')
+    p.fill('#reportSearch','Other')
+    click('2026-12-23')
+    assert p.locator('dialog tbody tr').count()==2
+    click('Email SITREP')
+    assert 'Follow-up visits: 1' in p.inner_text('.report-body')
+    assert 'Mohammed' not in p.inner_text('.report-body')
+    click('Open Outlook draft')
+    p.locator('dialog').wait_for(state='hidden')
+    assert drafts[1][1]==[] and drafts[1][2]=='MSS SITREP - 2026-12-23'
+    assert 'Total visits: 2' in drafts[1][3]
     click('Patient register')
     for q in ['PAT-000001','pat000001','MSS20261222.01RD','MSS20261223.01E']:
         p.fill('#search',q)

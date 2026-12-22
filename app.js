@@ -114,11 +114,72 @@ function completeVisit(id){
   }
 }
 
+const managerEmail='dms.mia.somalia@mssteam.net'
+function dailyReports(){
+  if(db.sitreps)return db.sitreps
+  // The phone demo uses the visits in this temporary session.
+  const reports={[today()]:[]}
+  const value=s=>s?.trim().replace(/\s+/g,' ')||'Not recorded'
+  for(const v of db.visits){
+    const rows=reports[v.date]??=[]
+    rows.push({complaint:value(v.complaint),company:value(v.company),country:value(db.patients[v.pid].country),follow:v.follow})
+  }
+  return reports
+}
+const followCount=rows=>rows.filter(r=>r.follow).length
+function reportCard(day,archive=false){
+  const rows=dailyReports()[day]||[]
+  const title=day===today()?'Today’s SITREP':'Daily SITREP'
+  return `<div class="row"><h2>${title} <small>${esc(day)}</small></h2><div class="actions">
+    ${archive?'':btn('reports','Search archive')}${btn('reportEmail','Email SITREP',day,'primary')}</div></div>
+    <div class="daily-totals"><span>Total visits <b>${rows.length}</b></span><span>Follow-up visits <b>${followCount(rows)}</b></span></div>
+    ${rows.length?'<div class="daily-rows">'+table(['Presenting problem','Company','Country'],rows.map((r,i)=>[
+      (i+1)+') '+esc(r.complaint)+(r.follow?' '+tag('Follow-up'):''),esc(r.company),esc(r.country)
+    ]))+'</div>':'<small>No visits recorded for this date.</small>'}`
+}
+function reportArchive(){
+  const days=dailyReports()
+  page(btn('home','‹ Patient register','','link')+head('SITREP archive')+
+    '<section>'+grid('<label>Report date<input type="date" id="reportDate"></label>','<label>Search reports<input type="search" id="reportSearch" placeholder="Problem, company, country or date"></label>')+
+    '<div class="actions">'+btn('resetReports','Clear filters','','link')+'</div><p id="reportCount"></p><div id="reportList"></div></section>','home')
+  function filter(){
+    const q=$('#reportSearch').value.trim().toLowerCase(),day=$('#reportDate').value
+    const dates=Object.keys(days).sort().reverse().filter(d=>(!day||d===day)&&(!q||d.includes(q)||days[d].some(r=>
+      [r.complaint,r.company,r.country,r.follow?'follow-up':''].join(' ').toLowerCase().includes(q))))
+    $('#reportCount').textContent=dates.length+' matching daily reports · Open a date to see the entire day.'
+    $('#reportList').innerHTML=dates.map(d=>`<div class="report-day">${btn('dayReport',d,d,'link')}<span>${days[d].length} visits · ${followCount(days[d])} follow-ups</span></div>`).join('')
+  }
+  $('#reportSearch').oninput=filter
+  $('#reportDate').onchange=filter
+  filter()
+}
+function previewReport(day){
+  const rows=dailyReports()[day]||[]
+  const lines=rows.map((r,i)=>(i+1)+') '+[r.complaint,r.company,r.country].join(' | ')+(r.follow?' | Follow-up':''))
+  const subject='MSS SITREP - '+day
+  const body=[subject,'','Total visits: '+rows.length,'Follow-up visits: '+followCount(rows),'','Presenting problem | Company | Country',...(lines.length?lines:['No visits recorded.'])].join('\n')
+  modal('<h2>Review SITREP email</h2><p>To '+managerEmail+'<br>Subject: '+esc(subject)+'</p><div class="report-body">'+esc(body)+'</div>'+
+    '<p>Check presenting problems for identifying details before sharing.</p>'+
+    (db.practice?'<p>Practice preview only. No email will be created.</p>':'')+
+    '<div class="actions">'+btn('close','Close')+(db.practice?'':btn('reportDraft','Open Outlook draft',day,'primary'))+'</div>')
+}
+function checkReportDate(){
+  const card=$('#daily')
+  if(!card||!db||dialog.open||card.dataset.day===today())return
+  card.dataset.day=today()
+  card.innerHTML=reportCard(today())
+  if(!db.demo)api('load').then(()=>{if($('#daily')===card)card.innerHTML=reportCard(today())}).catch(fail)
+}
+setInterval(checkReportDate,30000)
+window.addEventListener('focus',checkReportDate)
+
 function home(){
   page(head('Patient register',btn('new','＋ New patient','','primary'))+
+  `<section class="daily" id="daily" data-day="${db.demo?today():db.sitrepThrough}">${reportCard(today())}</section>`+
   incompleteNotice()+
   (!db.lists.country?'<section><h2>Set up your register</h2><p>Import the original workbook before adding visits, or load only the country and staff lists for testing.</p>'+btn('setup','Choose workbook')+'</section>':'')+
   `<section><label>Find a patient<input type="search" id="search" autocomplete="off" placeholder="Name, company, PAT or MSS number" value="${esc(query)}"></label><p id="count"></p><div id="results"></div></section>`)
+  checkReportDate()
   const filter=$('#gapFilter')
   if(filter)filter.oninput=()=>{
     const term=filter.value.trim().toLowerCase()
@@ -172,7 +233,7 @@ function emailPicker(){
   const items=mine(patient).flatMap(v=>filesFor(v).map(f=>({v,f})))
   modal('<h2>Email documents to manager</h2><p>'+esc(p.name)+' · '+esc(p.patientNumber)+'</p>'+
     (db.practice?'<p>Practice preview only. No email will be created.</p>':'<p>Check that the manager is authorised and the mailbox is approved for patient records. Names and MSS numbers appear in attachment filenames.</p>')+
-    '<label>Manager email address<input type="email" required id="recipient" autocomplete="off" value="dms.mia.somalia@mssteam.net"></label>'+
+    '<label>Manager email address<input type="email" required id="recipient" autocomplete="off" value="'+managerEmail+'"></label>'+
     '<p>Subject<br><b>'+esc(mailSubject(p))+'</b></p>'+
     '<p>Select documents from this patient’s visits. Maximum 15 MB combined.</p><div class="file-options">'+
     items.map(({v,f})=>`<label><input type="checkbox" name="mailfile" value="${esc(f.id)}"><span>${esc(f.filename)}<br><small>Visit ${esc(v.date)} · ${Math.ceil(f.size/1024)} KB</small></span></label>`).join('')+
@@ -589,6 +650,13 @@ async function action(a,id){
       break
     }
     case 'completeVisit':completeVisit(id);break
+    case 'reports':reportArchive();break
+    case 'resetReports':reportArchive();break
+    case 'dayReport':modal('<div class="daily">'+reportCard(id,true)+'</div><p></p>'+btn('close','Close'));break
+    case 'reportEmail':previewReport(id);break
+    case 'reportDraft':
+      await api('email',JSON.stringify({sitrep:id}))
+      dialog.close();notice('SITREP draft opened in Outlook for review.');break
     case 'home':home();break
     case 'setup':setup();break
     case 'lock':lock();break
