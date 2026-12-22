@@ -80,3 +80,7 @@ nav button.active:hover{background:#1b4459;color:white}
 .needs-detail{border:2px solid #bd7616;background:#fff9ef}
 @media(max-width:600px){.gap-list article{align-items:start;flex-direction:column}}
 .gap-list article[hidden]{display:none}.gap-filter{display:block;padding:0 16px 14px}#noGaps{padding:0 16px}
+.file-options{max-height:35vh;overflow:auto}.file-options label{display:flex;align-items:center;padding:12px 6px;cursor:pointer;border-top:1px solid var(--line);gap:6px}
+.file-options label:hover{background:#eef7f5}.file-options input{height:18px;width:18px;flex-shrink:0}
+.documents .link,.file-options span,dialog li{overflow-wrap:anywhere}
+button:disabled{opacity:.6;cursor:default}

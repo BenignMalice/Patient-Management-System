@@ -50,9 +50,17 @@ Test with a fictional visit in an empty test Windows profile with a test calenda
 
 In an empty main register, preview the workbook and choose **Import with aliases** to replace patient name and employee fields, including those in the displayed Excel source. Matching names receive consistent aliases. Files remain separate when identity has not been confirmed. This is pseudonymisation only. Clinical text, dates, staff names and original MSS numbers can identify patients. Handle the register as confidential. Importing the original names is also available. Neither option changes the workbook.
 
-Open a patient, select the correct visit and choose **Add document**. Choose a category, select a trusted file up to 15 MB, then save. Repeat to add more files. The app generates document identifiers instead of saving the original filenames. Images and PDFs have inline previews where supported. Download DOCX and HEIC files to open with a compatible viewer. Avoid opening untrusted files. Basic file signature checks do not scan for malware.
+Open a patient, select the correct visit and choose **Add document**. Choose a category, select a trusted file up to 15 MB, then save. Repeat to add more files. The register uses the patient name, MSS number and category for each document, for example Darryl Test - MSS20261222.01 - Medical Report.pdf. Existing documents receive names when the register opens. Corrections to patient names update these filenames inside the register. Repeated names receive numbered suffixes. Windows filename restrictions may shorten names or replace unsupported characters. Originals and previously downloaded copies are unchanged. Images and PDFs have inline previews where supported. Download DOCX and HEIC files to open with a compatible viewer. Avoid opening untrusted files. Basic file signature checks do not scan for malware.
 
 Each saved document stays with its visit, including when a patient file is linked. The Windows register encrypts the original bytes with DPAPI and stores them in the same SQLite database. Hourly snapshots include attachments, so monitor OneDrive storage carefully. Source files, photo metadata, external viewers and exported copies may contain identifiers. The app does not protect downloaded copies.
+
+## Email selected documents to a manager
+
+Open a patient with saved documents, choose **Email documents to manager**, enter one authorised manager email address and tick the desired attachments across that patient's visits. No files are preselected. The combined limit is 15 MB before email encoding. Mailbox limits can be lower.
+
+**Open Outlook draft** uses classic Outlook for Windows and requires an approved PowerShell configuration, as with calendar integration. Verify the sending account, recipient, patient, attachments and any required organisational email encryption before sending manually in Outlook. The subject and message are generic. Filenames contain identifying patient information. Outlook's Confidential flag does not encrypt email. Practice and mobile previews never email files.
+
+The app creates temporary decrypted files inside the current user's local application data directory, attaches copies to a saved Outlook draft and cleans up the temporary directory on normal return. An interruption may leave temporary files. The Outlook draft, synchronised mailbox copies and downloads are outside register protection. Check Drafts if Outlook does not appear before trying again.
 
 ## Hourly OneDrive backups
 

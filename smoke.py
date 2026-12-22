@@ -4,6 +4,8 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 app.crypt=lambda data,protect:data
 app.outlook.send=lambda job:'mock'
+drafts=[]
+app.outlook.draft=lambda recipient,files:drafts.append((recipient,files))
 with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite') as s, sync_playwright() as pw:
     cloud=Path(tmp)/'Synthetic OneDrive'
     cloud.mkdir()
@@ -102,9 +104,18 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     click('＋ Add document')
     p.set_input_files('#attachment',dict(name='test.png',mimeType='image/png',buffer=p.screenshot()))
     click('Save document')
-    click('Examination notes · PNG')
+    filename='Mohammed Van Holt - MSS20261222.01RD - Examination Notes.png'
+    click(filename)
+    assert p.get_by_text('Download file').get_attribute('download')==filename
     assert p.locator('dialog img').evaluate('async e=>{await e.decode();return e.naturalWidth>0}')
     click('Close')
+    click('Email documents to manager')
+    assert p.get_by_text('Open Outlook draft').is_disabled()
+    p.fill('#recipient','manager@example.org')
+    p.check('[name=mailfile]')
+    click('Open Outlook draft')
+    p.locator('dialog').wait_for(state='hidden')
+    assert drafts[0][0]=='manager@example.org' and drafts[0][1][0][0]==filename
     click('Backups')
     click('Back up now')
     p.get_by_text('Encrypted copy saved locally.',exact=False).wait_for()

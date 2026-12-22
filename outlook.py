@@ -36,3 +36,24 @@ def sync(db,visit_id):
     visit['calendarStore']=store
     visit['calendarSaved']=desired
     visit.pop('calendarPending',None)
+
+
+def draft(recipient,files):
+    """Attach copies by value and present a draft. Never invoke Outlook.Send."""
+    import tempfile
+    ps=Path(os.environ['SystemRoot'])/'System32/WindowsPowerShell/v1.0/powershell.exe'
+    with tempfile.TemporaryDirectory(prefix='mss-',dir=os.environ['LOCALAPPDATA']) as folder:
+        paths=[]
+        for name,data in files:
+            path=Path(folder)/name
+            if path.parent!=Path(folder) or path.name!=name:
+                raise ValueError('Invalid document filename.')
+            with path.open('xb') as output:
+                output.write(data)
+            paths.append(str(path))
+        job=dict(recipient=recipient,paths=paths)
+        subprocess.run([str(ps),'-NoProfile','-NonInteractive','-STA','-File',
+                        str(Path(__file__).with_name('draft.ps1'))],
+                       input=json.dumps(job,ensure_ascii=True).encode('ascii'),
+                       stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=60,
+                       creationflags=subprocess.CREATE_NO_WINDOW,check=True)

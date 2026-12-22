@@ -52,7 +52,23 @@ def calendar_update(path,visit_id,version):
             con.execute('UPDATE register SET content=? WHERE id=1',(crypt(json.dumps(latest).encode(),True),))
             return dict(ok=not current.get('calendarPending'))
 
+def prepare_email(path,payload,version):
+    require(not PRACTICE and path.name=='register.sqlite','Email is disabled in practice mode.')
+    with closing(sqlite3.connect(path)) as con:
+        con.execute('BEGIN')
+        row=con.execute('SELECT content FROM register WHERE id=1').fetchone()
+        db=json.loads(crypt(row[0],False))
+        require(str(db['version'])==version,'Register changed. Reopen the patient and review your selection.')
+        recipient,files=documents.mail_selection(con,db,json.loads(payload),crypt)
+    try:
+        outlook.draft(recipient,files)
+    except Exception as exc:
+        raise ValueError('Could not confirm the Outlook draft. Check classic Outlook and Drafts before retrying.') from exc
+    return dict(ok=True)
+
 def update(path, action, payload, version):
+    if action=='email':
+        return prepare_email(path,payload,version)
     if action=='calendar':
         return calendar_update(path,payload.decode('ascii'),version)
     with closing(sqlite3.connect(path)) as con, con:
@@ -85,7 +101,8 @@ def update(path, action, payload, version):
                     outlook.schedule(db)
             else:
                 raise ValueError('Unknown action')
-        if action!='load' or upgraded:
+        renamed=documents.name_documents(db)
+        if action!='load' or upgraded or renamed:
             db['version']+=1
             con.execute('INSERT OR REPLACE INTO register VALUES(1,?)',(crypt(json.dumps(db).encode(),True),))
         db['practice']=PRACTICE
@@ -129,7 +146,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(400,b'{"error":"Use the main register for import."}')
             result=update(self.server.path,self.path[1:],self.rfile.read(size),self.headers.get('X-Version'))
         except Exception as e:
-            msg=str(e) if type(e)==ValueError and self.path in ('/save','/merge','/import','/masked','/lists','/preview','/attach','/document') else 'Operation failed. Check the register format, Windows account and storage.'
+            msg=str(e) if type(e)==ValueError and self.path in ('/save','/merge','/import','/masked','/lists','/preview','/attach','/document','/email') else 'Operation failed. Check the register format, Windows account and storage.'
             return self.reply(400,json.dumps(dict(error=msg)).encode())
         if isinstance(result,bytes):
             return self.reply(200,result,'application/octet-stream')

@@ -1,4 +1,5 @@
 """Store encrypted files separately from the visit index in the same SQLite database."""
+import re
 import datetime
 import io
 import zipfile
@@ -6,7 +7,7 @@ import uuid
 from register import require
 
 LIMIT=15*1024*1024
-CATEGORIES=('Examination notes','Doctor report','Laboratory results','Radiology report','Other')
+CATEGORIES=('Examination notes','Doctor report','Medical Report','Laboratory results','Radiology report','Other')
 
 def identify(data):
     if data.startswith(b'\xff\xd8\xff'):
@@ -45,3 +46,39 @@ def retrieve(con,db,key,crypt):
     row=con.execute('SELECT content FROM documents WHERE id=?',(key,)).fetchone()
     require(row is not None,'Document missing.')
     return crypt(row[0],False)
+
+
+def name_documents(db):
+    """Assign Windows-safe names while keeping the encrypted blob IDs stable."""
+    counts={}
+    changed=False
+    for visit in db['visits']:
+        for doc in visit.get('documents',[]):
+            patient=db['patients'][visit['pid']]
+            name=safe_part(patient['name']) or patient['patientNumber']
+            kind='Medical Report' if doc['category']=='Doctor report' else doc['category'].title()
+            stem=f"{name} - {safe_part(visit['number'])} - {safe_part(kind)}"
+            key=(visit['pid'],stem.casefold(),doc['ext'])
+            counts[key]=counts.get(key,0)+1
+            suffix='' if counts[key]==1 else f' ({counts[key]})'
+            filename=f"{stem}{suffix}.{doc['ext']}"
+            if doc.get('filename')!=filename:
+                doc['filename']=filename
+                changed=True
+    return changed
+
+
+def safe_part(text):
+    return re.sub(r'[<>:"/\\|?*\x00-\x1f\u202a-\u202e\u2066-\u2069]', '_', text.strip())[:80].strip(' .')
+
+
+def mail_selection(con,db,request,crypt):
+    recipient=request.get('recipient','').strip()
+    require(re.fullmatch(r"[A-Za-z0-9_.+%-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+",recipient),
+            'Enter one manager email address.')
+    ids=request.get('ids',[])
+    require(isinstance(ids,list) and ids and len(set(ids))==len(ids),'Select one or more documents.')
+    allowed={f['id']:f for v in db['visits'] if v['pid']==request.get('pid') for f in v.get('documents',[])}
+    require(all(key in allowed for key in ids),'Select documents belonging to this patient only.')
+    require(sum(allowed[k]['size'] for k in ids)<=LIMIT,'Choose at most 15 MB per email.')
+    return recipient,[(allowed[k]['filename'],retrieve(con,db,k,crypt)) for k in ids]

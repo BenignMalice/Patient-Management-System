@@ -36,7 +36,7 @@ async function api(action,body=''){
   const resp=await fetch('/'+action,{method:'POST',headers:{'X-Session':token,'X-Version':String(db?.version??0)},body})
   const data=await resp.json()
   if(!resp.ok)throw Error(data.error||'Session ended. Relaunch the app.')
-  if(token && !action.startsWith('backup-') && action!=='preview' && action!=='ping')db=data
+  if(token && action!=='email' && !action.startsWith('backup-') && action!=='preview' && action!=='ping')db=data
   if(['load','save','merge'].includes(action))syncCalendar()
   return data
 }
@@ -150,16 +150,68 @@ function results(){
 }
 const docTypes={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',heic:'image/heic',pdf:'application/pdf',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}
 const localFiles=new Map()
+const filesFor=v=>db.demo?(localFiles.get(v.id)||[]):(v.documents||[])
+function nameDemoFiles(pid){
+  const counts=new Map()
+  const clean=s=>s.trim().replace(/[<>:"/\\|?*\x00-\x1f\u202a-\u202e\u2066-\u2069]/g,'_').slice(0,80).replace(/^[ .]+|[ .]+$/g,'')
+  const p=db.patients[pid]
+  for(const v of db.visits.filter(x=>x.pid===pid)){
+    for(const f of filesFor(v)){
+      const kind=f.category.replace(/\b\w/g,c=>c.toUpperCase())
+      const stem=(clean(p.name)||p.patientNumber)+' - '+clean(v.number)+' - '+kind
+      const key=stem+'.'+f.ext
+      const count=(counts.get(key)||0)+1
+      counts.set(key,count)
+      f.filename=stem+(count>1?' ('+count+')':'')+'.'+f.ext
+    }
+  }
+}
+function emailPicker(){
+  const p=db.patients[patient]
+  const items=mine(patient).flatMap(v=>filesFor(v).map(f=>({v,f})))
+  modal('<h2>Email documents to manager</h2><p>'+esc(p.name)+' · '+esc(p.patientNumber)+'</p>'+
+    (db.practice?'<p>Practice preview only. Use a fictional address. No email will be created.</p>':'<p>Check that the manager is authorised and the mailbox is approved for patient records. Names and MSS numbers appear in attachment filenames.</p>')+
+    '<label>Manager email address<input type="email" required id="recipient" autocomplete="off" placeholder="manager@example.org"></label>'+
+    '<p>Select documents from this patient’s visits. Maximum 15 MB combined.</p><div class="file-options">'+
+    items.map(({v,f})=>`<label><input type="checkbox" name="mailfile" value="${esc(f.id)}"><span>${esc(f.filename)}<br><small>Visit ${esc(v.date)} · ${Math.ceil(f.size/1024)} KB</small></span></label>`).join('')+
+    '</div><p id="totalSize"></p><div class="actions">'+btn('close','Cancel')+btn('draftEmail',db.practice?'Preview email':'Open Outlook draft','','primary')+'</div>')
+  const selected=()=>Array.from(dialog.querySelectorAll('[name=mailfile]:checked'),x=>x.value)
+  const refresh=()=>{
+    const ids=selected()
+    const size=items.reduce((sum,{f})=>sum+(ids.includes(f.id)?f.size:0),0)
+    $('#totalSize').textContent=ids.length+' selected · '+Math.ceil(size/1024)+' KB'+(size>15*1024*1024?' · Exceeds 15 MB':'')
+    dialog.querySelector('[data-act=draftEmail]').disabled=!ids.length||size>15*1024*1024
+  }
+  dialog.querySelector('.file-options').onchange=refresh
+  refresh()
+}
+async function draftEmail(){
+  const input=$('#recipient')
+  if(!input.reportValidity())return
+  const recipient=input.value.trim()
+  const ids=Array.from(dialog.querySelectorAll('[name=mailfile]:checked'),x=>x.value)
+  if(!ids.length)throw Error('Select at least one document.')
+  if(db.practice){
+    const selected=mine(patient).flatMap(filesFor).filter(f=>ids.includes(f.id))
+    modal('<h2>Practice email preview</h2><p>To '+esc(recipient)+'</p><b>Confidential documents for review</b><p>Please review the attached documents in confidence.</p><ul>'+
+      selected.map(f=>'<li>'+esc(f.filename)+'</li>').join('')+'</ul><p>No draft created or email sent.</p>'+btn('close','Close'))
+    return
+  }
+  await api('email',JSON.stringify({pid:patient,recipient,ids}))
+  dialog.close()
+  notice('Outlook draft opened. Review the recipient and attachments before sending.')
+}
+
 function documentList(v){
-  const files=db.demo?(localFiles.get(v.id)||[]):(v.documents||[])
+  const files=filesFor(v)
   return '<div class="documents"><div class="actions"><b>Documents ('+files.length+')</b>'+btn('upload','＋ Add document',v.id)+'</div>'+
-    files.map(f=>'<div class="actions">'+btn('viewDoc',f.category+' · '+f.ext.toUpperCase(),f.id,'link')+'<small>'+esc(f.created.replace('T',' ').slice(0,16))+' · '+Math.ceil(f.size/1024)+' KB</small></div>').join('')+'</div>'
+    files.map(f=>'<div class="actions">'+btn('viewDoc',f.filename,f.id,'link')+'<small>'+esc(f.created.replace('T',' ').slice(0,16))+' · '+Math.ceil(f.size/1024)+' KB</small></div>').join('')+'</div>'
 }
 function uploadDialog(id){
   const v=mine(patient).find(x=>x.id===id)
   modal('<h2>Add document</h2><p>'+esc(db.patients[patient].name)+' · '+esc(db.patients[patient].patientNumber)+' · '+esc(v.number)+' · '+esc(v.date)+'</p>'+
     (db.demo?'<p>Use fictional files only. Files stay in this tab and disappear on refresh or reset.</p>':'')+
-    field('category','Examination notes',['Examination notes','Doctor report','Laboratory results','Radiology report','Other'],'select',true,'Document type')+
+    field('category','Examination notes',['Examination notes','Medical Report','Laboratory results','Radiology report','Other'],'select',true,'Document type')+
     '<p><label>Choose a scan, photo or report<input id="attachment" type="file" accept=".pdf,.docx,.heic,.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp,image/heic,application/pdf"></label></p>'+
     '<p>PDF, DOCX, JPEG, PNG, WebP or HEIC · Up to 15 MB each</p><div class="actions">'+btn('close','Cancel')+btn('attach','Save document',id,'primary')+'</div>')
 }
@@ -198,7 +250,7 @@ async function viewDoc(id){
   docUrl=URL.createObjectURL(new Blob([data],{type:docTypes[f.ext]}))
   const preview=['jpg','jpeg','png','webp'].includes(f.ext)?'<img alt="Patient document" style="width:100%" src="'+docUrl+'">':
     f.ext==='pdf'?'<iframe title="Patient document" style="width:100%;height:55vh;border:0" src="'+docUrl+'"></iframe>':'<p>Download to view in a compatible app.</p>'
-  modal('<h2>'+esc(f.category)+'</h2>'+preview+'<p>Downloaded copies are outside register protection.</p><div class="actions">'+btn('close','Close')+'<a download="document-'+f.id+'.'+f.ext+'" href="'+docUrl+'">Download file</a></div>')
+  modal('<h2>'+esc(f.category)+'</h2>'+preview+'<p>Downloaded copies are outside register protection.</p><div class="actions">'+btn('close','Close')+'<a download="'+esc(f.filename)+'" href="'+docUrl+'">Download file</a></div>')
 }
 
 function ageToday(dob,asOf=today()){
@@ -313,7 +365,8 @@ async function syncCalendar(){
 function historyPage(id){
   patient=id
   const p=db.patients[id], vs=mine(id)
-  page(btn('home','‹ Register','','link')+head(p.name,btn('link','Link another file')+btn('problem','＋ New problem','','primary'))+
+  if(db.demo)nameDemoFiles(id)
+  page(btn('home','‹ Register','','link')+head(p.name,(vs.some(v=>filesFor(v).length)?btn('emailPicker','Email documents to manager'):'')+btn('link','Link another file')+btn('problem','＋ New problem','','primary'))+
   `<div class="actions">${tag(patientRef(p))}${p.formerNumbers?.length?'<small>Also searchable by '+esc(p.formerNumbers.join(', '))+'</small>':''}</div><p>${demographics(p)} · ${vs.length} visits · ${new Set(vs.map(v=>v.episode)).size} episodes</p>`+
   vs.map(v=>`<section id="visit-${v.id}"><div class="row"><h3>${esc(v.date)} &nbsp; ${esc(v.number)} &nbsp; ${tag(v.follow?'Follow-up':v.kind)} ${v.review?tag('Review source',true):''}</h3><div class="actions">${btn('edit','Edit',v.id)}${btn('follow','Follow up',v.id,'primary')}</div></div>
   <b>${esc(v.complaint)}</b><p>${esc([v.company,v.employee,v.kind,'P'+v.priority,v.arrival,v.consultant].filter(Boolean).join(' · '))}</p>
@@ -513,6 +566,8 @@ async function action(a,id){
       break
     case 'upload':uploadDialog(id);break
     case 'attach':await attach(id);break
+    case 'emailPicker':emailPicker();break
+    case 'draftEmail':await draftEmail();break
     case 'viewDoc':await viewDoc(id);break
     case 'sync':await syncCalendar();break
     case 'calendar':plannedCalendar();break
