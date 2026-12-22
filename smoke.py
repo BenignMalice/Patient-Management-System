@@ -18,6 +18,11 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     p.on('pageerror',lambda e:errors.append(e))
     p.clock.install()
     p.goto(s.origin+'/#'+app.TOKEN)
+    p.fill('#staffName','Test Admin')
+    p.fill('#newPin','0391')
+    p.fill('#repeatPin','0391')
+    p.get_by_role('button',name='Create administrator',exact=True).click()
+    p.wait_for_selector('#daily')
     def click(text):
         p.get_by_role('button',name=text,exact=True).first.click()
     def fill(k,v):

@@ -1,12 +1,24 @@
 # MSS Patient Register • Windows pilot
 
-Extract the complete ZIP into a local folder on Windows 11 x64 with Microsoft Edge installed. Launch the appropriate command file. No administrator access, Python installation or Excel installation is needed. This is unsigned pilot software. Follow your organisation’s software approval process.
+Extract the complete ZIP into a local folder on Windows 11 x64 with Microsoft Edge installed. Launch the appropriate command file. No Windows administrator access, Python installation or Excel installation is needed. This is unsigned pilot software. Follow your organisation’s software approval process.
 
 ## Operating modes
 
 **Start Register.cmd** keeps standalone operation as the default. For simultaneous full access from the manager PC, see [Two-PC setup and IT checklist](NETWORK.md). Network hosting is opt-in. Pair both computers before using **Start clinic host.cmd** and **Connect manager.cmd**. The clinic database is the single source of shared patient numbers and visits.
 
 Choose **Statistics → Monthly comparison** for totals, differences and percentage changes between two selected calendar months.
+
+## Personal PINs and handover
+
+Close older releases on both PCs and retire old shortcuts and launchers. They can bypass access control. Install the same version on both PCs. The owner should open **Start Register.cmd** first on the clinic PC, before handing it to staff. Whoever completes initial setup becomes the administrator. Enter your display name and choose a private four-digit PIN. Keep it safe in an approved password manager. There is no default PIN or administrator reset in the app. **Practice.cmd** uses separate accounts and data.
+
+* **Admin** has full clinical, reporting, import, linking and backup access. Use **Staff access** to add named Staff and Manager accounts, disable leavers, or reset a PIN and enable an account. Only Manager accounts see the activity audit. Creating a manager or resetting its PIN grants access through that account and records the action.
+* **Manager** has all clinical and reporting tools, import, linking, backups and **Activity audit**. Only the administrator manages users.
+* **Staff** can search, record and edit visits, handle documents, prepare email drafts and use reports, statistics and calendars.
+
+Choose unique PINs. Have each person use **Change PIN** privately after handover. Select **Switch staff** or **Lock** before every change of operator or break. Save work first. The next person types four digits and the register opens automatically. There is no automatic idle lock. Actions are attributed to whoever is signed in. Always lock Windows when leaving the PC. Five incorrect PIN attempts within 15 minutes pause sign-in on both desks for at least one minute. A reset or disable invalidates existing sessions at their next request. A disconnected desk may still display previously loaded information.
+
+**Activity audit** lists the clinic time, display name, role, desk, action and relevant record references. Search by staff, event, PAT or MSS number. Audit starts with this release. Clinical changes and document retrieval are logged on the server. Screen views and search events depend on the connected app reporting them. The register loads all records into the signed-in window. The log cannot prove every read, who was at the keyboard, or whether an Outlook draft was sent. Accounts and activity are included in the encrypted register backups. Restoring an earlier copy also rolls back permissions, PIN changes and audit history. Recheck accounts and access before resuming work.
 
 ## Try it first
 
@@ -114,7 +126,7 @@ Before using the main register, check that the Windows profile is connected to a
 
 ## Privacy and limits
 
-Clinic staff share one Windows profile. The optional paired manager session has full register access. The Edge app window uses a local loopback service with a session token. The register stays open during inactivity. Anyone at the unlocked PC can see and edit records. The manual Lock button clears the screen and discards unsaved changes. Close and relaunch to return. Lock Windows when leaving the PC. The open app sends a keepalive every four minutes. The local launcher (except the clinic host) shuts down after about 20 minutes without requests, for example after closing the window.
+Clinic staff share one Windows profile. PINs control access within the app. Anyone who controls that Windows profile or the program files may bypass the controls or change the history. The audit is not tamper-proof. Protect the computers, backups and software with your IT team. The Edge app window uses a local loopback service with a launch token and an individual session. The open app sends a keepalive every four minutes. The local launcher (except the clinic host) shuts down after about 20 minutes without requests, for example after closing the window.
 
 Windows DPAPI protects the SQLite payload under the current Windows profile. The files are in %LOCALAPPDATA%\MSS Patient Register (register.sqlite and practice.sqlite). That protection does not extend to the original workbook, browser profile, temporary files or other programs running as the same user. Keep the live database out of synced and shared folders. Loss of the Windows profile can make records unrecoverable.
 

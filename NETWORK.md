@@ -8,7 +8,7 @@ Use the same Windows x64 release on both computers. Extract the entire ZIP local
 |---|---|---|
 | Start Register.cmd | Clinic | Opens the local register. Starts no network listener. |
 | Start clinic host.cmd | Clinic | Opens the same local register and enables the paired manager connection. Keep the host console running. |
-| Connect manager.cmd | Manager | Prompts for the passphrase and opens the clinic register with full access. |
+| Connect manager.cmd | Manager | Prompts for the pairing passphrase, then asks for a personal PIN. |
 | Practice.cmd | Either | Opens an independent local practice register. |
 
 The manager must use **Connect manager.cmd** for shared work. Opening **Start Register.cmd** on another PC opens a separate local database. No automatic merging occurs between separate databases.
@@ -34,7 +34,7 @@ The clinic host can stay running after the Edge window closes. The host requires
 
 For optional automatic launch, after testing have IT add a shortcut to Start clinic host.cmd in the clinic user's Windows startup folder (shell:startup). Use a delayed logon task if Wi-Fi is slow to connect. Remove that shortcut or disable that task to turn off automatic hosting. There is no system service running before sign-in. After moving the release folder, update any shortcuts and scheduled tasks.
 
-Both desks have full access, including edits, imports, file linking, clinical documents, statistics, SITREPs and backup controls. Changes to backup settings affect the clinic PC. Email drafts open for review on the initiating PC. Follow-up appointments use the clinic PC's configured Outlook calendar. No email is sent automatically.
+Install this release on both PCs. Create the administrator on the clinic PC first, then create a Manager account under Staff access. Pairing controls device access. The personal PIN determines permissions on either desk. A Manager has full register access, including edits, imports, file linking, clinical documents, statistics, SITREPs and backup controls. Changes to backup settings affect the clinic PC. Email drafts open for review on the initiating PC. Follow-up appointments use the clinic PC's configured Outlook calendar. No email is sent automatically.
 
 The app checks for changes every five seconds when running. The check time shows successful contact. While a dialog is open or a filter is in use, close the dialog or leave the filter to refresh. Independent changes can refresh around a visit form. If the same file has changed, the app leaves the draft visible and blocks a stale save. Review the differences before cancelling and reopening. The database checks the version on every write. If two saves overlap, one may need to be re-entered. Always check the saved MSS number.
 
@@ -52,4 +52,4 @@ To revoke access, stop the host immediately and disable any automatic launch. Wi
 
 ## Before live use
 
-Test a fictional visit in each direction, conflicting edits, concurrent numbering, attachment review, both Outlook workflows, disconnection and reconnection, rejection of unpaired devices, backup and restore. Review confidentiality and audit requirements with IT. This pilot authenticates a paired workstation and manager passphrase. Shared clinic sessions do not provide individual staff attribution or a certified audit trail.
+Test a fictional visit in each direction, conflicting edits, concurrent numbering, attachment review, both Outlook workflows, disconnection and reconnection, rejection of unpaired devices, backup and restore. Review confidentiality and audit requirements with IT. This pilot authenticates a paired workstation and manager passphrase. The clinic host checks personal PINs and records activity for both desks. Use Switch staff at handover. See README.md for roles and limits. The activity history is not a certified audit trail.

@@ -1,5 +1,6 @@
 import datetime, base64, network, http.client
 import threading
+import access
 import backups, documents, outlook, sitrep
 from register import aliases, assign_patient_numbers
 import os, sys, json, sqlite3, secrets, ctypes, time, subprocess
@@ -29,7 +30,7 @@ def crypt(data, protect):
     finally:
         ctypes.windll.kernel32.LocalFree(ctypes.c_void_p(dest.data))
 
-def calendar_update(path,visit_id,version):
+def calendar_update(path,visit_id,version,actor=None):
     require(not PRACTICE and path.name=='register.sqlite','Unavailable in practice.')
     # Serialize Outlook calls across windows without locking out clinical saves.
     with closing(sqlite3.connect(path.with_name('calendar-lock.sqlite'))) as guard, guard:
@@ -50,13 +51,15 @@ def calendar_update(path,visit_id,version):
             current.update(calendarStore=sent['calendarStore'],calendarSaved=sent['calendarSaved'])
             current.pop('calendarPending',None)
             outlook.schedule(latest)
+            if actor:
+                access.record(con,crypt,actor,'Synced Outlook appointment',current['number'])
             con.execute('UPDATE register SET content=? WHERE id=1',(crypt(json.dumps(latest).encode(),True),))
             return dict(ok=not current.get('calendarPending'))
 
-def prepare_email(path,payload,version,remote=False):
+def prepare_email(path,payload,version,remote=False,actor=None):
     require(not PRACTICE and path.name=='register.sqlite','Email is disabled in practice mode.')
     with closing(sqlite3.connect(path)) as con:
-        con.execute('BEGIN')
+        con.execute('BEGIN IMMEDIATE')
         row=con.execute('SELECT content FROM register WHERE id=1').fetchone()
         db=json.loads(crypt(row[0],False))
         require(str(db['version'])==version,'Register changed. Reopen the register and review the latest information.')
@@ -67,6 +70,10 @@ def prepare_email(path,payload,version,remote=False):
             recipient,files=documents.mail_selection(con,db,request,crypt)
             name=' '.join(db['patients'][request['pid']]['name'].split())
             subject=f"Medical Records - {name} - {datetime.date.today():%d/%m/%Y}"
+        if actor:
+            target='/'.join(request['sitrep'].split('-')[::-1]) if 'sitrep' in request else db['patients'][request['pid']]['patientNumber']+' · '+str(len(files))+' documents'
+            access.record(con,crypt,actor,'Requested SITREP draft' if 'sitrep' in request else 'Requested medical records draft',target)
+            con.commit()
     if remote:
         if 'sitrep' in request:
             recipient,files=sitrep.MANAGER,[]
@@ -83,11 +90,11 @@ def prepare_email(path,payload,version,remote=False):
         raise ValueError('Could not confirm the Outlook draft. Check classic Outlook and Drafts before retrying.') from exc
     return dict(ok=True)
 
-def update(path, action, payload, version,remote=False):
+def update(path, action, payload, version,remote=False,actor=None):
     if action=='email':
-        return prepare_email(path,payload,version,remote)
+        return prepare_email(path,payload,version,remote,actor)
     if action=='calendar':
-        return calendar_update(path,payload.decode('ascii'),version)
+        return calendar_update(path,payload.decode('ascii'),version,actor)
     with closing(sqlite3.connect(path)) as con, con:
         con.execute('CREATE TABLE IF NOT EXISTS register(id INTEGER PRIMARY KEY, content BLOB)')
         con.execute('CREATE TABLE IF NOT EXISTS revision(id INTEGER PRIMARY KEY, version INTEGER)')
@@ -100,12 +107,18 @@ def update(path, action, payload, version,remote=False):
         # Upgrade older encrypted registers inside the existing write transaction.
         upgraded=assign_patient_numbers(db)
         if action=='document':
-            return documents.retrieve(con,db,payload.decode('ascii'),crypt)
+            key=payload.decode('ascii')
+            blob=documents.retrieve(con,db,key,crypt)
+            if actor:
+                v,d=next((v,d) for v in db['visits'] for d in v.get('documents',[]) if d['id']==key)
+                access.record(con,crypt,actor,'Opened '+d['category'],db['patients'][v['pid']]['patientNumber']+' · '+v['number'])
+            return blob
         if action!='load':
             require(version==str(db['version']),'Another window saved changes. Reload before continuing.')
             if action in ('preview','import','masked','lists'):
                 data=parse(payload,action=='lists')
                 if action=='preview':
+                    if actor:access.record(con,crypt,actor,'Previewed workbook')
                     return dict(count=len(data['visits']),follow=sum(x['follow'] for x in data['visits']),
                                 review=sum(x['review'] for x in data['visits']))
                 if action=='lists':
@@ -136,6 +149,11 @@ def update(path, action, payload, version,remote=False):
                     outlook.schedule(db)
             else:
                 raise ValueError('Unknown action')
+        if actor:
+            if action=='load':
+                access.record(con,crypt,actor,'Loaded register')
+            else:
+                access.log_change(con,crypt,actor,action,payload,db)
         renamed=documents.name_documents(db)
         reports_changed=sitrep.refresh(db)
         if action!='load' or upgraded or renamed or reports_changed:
@@ -161,6 +179,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if getattr(self.server,'lan',False):return self.reply(403,b'{}')
         files={'/':('index.html','text/html'),'/app.js':('app.js','text/javascript'),'/style.css':('style.css','text/css')}
+        files['/staff.js']=('staff.js','text/javascript')
         files['/labs.js']=('labs.js','text/javascript')
         for asset in ('tesseract.min.js','worker.min.js','tesseract-core-lstm.wasm.js','pdf.min.mjs','pdf.worker.min.mjs','eng.traineddata.gz'):
             if (ROOT/'ocr'/asset).is_file():
@@ -185,9 +204,12 @@ class Handler(BaseHTTPRequestHandler):
             require(0<=size<=maximum.get(self.path,10000000),'File exceeds size limit.')
             ACTIVE=time.monotonic()
             version=self.headers.get('X-Version')
+            session=self.headers.get('X-Staff','')
+            payload=self.rfile.read(size)
+            require(len(payload)==size,'Incomplete request.')
             if manager:
                 try:
-                    code,data=manager.request(self.path,self.rfile.read(size),version)
+                    code,data=manager.request(self.path,payload,version,session)
                 except (OSError,http.client.HTTPException):
                     return self.reply(503,b'{"error":"Clinic connection lost. Check the register before retrying any save."}')
                 if code==200 and self.path=='/email':
@@ -197,18 +219,30 @@ class Handler(BaseHTTPRequestHandler):
                         return self.reply(400,b'{"error":"Check classic Outlook and Drafts on this PC before retrying."}')
                     data=b'{"ok":true}'
                 return self.reply(code,data,'application/octet-stream' if self.path=='/document' else 'application/json')
-            if self.path in ('/backup-status','/backup-now','/backup-select'):
-                action={'/backup-status':'status','/backup-now':'manual','/backup-select':'select'}[self.path]
-                selection=self.rfile.read(size).decode() if action=='select' else None
-                result=backups.backup(self.server.path, action, selection)
-                return self.reply(200,json.dumps(result).encode())
             if self.path=='/ping':
                 return self.reply(200,b'{}')
+            mode='Manager' if remote else self.server.mode
+            action=self.path[1:]
+            actor,response=self.server.gate.check(self.server.path,crypt,mode,action,session,payload)
+            if response is not None:
+                return self.reply(200,json.dumps(response).encode())
+            if self.path in ('/backup-status','/backup-now','/backup-select'):
+                action={'/backup-status':'status','/backup-now':'manual','/backup-select':'select'}[self.path]
+                selection=payload.decode() if action=='select' else None
+                result=backups.backup(self.server.path, action, selection)
+                if action!='status':
+                    with closing(sqlite3.connect(self.server.path)) as con,con:
+                        access.record(con,crypt,actor,'Backup '+action,'Failed' if result.get('error') else 'Completed')
+                return self.reply(200,json.dumps(result).encode())
             if PRACTICE and self.path in ('/preview','/import','/masked'):
                 return self.reply(400,b'{"error":"Use the main register for import."}')
-            result=update(self.server.path,self.path[1:],self.rfile.read(size),version,remote)
+            result=update(self.server.path,action,payload,version,remote,actor)
             if isinstance(result,dict) and 'patients' in result:
                 result['mode']='Manager' if remote else self.server.mode
+        except access.SessionExpired:
+            return self.reply(401,b'{"error":"Please enter your PIN again."}')
+        except access.Denied as e:
+            return self.reply(403,json.dumps(dict(error=str(e))).encode())
         except Exception as e:
             msg=str(e) if type(e)==ValueError and self.path in ('/save','/save-files','/merge','/import','/masked','/lists','/preview','/attach','/document','/email','/temperatures','/confirm-labs','/lab-order') else 'Operation failed. Check the register format, Windows account and storage.'
             return self.reply(400,json.dumps(dict(error=msg)).encode())
@@ -222,6 +256,7 @@ def server(path):
     s.path=path
     s.timeout=2
     s.mode='Standalone'
+    s.gate=access.Gate()
     return s
 
 def run():

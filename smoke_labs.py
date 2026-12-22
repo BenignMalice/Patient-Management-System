@@ -35,6 +35,11 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         external=[]
         p.on('request',lambda r:external.append(r.url) if r.url.startswith('http') and not r.url.startswith(s.origin+'/') else None)
         p.goto(s.origin+'/#'+app.TOKEN)
+        p.fill('#staffName','Test Admin')
+        p.fill('#newPin','0391')
+        p.fill('#repeatPin','0391')
+        p.get_by_role('button',name='Create administrator',exact=True).click()
+        p.wait_for_selector('#daily')
         def click(name):
             p.get_by_role('button',name=name,exact=True).first.click()
         click('＋ New patient')

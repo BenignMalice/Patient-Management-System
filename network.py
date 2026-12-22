@@ -2,6 +2,7 @@
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from getpass import getpass
+import access
 import base64
 import hashlib
 import http.client
@@ -117,6 +118,7 @@ class Host(ThreadingHTTPServer):
 
     def __init__(self,path,handler,settings,port=PORT):
         address,self.allowed,self.tls,self.pin=settings
+        self.gate=access.Gate()
         self.path=path
         super().__init__((address,port),handler)
 
@@ -142,14 +144,14 @@ class Manager:
         self.local,self.host,self.tls,self.pin=settings
         self.port=port
 
-    def request(self,path,payload,version):
+    def request(self,path,payload,version,session=''):
         # One request per connection. Never replay a possibly committed write.
         with closing(http.client.HTTPSConnection(self.host,self.port,timeout=90,context=self.tls,
                                                 source_address=(self.local,0))) as conn:
             conn.connect()
             if hashlib.sha256(conn.sock.getpeercert(binary_form=True)).hexdigest().upper()!=self.pin:
                 raise ssl.SSLError('Unexpected clinic certificate.')
-            headers={'X-Version':version or '', 'X-MSS-Client':'manager-v1'}
+            headers={'X-Staff':session,'X-Version':version or '', 'X-MSS-Client':'manager-v1'}
             conn.request('POST',path,payload,headers)
             response=conn.getresponse()
             return response.status,response.read()

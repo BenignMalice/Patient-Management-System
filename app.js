@@ -78,13 +78,8 @@ function page(html,tab='home'){
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.act===tab))
   scrollTo(0,0)
 }
-function lock(){
-  token='';db=null;workbook=null;dialog.innerHTML=''
-  page('<section><h2>Register locked</h2>Close this window and launch Start Register again. Unsaved changes were discarded.</section>','')
-  $('#connection').hidden=true;$('header').hidden=true;$('#calendarStatus').innerHTML=''
-}
 async function api(action,body=''){
-  const resp=await fetch('/'+action,{method:'POST',headers:{'X-Session':token,'X-Version':String(db?.version??0)},body})
+  const resp=await staffFetch('/'+action,{method:'POST',headers:{'X-Session':token,'X-Version':String(db?.version??0)},body})
   const data=await resp.json()
   if(!resp.ok)throw Error(data.error||'Session ended. Relaunch the app.')
   if(token && action!=='email' && !action.startsWith('backup-') && action!=='preview' && action!=='ping')db=data
@@ -319,7 +314,7 @@ function home(){
     <section class="lookup"><div class="search-row"><label><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6"/></svg><input type="search" aria-label="Find a patient" id="search" autocomplete="off" placeholder="Name, company or number" title="Search by name, company, company number, PAT or MSS number"></label>
     ${btn('new','＋ New patient','','primary')}</div>
     <p id="count" role="status"></p><div id="results"></div></section>`+
-  (!db.lists.country?'<section><h2>Set up your register</h2><p>Import the original workbook before adding visits, or load only the country and staff lists for testing.</p>'+btn('setup','Choose workbook')+'</section>':'')+
+  (!db.lists.country&&operator.role!=='Staff'?'<section><h2>Set up your register</h2><p>Import the original workbook before adding visits, or load only the country and staff lists for testing.</p>'+btn('setup','Choose workbook')+'</section>':'')+
   incompleteNotice()+
   `<section class="daily" id="daily" data-day="${db.demo?today():db.sitrepThrough}">${reportCard(today())}</section>`)
   updateDashboard()
@@ -335,6 +330,7 @@ function home(){
     $('#noGaps').hidden=shown>0
   }
   $('#search').oninput=results
+  $('#search').onchange=()=>{if($('#search').value.trim())noteView('Searched register')}
 }
 function results(){
   const q=$('#search').value.trim().toLowerCase()
@@ -530,7 +526,7 @@ async function viewDoc(id){
   const f=files.find(x=>x.id===id)
   let data=f.file
   if(!data){
-    const response=await fetch('/document',{method:'POST',headers:{'X-Session':token},body:id})
+    const response=await staffFetch('/document',{method:'POST',headers:{'X-Session':token},body:id})
     if(!response.ok)throw Error('Could not open document.')
     data=await response.blob()
   }
@@ -636,7 +632,7 @@ async function syncCalendar(){
     refreshCalendar(v)
     let ok=false
     try{
-      const response=await fetch('/calendar',{method:'POST',headers:{'X-Session':token,'X-Version':String(version)},body:v.id})
+      const response=await staffFetch('/calendar',{method:'POST',headers:{'X-Session':token,'X-Version':String(version)},body:v.id})
       ok=response.ok&&(await response.json()).ok
     }catch{}
     syncing.delete(v.id)
@@ -652,10 +648,11 @@ async function syncCalendar(){
 }
 
 function historyPage(id){
+  if(!repainting)noteView('Opened patient',db.patients[id].patientNumber)
   patient=id
   const p=db.patients[id], vs=mine(id)
   if(db.demo)nameDemoFiles(id)
-  page(btn('home','‹ Register','','link')+head(p.name,(vs.some(v=>filesFor(v).length)?btn('emailPicker','Email documents to manager'):'')+btn('link','Link another file')+btn('problem','＋ New Visit','','primary'))+
+  page(btn('home','‹ Register','','link')+head(p.name,(vs.some(v=>filesFor(v).length)?btn('emailPicker','Email documents to manager'):'')+(operator.role==='Staff'?'':btn('link','Link another file'))+btn('problem','＋ New Visit','','primary'))+
   `<div class="actions">${tag(patientRef(p))}${p.formerNumbers?.length?'<small>Also searchable by '+esc(p.formerNumbers.join(', '))+'</small>':''}</div><p>${demographics(p)} · ${vs.length} visits · ${new Set(vs.map(v=>v.episode)).size} episodes</p>`+
   vs.map(v=>`<section id="visit-${v.id}"><div class="row"><h3>${esc(displayDate(v.date))} &nbsp; ${esc(v.number)} &nbsp; ${tag(v.follow?'Follow-up':v.kind)} ${v.review?tag('Review source',true):''}</h3><div class="actions">${btn('edit','Edit',v.id)}${btn('follow','Follow up',v.id,'primary')}</div></div>
   <b>${esc(v.complaint)}</b><p>${esc([v.company,v.employee,v.kind,'P'+v.priority,v.arrival,v.consultant].filter(Boolean).join(' · '))}</p>
@@ -747,6 +744,7 @@ function companyField(value=''){
 }
 const isSLS=company=>company?.trim().toUpperCase()==='SLS'
 function form(pid='',eid='',fid='',prefill=null){
+  if(pid)noteView('Opened visit editor',db.patients[pid].patientNumber)
   patient=pid;edit=eid;parent=fid
   const vs=mine(pid), src=vs.find(v=>v.id===(eid||fid))||vs[0]||{}
   const initial=eid?src:{date:today(),arrival:new Date().toTimeString().slice(0,5),company:src.company,employee:src.employee,kind:fid?src.kind:'Medical',complaint:fid?src.complaint:'',priority:'',admission:'No',surgery:'No',medevac:'No',stock:'No'}
@@ -1017,6 +1015,10 @@ function setup(){
   $('#file').onchange=()=>{workbook=null;$('#preview').innerHTML=''}
 }
 async function action(a,id){
+  const view={home:'Opened register',companies:'Viewed companies',calendar:'Viewed calendar',calDay:'Viewed calendar',
+    stats:'Viewed statistics',reports:'Viewed SITREP archive',dayReport:'Viewed SITREP',reportEmail:'Viewed SITREP'}
+  if(view[a])noteView(view[a],['dayReport','reportEmail','calDay'].includes(a)?displayDate(id):'')
+  if(a==='tab')noteView(id==='Monthly comparison'?'Viewed monthly comparison':'Viewed statistics',id)
   switch(a){
     case 'backups':await showBackup('status',true);break
     case 'backup-now':await showBackup('now',true);break
@@ -1067,7 +1069,17 @@ async function action(a,id){
     case 'home':home();break
     case 'companies':companyDirectory();break
     case 'setup':setup();break
-    case 'lock':lock();break
+    case 'switch':case 'lock':await switchStaff();break
+    case 'accounts':await staffAccounts();break
+    case 'addStaff':editStaff('create');break
+    case 'resetStaff':editStaff('reset',id);break
+    case 'disableStaff':
+      if(confirm('Disable this account and revoke its sessions?')){
+        await staffCall('account',{op:'disable',id});await staffAccounts()
+      }
+      break
+    case 'ownPin':editStaff('own');break
+    case 'audit':await activityAudit();break
     case 'close':dialog.close();break
     case 'new':form();break
     case 'patient':historyPage(id);break
@@ -1109,14 +1121,21 @@ async function action(a,id){
     }
   }
 }
+document.addEventListener('toggle',e=>{
+  if(e.target.open&&e.target.matches('details')){
+    if(e.target.id==='incomplete')noteView('Viewed incomplete files')
+    else if(e.target.closest('[id^="visit-"]'))noteView('Viewed visit details',db.patients[patient]?.patientNumber)
+  }
+},true)
 document.addEventListener('click',e=>{
+  if(e.target.closest('a[download]'))noteView('Downloaded document',db.patients[patient]?.patientNumber)
   const b=e.target.closest('[data-act]')
   if(b&&$('form')&&['home','companies','stats','calendar','cancel','setup'].includes(b.dataset.act)&&!confirm('Leave this form and discard unsaved changes?'))return
   if(b&&db){b.disabled=true;action(b.dataset.act,b.dataset.id).catch(fail).finally(()=>b.disabled=false)}
 })
-setInterval(()=>{if(token)api('ping').catch(fail)},240000)
+setInterval(()=>{if(token&&operator)api('ping').catch(fail)},240000)
 async function showBackup(action='status',open=false,root=''){
-  if(!db||db.practice)return
+  if(!db||db.practice||operator?.role==='Staff')return
   const info=await api('backup-'+action,root)
   if(!db)return
   const b=$('#backup')
@@ -1135,7 +1154,7 @@ async function showBackup(action='status',open=false,root=''){
 }
 setInterval(()=>showBackup().catch(fail),60000)
 // Only the clinic owns the database. A manager launch has no local write fallback.
-let polling=false
+let polling=false,repainting=false
 function linkState(message='',warning=false){
   const area=$('#connection')
   area.hidden=!db||db.practice
@@ -1143,7 +1162,7 @@ function linkState(message='',warning=false){
   area.textContent=db?[db.mode,message].filter(Boolean).join(' · '):''
 }
 async function liveRequest(action){
-  const res=await fetch('/'+action,{method:'POST',headers:{'X-Session':token},body:'',signal:AbortSignal.timeout(12000)})
+  const res=await staffFetch('/'+action,{method:'POST',headers:{'X-Session':token},body:'',signal:AbortSignal.timeout(12000)})
   if(!res.ok)throw Error('Connection unavailable')
   return res.json()
 }
@@ -1201,7 +1220,8 @@ async function pollRegister(){
         return
       }else{
         db=fresh
-        repaint()
+        repainting=true
+        try{repaint()}finally{repainting=false}
       }
       syncCalendar()
     }
@@ -1212,7 +1232,7 @@ async function pollRegister(){
 }
 setInterval(pollRegister,5000)
 window.addEventListener('focus',pollRegister)
-api('load').then(()=>{home();linkState(db.mode==='Standalone'?'':'Connected');return showBackup()}).catch(e=>{
+startAccess().catch(e=>{
   if(db)return fail(e)
   page('<section><h2>Register unavailable</h2><p>'+esc(e.message)+'</p><p>Check the clinic host and Wi-Fi, then reopen the app.</p></section>')
 })

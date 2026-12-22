@@ -136,7 +136,7 @@ function labPosition(v,f){
 async function labBlob(f){
   let data=f.file
   if(!db.demo){
-    const response=await fetch('/document',{method:'POST',headers:{'X-Session':token},body:f.id})
+    const response=await staffFetch('/document',{method:'POST',headers:{'X-Session':token},body:f.id})
     if(!response.ok)throw Error('Could not open the lab report.')
     data=await response.blob()
   }

@@ -274,3 +274,15 @@ dialog:has(.lab-review){width:min(1210px,96%)}
 #connection{font-size:13px;font-weight:600;color:#12695e;padding:9px 14px}
 #connection.warn{background:#fff1ce;color:#764603}
 #connection:not([hidden])~main{padding-top:14px}
+#userBar:not([hidden]){display:flex;align-items:center;gap:8px;padding-top:12px;flex-wrap:wrap}
+#userBar b{margin-right:auto}
+#userBar button{font-size:14px;padding:8px 10px}
+.signin{width:min(100%,460px);margin:8vh auto;padding:32px}
+.signin small{font-weight:bold;letter-spacing:1.5px;color:var(--green)}
+.signin h1{margin:12px 0 22px}
+.signin input[type=password]{font-size:24px;text-align:center;letter-spacing:10px}
+.signin .primary{width:100%}
+.signin [role=alert],dialog [role=alert]{color:#932e22}
+.account-list{margin:16px 0;max-height:48vh;overflow:auto}
+.account-list article{padding:12px 4px;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.account-list .actions,#auditQuery{margin:8px 0}

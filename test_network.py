@@ -36,10 +36,20 @@ class TwoPC(TestCase):
         self.client=network.Manager(connection(self.root/'manager','manager',self.clinic),self.host.server_port)
 
     def test_manager(self):
+        self.assertEqual(self.client.request('/load',b'',None)[0],401)
+        gate=app.access.Gate()
+        _,owner=gate.check(self.path,app.crypt,'Standalone','bootstrap','',b'{"name":"Owner","pin":"0102"}')
+        gate.check(self.path,app.crypt,'Standalone','account',owner['session'],
+                   b'{"op":"create","name":"Manager","role":"Manager","pin":"3290"}')
+        code,data=self.client.request('/login',b'{"pin":"3290"}',None)
+        self.assertEqual(code,200,data)
+        sid=json.loads(data)['session']
+        def request(path,payload,version):
+            return self.client.request(path,payload,version,sid)
         db=app.update(self.path,'load',b'',None)
         version=str(db['version'])
         visit=dict(name='Example',company='ABC',country='',kind='Medical',date='2026-12-22',complaint='Check')
-        code,data=self.client.request('/save',json.dumps(visit).encode(),version)
+        code,data=request('/save',json.dumps(visit).encode(),version)
         self.assertEqual(code,200,data)
         manager=json.loads(data)
         self.assertEqual(manager['mode'],'Manager')
@@ -47,18 +57,18 @@ class TwoPC(TestCase):
         with self.assertRaisesRegex(ValueError,'Another window'):
             app.update(self.path,'save',json.dumps(visit),version)
         latest=app.update(self.path,'save',json.dumps(visit),str(manager['version']))
-        self.assertEqual(self.client.request('/save',json.dumps(visit).encode(),str(manager['version']))[0],400)
-        self.assertEqual(json.loads(self.client.request('/revision',b'',None)[1])['version'],latest['version'])
-        code,data=self.client.request('/load',b'',None)
+        self.assertEqual(request('/save',json.dumps(visit).encode(),str(manager['version']))[0],400)
+        self.assertEqual(json.loads(request('/revision',b'',None)[1])['version'],latest['version'])
+        code,data=request('/load',b'',None)
         self.assertEqual(json.loads(data)['visits'][-1]['number'],'MSS20261222.02')
         header=(latest['visits'][0]['id']+'|Medical Report\n').encode()
         raw=b'%PDF-1.7 synthetic'
-        code,data=self.client.request('/attach',header+raw,str(latest['version']))
+        code,data=request('/attach',header+raw,str(latest['version']))
         self.assertEqual(code,200)
         doc=json.loads(data)['visits'][0]['documents'][0]
-        self.assertEqual(self.client.request('/document',doc['id'].encode(),None),(200,raw))
+        self.assertEqual(request('/document',doc['id'].encode(),None),(200,raw))
         with patch.object(app.outlook,'draft') as draft:
-            status,data=self.client.request('/email',b'{"sitrep":"2026-12-22"}',str(json.loads(data)['version']))
+            status,data=request('/email',b'{"sitrep":"2026-12-22"}',str(json.loads(data)['version']))
             self.assertEqual(status,200)
             draft.assert_not_called()
             network.draft_locally(data)
