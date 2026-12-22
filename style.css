@@ -260,3 +260,17 @@ dialog:has(.lab-review){width:min(1210px,96%)}
 #labOrder b{color:var(--green)}
 #labOrder canvas{display:block;width:100%;margin-top:8px}
 #labOrder button{font-size:14px;padding:10px}
+
+#comparison td:not(:first-child),#comparison th:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
+#comparison tbody tr:first-child{background:#edf8f5;font-weight:600}
+#comparison .comparison-note{color:#804910}
+@media(max-width:700px){
+  #comparison table{white-space:normal;table-layout:fixed;font-size:13px}
+  #comparison th,#comparison td{padding:10px 2px;overflow-wrap:anywhere}
+  #comparison th:first-child{width:26%}
+  #comparison th{font-size:11px}
+}
+
+#connection{font-size:13px;font-weight:600;color:#12695e;padding:9px 14px}
+#connection.warn{background:#fff1ce;color:#764603}
+#connection:not([hidden])~main{padding-top:14px}

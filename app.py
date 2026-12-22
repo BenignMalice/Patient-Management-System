@@ -1,4 +1,4 @@
-import datetime
+import datetime, base64, network, http.client
 import threading
 import backups, documents, outlook, sitrep
 from register import aliases, assign_patient_numbers
@@ -53,7 +53,7 @@ def calendar_update(path,visit_id,version):
             con.execute('UPDATE register SET content=? WHERE id=1',(crypt(json.dumps(latest).encode(),True),))
             return dict(ok=not current.get('calendarPending'))
 
-def prepare_email(path,payload,version):
+def prepare_email(path,payload,version,remote=False):
     require(not PRACTICE and path.name=='register.sqlite','Email is disabled in practice mode.')
     with closing(sqlite3.connect(path)) as con:
         con.execute('BEGIN')
@@ -67,6 +67,13 @@ def prepare_email(path,payload,version):
             recipient,files=documents.mail_selection(con,db,request,crypt)
             name=' '.join(db['patients'][request['pid']]['name'].split())
             subject=f"Medical Records - {name} - {datetime.date.today():%d/%m/%Y}"
+    if remote:
+        if 'sitrep' in request:
+            recipient,files=sitrep.MANAGER,[]
+        else:
+            body='Please review the attached documents in confidence.'
+        return dict(recipient=recipient,subject=subject,body=body,
+                    files=[(name,base64.b64encode(data).decode('ascii')) for name,data in files])
     try:
         if 'sitrep' in request:
             outlook.draft(sitrep.MANAGER,[],subject,body)
@@ -76,13 +83,17 @@ def prepare_email(path,payload,version):
         raise ValueError('Could not confirm the Outlook draft. Check classic Outlook and Drafts before retrying.') from exc
     return dict(ok=True)
 
-def update(path, action, payload, version):
+def update(path, action, payload, version,remote=False):
     if action=='email':
-        return prepare_email(path,payload,version)
+        return prepare_email(path,payload,version,remote)
     if action=='calendar':
         return calendar_update(path,payload.decode('ascii'),version)
     with closing(sqlite3.connect(path)) as con, con:
         con.execute('CREATE TABLE IF NOT EXISTS register(id INTEGER PRIMARY KEY, content BLOB)')
+        con.execute('CREATE TABLE IF NOT EXISTS revision(id INTEGER PRIMARY KEY, version INTEGER)')
+        if action=='revision':
+            row=con.execute('SELECT version FROM revision WHERE id=1').fetchone()
+            return dict(version=row[0] if row else -1)
         con.execute('BEGIN IMMEDIATE')
         row=con.execute('SELECT content FROM register WHERE id=1').fetchone()
         db=json.loads(crypt(row[0],False)) if row else empty()
@@ -130,6 +141,7 @@ def update(path, action, payload, version):
         if action!='load' or upgraded or renamed or reports_changed:
             db['version']+=1
             con.execute('INSERT OR REPLACE INTO register VALUES(1,?)',(crypt(json.dumps(db).encode(),True),))
+        con.execute('INSERT OR REPLACE INTO revision VALUES(1,?)',(db['version'],))
         db['practice']=PRACTICE
         db['changes']=len(db.pop('log'))
         return db
@@ -147,6 +159,7 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(content)
     def do_GET(self):
+        if getattr(self.server,'lan',False):return self.reply(403,b'{}')
         files={'/':('index.html','text/html'),'/app.js':('app.js','text/javascript'),'/style.css':('style.css','text/css')}
         files['/labs.js']=('labs.js','text/javascript')
         for asset in ('tesseract.min.js','worker.min.js','tesseract-core-lstm.wasm.js','pdf.min.mjs','pdf.worker.min.mjs','eng.traineddata.gz'):
@@ -158,13 +171,32 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(200,(ROOT/file).read_bytes(),mime)
     def do_POST(self):
         global ACTIVE
-        if self.headers.get('Origin')!=self.server.origin or not secrets.compare_digest(self.headers.get('X-Session',''),TOKEN):
+        remote=getattr(self.server,'lan',False)
+        manager=getattr(self.server,'manager',None)
+        if remote:
+            # Host.process_request_thread verifies the paired manager certificate and IP first.
+            if self.headers.get('X-MSS-Client')!='manager-v1' or self.headers.get('Origin'):
+                return self.reply(403,b'{}')
+        elif self.headers.get('Origin')!=self.server.origin or not secrets.compare_digest(self.headers.get('X-Session',''),TOKEN):
             return self.reply(403,b'{}')
         try:
             size=int(self.headers.get('Content-Length',0))
             maximum={'/attach':documents.LIMIT+256,'/save-files':documents.BATCH_LIMIT+1000000}
             require(0<=size<=maximum.get(self.path,10000000),'File exceeds size limit.')
             ACTIVE=time.monotonic()
+            version=self.headers.get('X-Version')
+            if manager:
+                try:
+                    code,data=manager.request(self.path,self.rfile.read(size),version)
+                except (OSError,http.client.HTTPException):
+                    return self.reply(503,b'{"error":"Clinic connection lost. Check the register before retrying any save."}')
+                if code==200 and self.path=='/email':
+                    try:
+                        network.draft_locally(data)
+                    except Exception:
+                        return self.reply(400,b'{"error":"Check classic Outlook and Drafts on this PC before retrying."}')
+                    data=b'{"ok":true}'
+                return self.reply(code,data,'application/octet-stream' if self.path=='/document' else 'application/json')
             if self.path in ('/backup-status','/backup-now','/backup-select'):
                 action={'/backup-status':'status','/backup-now':'manual','/backup-select':'select'}[self.path]
                 selection=self.rfile.read(size).decode() if action=='select' else None
@@ -174,7 +206,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200,b'{}')
             if PRACTICE and self.path in ('/preview','/import','/masked'):
                 return self.reply(400,b'{"error":"Use the main register for import."}')
-            result=update(self.server.path,self.path[1:],self.rfile.read(size),self.headers.get('X-Version'))
+            result=update(self.server.path,self.path[1:],self.rfile.read(size),version,remote)
+            if isinstance(result,dict) and 'patients' in result:
+                result['mode']='Manager' if remote else self.server.mode
         except Exception as e:
             msg=str(e) if type(e)==ValueError and self.path in ('/save','/save-files','/merge','/import','/masked','/lists','/preview','/attach','/document','/email','/temperatures','/confirm-labs','/lab-order') else 'Operation failed. Check the register format, Windows account and storage.'
             return self.reply(400,json.dumps(dict(error=msg)).encode())
@@ -187,22 +221,46 @@ def server(path):
     s.origin='http://127.0.0.1:'+str(s.server_port)
     s.path=path
     s.timeout=2
+    s.mode='Standalone'
     return s
 
 def run():
     folder=Path(os.environ['LOCALAPPDATA'])/'MSS Patient Register'
     folder.mkdir(exist_ok=True)
+    if '--pair' in sys.argv:
+        role=sys.argv[sys.argv.index('--pair')+1]
+        if role not in ('clinic','manager'):raise ValueError('Choose clinic or manager.')
+        network.setup(folder/role,role,crypt)
+        return
     if '--backup' in sys.argv:
         status=backups.backup(folder/'register.sqlite')
         sys.exit(1 if status.get('error') else 0)
     edge=next((Path(os.environ[k])/'Microsoft/Edge/Application/msedge.exe' for k in ('ProgramFiles(x86)','ProgramFiles','LOCALAPPDATA') if k in os.environ and (Path(os.environ[k])/'Microsoft/Edge/Application/msedge.exe').exists()),None)
     if not edge:
         raise RuntimeError('Install Microsoft Edge to open the register.')
-    with server(folder/('practice.sqlite' if PRACTICE else 'register.sqlite')) as s:
-        if not PRACTICE:
+    from contextlib import ExitStack
+    host='--host' in sys.argv
+    manager='--manager' in sys.argv
+    if sum((host,manager,PRACTICE))>1:raise ValueError('Choose one operating mode.')
+    with ExitStack() as stack:
+        s=stack.enter_context(server(folder/('practice.sqlite' if PRACTICE else 'register.sqlite')))
+        if host:
+            config=network.settings(folder/'clinic','clinic',crypt)
+            update(s.path,'load',b'',None)
+            lan=stack.enter_context(network.Host(s.path,Handler,config))
+            threading.Thread(target=lan.serve_forever,daemon=True).start()
+            stack.callback(lan.shutdown)
+            s.mode='Clinic host'
+            print('Network mode active on',config[0],'for the paired manager PC at',config[1])
+            print('Minimise this window to keep sharing. Close it to stop sharing.')
+        if manager:
+            s.manager=network.Manager(network.settings(folder/'manager','manager',crypt))
+            if s.manager.request('/ping',b'',None)[0]!=200:raise ValueError('Cannot reach the clinic host.')
+            print('Connected to clinic. Close this console to end manager access.')
+        if not PRACTICE and not manager:
             threading.Thread(target=backups.monitor,args=(s.path,),daemon=True).start()
         subprocess.Popen([str(edge),'--app='+s.origin+'/#'+TOKEN,'--no-first-run','--disable-sync','--disable-extensions','--user-data-dir='+str(folder/'Browser')])
-        while time.monotonic()-ACTIVE<1200:
+        while host or time.monotonic()-ACTIVE<1200:
             s.handle_request()
 
 if __name__=='__main__':
@@ -210,3 +268,4 @@ if __name__=='__main__':
         run()
     except Exception as e:
         ctypes.windll.user32.MessageBoxW(None,str(e),'MSS startup error',16)
+        sys.exit(1)

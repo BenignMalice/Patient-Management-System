@@ -81,7 +81,7 @@ function page(html,tab='home'){
 function lock(){
   token='';db=null;workbook=null;dialog.innerHTML=''
   page('<section><h2>Register locked</h2>Close this window and launch Start Register again. Unsaved changes were discarded.</section>','')
-  $('header').hidden=true;$('#calendarStatus').innerHTML=''
+  $('#connection').hidden=true;$('header').hidden=true;$('#calendarStatus').innerHTML=''
 }
 async function api(action,body=''){
   const resp=await fetch('/'+action,{method:'POST',headers:{'X-Session':token,'X-Version':String(db?.version??0)},body})
@@ -309,7 +309,7 @@ function checkReportDate(){
   if(!card||!db||dialog.open||card.dataset.day===today())return
   card.dataset.day=today()
   card.innerHTML=reportCard(today())
-  if(!db.demo)api('load').then(()=>{if($('#daily')===card)card.innerHTML=reportCard(today())}).catch(fail)
+  if(!db.demo)pollRegister()
 }
 setInterval(updateDashboard,1000)
 window.addEventListener('focus',updateDashboard)
@@ -928,13 +928,67 @@ function applyProcedures(k){
   input.parentElement.querySelector('.exam-summary').innerHTML=examSummary(input.value)
   dialog.close()
 }
+let comparisonMonths=null
+function previousMonth(month){
+  const [year,m]=month.split('-').map(Number)
+  return (m===1?year-1:year)+'-'+String(m===1?12:m-1).padStart(2,'0')
+}
+function monthName(month){
+  return new Date(month+'-01T12:00:00').toLocaleDateString('en-GB',{month:'long',year:'numeric'})
+}
+function monthComparison(){
+  const current=today().slice(0,7)
+  const recorded=unique(db.visits.map(v=>v.date.slice(0,7)))
+  const latest=db.demo&&recorded.length?recorded.at(-1):current
+  comparisonMonths??=[previousMonth(latest),latest]
+  const choices=new Set([...recorded,...recorded.map(previousMonth),...comparisonMonths])
+  let m=current
+  for(let i=0;i<24;i++){choices.add(m);m=previousMonth(m)}
+  const picker=(label,i)=>'<label>'+label+'<select id="month'+i+'">'+[...choices].sort().reverse().map(v=>
+    '<option value="'+esc(v)+'" '+(comparisonMonths[i]===v?'selected':'')+'>'+esc(monthName(v))+'</option>').join('')+'</select></label>'
+  const eligible=db.visits.filter(v=>Object.entries(filters).every(([k,x])=>!x||k==='from'||k==='to'||(k==='country'?db.patients[v.pid].country:v[k])===x))
+  const measures=[
+    ['Total visits',vs=>vs.length],['Unique patients',vs=>new Set(vs.map(v=>v.pid)).size],
+    ['New visits',vs=>vs.filter(v=>!v.follow).length],['Follow-ups',followCount],
+    ['Medical visits',vs=>vs.filter(v=>v.kind!=='Dental').length],
+    ['Medical follow-ups',vs=>followCount(vs.filter(v=>v.kind!=='Dental'))],
+    ['Dental visits',vs=>vs.filter(v=>v.kind==='Dental').length],
+    ['Dental follow-ups',vs=>followCount(vs.filter(v=>v.kind==='Dental'))],
+    ['Laboratory visits',vs=>vs.filter(v=>v.lab?.trim()).length],
+    ['Radiology visits',vs=>vs.filter(v=>v.imaging?.trim()).length],
+    ...[['Admissions','admission'],['Surgery','surgery'],['Medevacs','medevac']].map(([label,key])=>
+      [label,vs=>vs.filter(v=>/^y(es)?$/i.test(v[key])).length])]
+  const months=comparisonMonths.map(key=>eligible.filter(v=>v.date.startsWith(key+'-')))
+  const signed=n=>n>0?'+'+n:String(n)
+  const rows=measures.map(([label,count])=>{
+    const [before,after]=months.map(count),diff=after-before
+    const percent=before?signed(Math.round(diff/before*1000)/10)+'%':'—'
+    return [label,before,after,'<b>'+signed(diff)+'</b>',percent]
+  })
+  const info=[]
+  if(comparisonMonths.includes(current))info.push('This month is still in progress.')
+  if(months.some(vs=>!vs.length))info.push('A month with no matching records shows zero. Check coverage before comparing.')
+  $('#metrics').innerHTML='<section id="comparison"><h2>Monthly activity</h2>'+grid(picker('Baseline month',0),picker('Comparison month',1))+
+    '<p>Counts use the selected calendar months and filters above. Medical includes trauma. A dash means the baseline was zero.</p>'+
+    (info.length?'<p class="comparison-note">'+info.join(' ')+'</p>':'')+
+    (comparisonMonths[0]===comparisonMonths[1]?'<p>Choose two different months.</p>':
+    table(['Activity',...comparisonMonths.map(monthName),'Change','Change %'],rows))+'</section>'
+  for(const i of [0,1])$('#month'+i).onchange=e=>{
+    e.stopPropagation()
+    comparisonMonths[i]=e.target.value
+    monthComparison()
+  }
+}
+
 function stats(){
   const controls=['from','to','company','kind','country','consultant','nurse','priority']
-  page(head('Statistics',btn('clear','Clear filters'))+'<section>'+grid(...controls.map(k=>field(k,filters[k],['from','to'].includes(k)?null:unique(db.visits.map(v=>k==='country'?db.patients[v.pid].country:v[k])),['from','to'].includes(k)?'date':'select',false,labels[k]||({from:'From',to:'Through'})[k])))+'</section><div class="row"><div class="actions">'+['Overview','Dental','Laboratory','Radiology'].map(s=>btn('tab',s,s,section===s?'primary':'')).join('')+'</div></div><div id="metrics"></div>','stats')
+  if(section==='Monthly comparison')controls.splice(0,2)
+  page(head('Statistics',btn('clear','Clear filters'))+'<section>'+grid(...controls.map(k=>field(k,filters[k],['from','to'].includes(k)?null:unique(db.visits.map(v=>k==='country'?db.patients[v.pid].country:v[k])),['from','to'].includes(k)?'date':'select',false,labels[k]||({from:'From',to:'Through'})[k])))+'</section><div class="row"><div class="actions">'+['Overview','Monthly comparison','Dental','Laboratory','Radiology'].map(s=>btn('tab',s,s,section===s?'primary':'')).join('')+'</div></div><div id="metrics"></div>','stats')
   main.onchange=e=>{if($('#metrics')){filters[e.target.name]=e.target.value;metrics()}}
   metrics()
 }
 function metrics(){
+  if(section==='Monthly comparison')return monthComparison()
   let vs=db.visits.filter(v=>Object.entries(filters).every(([k,x])=>!x||(k==='from'?v.date>=x:k==='to'?v.date<=x:k==='country'?db.patients[v.pid].country===x:v[k]===x)))
   const key={Laboratory:'lab',Radiology:'imaging'}[section]
   if(key)vs=vs.filter(v=>v[key])
@@ -959,7 +1013,7 @@ function metrics(){
 let workbook
 function setup(){
   workbook=null
-  modal('<h2>Import Patient Register.xlsb</h2><p>Choose your trusted original workbook. It stays on this computer. Excel macros do not run. Load lists only for a trial, or preview all visits before the first entry.</p><input id="file" type="file" accept=".xlsb"><p id="preview"></p><div class="actions">'+btn('close','Cancel')+btn('lists','Load lists only')+(db.practice?'<small>Practice register · lists only</small>':!db.visits.length?btn('preview','Preview visits','','primary'):'<small>Full import requires an empty register.</small>')+'</div>')
+  modal('<h2>Import Patient Register.xlsb</h2><p>Choose your trusted original workbook. The clinic PC processes the workbook. Excel macros do not run. Load lists only for a trial, or preview all visits before the first entry.</p><input id="file" type="file" accept=".xlsb"><p id="preview"></p><div class="actions">'+btn('close','Cancel')+btn('lists','Load lists only')+(db.practice?'<small>Practice register · lists only</small>':!db.visits.length?btn('preview','Preview visits','','primary'):'<small>Full import requires an empty register.</small>')+'</div>')
   $('#file').onchange=()=>{workbook=null;$('#preview').innerHTML=''}
 }
 async function action(a,id){
@@ -1041,7 +1095,7 @@ async function action(a,id){
     case 'apply':applyProcedures(id);break
     case 'stats':stats();break
     case 'tab':section=id;stats();break
-    case 'clear':filters={};stats();break
+    case 'clear':filters={};comparisonMonths=null;stats();break
     case 'preview':case 'lists':case 'masked':case 'import':{
       const file=$('#file').files[0]
       if(!file)throw Error('Choose a workbook first.')
@@ -1072,7 +1126,7 @@ async function showBackup(action='status',open=false,root=''){
   b.classList.toggle('warn',Boolean(info.error))
   b.title=info.message
   if(!open)return
-  modal('<h2>Hourly OneDrive backups</h2><p>'+esc(info.message)+'</p>'+
+  modal('<h2>Clinic PC · Hourly OneDrive backups</h2><p>'+esc(info.message)+'</p>'+
     (info.folder?'<p>'+esc(info.folder)+'</p>':'')+
     (last?'<p>Last local copy · '+esc(localStamp(last))+'<br>'+esc(info.filename)+'</p>':'')+
     '<p>Use an approved OneDrive account. Restore requires the original Windows profile. Run Enable hourly backups.cmd once to continue while the register is closed and Windows is signed in.</p>'+
@@ -1080,4 +1134,85 @@ async function showBackup(action='status',open=false,root=''){
     btn('close','Close')+' '+btn('backup-now','Back up now','','primary'))
 }
 setInterval(()=>showBackup().catch(fail),60000)
-api('load').then(()=>{home();return showBackup()}).catch(fail)
+// Only the clinic owns the database. A manager launch has no local write fallback.
+let polling=false
+function linkState(message='',warning=false){
+  const area=$('#connection')
+  area.hidden=!db||db.practice
+  area.classList.toggle('warn',warning)
+  area.textContent=db?[db.mode,message].filter(Boolean).join(' · '):''
+}
+async function liveRequest(action){
+  const res=await fetch('/'+action,{method:'POST',headers:{'X-Session':token},body:'',signal:AbortSignal.timeout(12000)})
+  if(!res.ok)throw Error('Connection unavailable')
+  return res.json()
+}
+function repaint(){
+  const y=scrollY
+  const filter=$('#companyFilter')||$('#search')||$('#reportSearch')
+  const q=filter?.value
+  const date=$('#reportDate')?.value
+  if($('#daily'))home()
+  else if($('#metrics'))stats()
+  else if($('#calJump'))plannedCalendar()
+  else if($('#companyFilter')){
+    const opened=Array.from(main.querySelectorAll('details[open] summary'),x=>x.firstChild.textContent)
+    companyDirectory()
+    for(const el of main.querySelectorAll('details summary'))if(opened.includes(el.firstChild.textContent))el.parentElement.open=true
+  }else if($('#reportDate')){
+    reportArchive()
+    $('#reportDate').value=date
+    $('#reportDate').dispatchEvent(new Event('input'))
+    $('#reportDate').onchange()
+  }else if(db.patients[patient])historyPage(patient)
+  else home()
+  if(filter&&document.getElementById(filter.id)){
+    const input=document.getElementById(filter.id)
+    input.value=q
+    input.dispatchEvent(new Event('input'))
+  }
+  scrollTo(0,y)
+}
+async function pollRegister(){
+  if(!token||!db||db.practice||polling||window.saving)return
+  polling=true
+  const old=db
+  try{
+    const revision=await liveRequest('revision')
+    if(db!==old||!token)return
+    if(revision.version!==old.version||old.sitrepThrough!==today()&&$('#daily')){
+      if(dialog.open||syncing.size||window.saving){
+        linkState('Updates pending. Finish or close this task to refresh.',true)
+        return
+      }
+      const fresh=await liveRequest('load')
+      if(db!==old||!token||window.saving||dialog.open)return
+      if($('form')){
+        // Only rebase independent changes. Leave conflicting fields and staged attachments untouched.
+        const snapshot=d=>JSON.stringify([d.patients[patient],d.visits.filter(v=>v.pid===patient)])
+        if(patient&&snapshot(fresh)!==snapshot(old)){
+          linkState('This patient changed on another PC. Your draft is unsaved. Cancel and reopen to review the latest record.',true)
+          return
+        }
+        db=fresh
+        $('form').onchange()
+      }else if(document.activeElement.matches('input,textarea,select')){
+        linkState('Updates pending. Leave the field to refresh.',true)
+        return
+      }else{
+        db=fresh
+        repaint()
+      }
+      syncCalendar()
+    }
+    linkState('Connected · Checked '+new Date().toTimeString().slice(0,8))
+  }catch{
+    if(token&&db===old)linkState('Disconnected. Displayed records may be out of date. Check saved changes after reconnecting.',true)
+  }finally{polling=false}
+}
+setInterval(pollRegister,5000)
+window.addEventListener('focus',pollRegister)
+api('load').then(()=>{home();linkState(db.mode==='Standalone'?'':'Connected');return showBackup()}).catch(e=>{
+  if(db)return fail(e)
+  page('<section><h2>Register unavailable</h2><p>'+esc(e.message)+'</p><p>Check the clinic host and Wi-Fi, then reopen the app.</p></section>')
+})
