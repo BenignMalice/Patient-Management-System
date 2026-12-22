@@ -572,7 +572,7 @@ function historyPage(id){
   patient=id
   const p=db.patients[id], vs=mine(id)
   if(db.demo)nameDemoFiles(id)
-  page(btn('home','‹ Register','','link')+head(p.name,(vs.some(v=>filesFor(v).length)?btn('emailPicker','Email documents to manager'):'')+btn('link','Link another file')+btn('problem','＋ New problem','','primary'))+
+  page(btn('home','‹ Register','','link')+head(p.name,(vs.some(v=>filesFor(v).length)?btn('emailPicker','Email documents to manager'):'')+btn('link','Link another file')+btn('problem','＋ New Visit','','primary'))+
   `<div class="actions">${tag(patientRef(p))}${p.formerNumbers?.length?'<small>Also searchable by '+esc(p.formerNumbers.join(', '))+'</small>':''}</div><p>${demographics(p)} · ${vs.length} visits · ${new Set(vs.map(v=>v.episode)).size} episodes</p>`+
   vs.map(v=>`<section id="visit-${v.id}"><div class="row"><h3>${esc(displayDate(v.date))} &nbsp; ${esc(v.number)} &nbsp; ${tag(v.follow?'Follow-up':v.kind)} ${v.review?tag('Review source',true):''}</h3><div class="actions">${btn('edit','Edit',v.id)}${btn('follow','Follow up',v.id,'primary')}</div></div>
   <b>${esc(v.complaint)}</b><p>${esc([v.company,v.employee,v.kind,'P'+v.priority,v.arrival,v.consultant].filter(Boolean).join(' · '))}</p>
@@ -683,7 +683,7 @@ function form(pid='',eid='',fid='',prefill=null){
   const slot=key=>fileSlot(key,eid?src:null)
   const withFiles=(content,key)=>'<div class="section-field">'+content+slot(key)+'</div>'
   const exam=k=>withFiles(examField(k,values[k]),k)
-  page(head(eid?'Edit visit':fid?'Follow-up':pid?'New problem':'New patient',btn('cancel','Cancel'))+
+  page(head(eid?'Edit visit':fid?'Follow-up':pid?'New Visit':'New patient',btn('cancel','Cancel'))+
     '<form autocomplete="off"><section><h2>Patient details</h2>'+(person?tag(patientRef(person)):'<p>A permanent patient number is assigned when you save.</p>')+(pid?'<p>Name, birth date, gender, country and contact details apply to every visit in this file. Company and SLS company number apply to this visit.</p>':'')+
     grid(f('firstName',null,'text',true),f('lastName'))+
     grid(field('dob',values.dob,null,'date',false,'Date of birth'),'<label>Age today (years)<input id="age" readonly placeholder="—"></label>',field('gender',['Male','Female'].includes(values.gender)?values.gender:'',['Male','Female'],'select',false,'Gender'))+
@@ -863,7 +863,7 @@ function metrics(){
     return '<section><h2>'+title+'</h2>'+[...tally].sort((a,b)=>b[1]-a[1]).map(([x,n])=>`<div style="display:flex;justify-content:space-between;gap:12px"><span>${esc(x)}</span><b>${n}</b></div><div class="bar" style="width:${100*n/max}%"></div>`).join('')+'</section>'
   }
   const procedures=key?vs.flatMap(v=>items(v[key])):[]
-  const cards={'Visits':vs.length,'Patient files':new Set(vs.map(v=>v.pid)).size,'New problems':count(v=>!v.follow),'Follow-ups':count(v=>v.follow)}
+  const cards={'Visits':vs.length,'Patient files':new Set(vs.map(v=>v.pid)).size,'New Visits':count(v=>!v.follow),'Follow-ups':count(v=>v.follow)}
   if(key)cards['Recorded items']=procedures.length
   $('#metrics').innerHTML=grid(...Object.entries(cards).map(([k,n])=>'<div class="card"><small>'+k+'</small><b>'+n+'</b></div>'))+
   '<p>Counts use visit date. Unlinked files may represent the same person. '+(key?'Each semicolon-separated item counts once per visit. Legacy free text may group multiple procedures.':'')+'</p>'+
@@ -946,7 +946,7 @@ async function action(a,id){
     case 'skipNumber':await submitVisit(id==='separate',true);break
     case 'separate':await submitVisit(true);break
     case 'existing':
-      modal('<h2>'+esc(db.patients[id].name)+'</h2><p>Use existing demographics. Choose a new problem or follow up a specific visit.</p>'+btn('reuse','New problem',id,'primary')+' '+btn('close','Back')+mine(id).map(v=>'<p>'+btn('reuseFollow',v.number,v.id)+' '+esc(displayDate(v.date)+' · '+v.complaint)+'</p>').join(''));break
+      modal('<h2>'+esc(db.patients[id].name)+'</h2><p>Use existing demographics. Choose New Visit for a different problem or follow up a specific visit.</p>'+btn('reuse','New Visit',id,'primary')+' '+btn('close','Back')+mine(id).map(v=>'<p>'+btn('reuseFollow',v.number,v.id)+' '+esc(displayDate(v.date)+' · '+v.complaint)+'</p>').join(''));break
     case 'reuse':form(id,'','',draft());break
     case 'reuseFollow':{
       const v=db.visits.find(x=>x.id===id),d=draft()

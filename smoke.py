@@ -205,7 +205,8 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     assert p.locator('[name=lastName]').input_value()=='Van Holt'
     fill('date','2026-12-23')
     click('Save visit')
-    click('＋ New problem')
+    click('＋ New Visit')
+    assert p.inner_text('h1')=='New Visit'
     fill('date','2026-12-23')
     fill('complaint','Other')
     p.select_option('#companyChoice','DOS')
@@ -261,7 +262,8 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     click('Patient register')
     p.fill('#search','Mohammed')
     click('Mohammed Van Holt')
-    click('＋ New problem')
+    click('＋ New Visit')
+    assert p.inner_text('h1')=='New Visit'
     p.select_option('#companyChoice',label='＋ Add new company')
     fill('company','  North   Star  ')
     fill('date','2026-12-24')
