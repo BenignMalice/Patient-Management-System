@@ -255,3 +255,8 @@ dialog:has(.lab-review){width:min(1210px,96%)}
 .lab-inputs{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 #labRows .row{margin:12px 0 0;gap:6px}
 @media(max-width:760px){.lab-layout{display:block}#labSource,#labSource iframe{max-height:32vh}.lab-summary td,.lab-summary th{font-size:13px;padding:7px 3px}}
+
+#labOrder article{padding:14px;border:1px solid var(--line);border-radius:10px;margin:12px 0;overflow-wrap:anywhere}
+#labOrder b{color:var(--green)}
+#labOrder canvas{display:block;width:100%;margin-top:8px}
+#labOrder button{font-size:14px;padding:10px}

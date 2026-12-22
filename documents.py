@@ -117,6 +117,9 @@ def confirm_labs(db,data):
     require(visit is not None,'Unknown patient or visit.')
     doc=next((d for d in visit.get('documents',[]) if d['id']==data.get('document') and d['category']=='Laboratory results'),None)
     require(doc is not None,'Select a laboratory report from this visit.')
+    ids=daily_lab_ids(db,visit['pid'],visit['date'])
+    order=db.get('labOrders',{}).get(visit['pid'],{}).get(visit['date'],[])
+    require(len(ids)<2 or set(order)==ids,'Confirm the order of the same-day reports first.')
     rows=data.get('rows')
     require(isinstance(rows,list) and 1<=len(rows)<=100,'Check the number of results.')
     for row in rows:
@@ -127,3 +130,19 @@ def confirm_labs(db,data):
     if 'labs' in doc:
         db['log'].append(dict(at=stamp,document=doc['id'],previousLabs=doc['labs']))
     doc['labs']=dict(rows=rows,confirmedAt=stamp)
+
+
+def daily_lab_ids(db,pid,day):
+    return {f['id'] for v in db['visits'] if v['pid']==pid and v['date']==day
+            for f in v.get('documents',[]) if f['category']=='Laboratory results'}
+
+
+def confirm_lab_order(db,data):
+    pid,day,ids=data.get('pid'),data.get('day'),data.get('ids')
+    require(data.get('confirmed') is True and isinstance(ids,list) and len(ids)>1 and
+            all(isinstance(k,str) for k in ids) and len(ids)==len(set(ids)) and
+            set(ids)==daily_lab_ids(db,pid,day),'Confirm each report for this patient and date exactly once.')
+    orders=db.setdefault('labOrders',{}).setdefault(pid,{})
+    db['log'].append(dict(at=datetime.datetime.now().isoformat(),pid=pid,day=day,
+                          previousLabOrder=orders.get(day,[]),labOrder=ids))
+    orders[day]=ids

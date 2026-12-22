@@ -48,6 +48,11 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
                 click('＋ Lab results')
                 p.set_input_files('#attachment',str(out/'sample.pdf'))
                 click('Save document')
+                p.locator('#labOrder article').last.locator('summary').click()
+                p.wait_for_selector('#labOrder canvas')
+                p.locator('#labOrder .earlier').last.click()
+                assert '.pdf' in p.locator('#labOrder article').first.inner_text()
+                click('Confirm order')
             p.get_by_text('Review lab results',exact=True).wait_for()
             p.wait_for_selector('#labRows fieldset')
             tests=p.locator('#labRows [data-col=test]').evaluate_all('els=>els.map(e=>e.value)')
@@ -67,6 +72,9 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         assert len(db['visits'][0]['documents'])==2
         for doc in db['visits'][0]['documents']:
             assert doc['labs']['rows'][0]['range']=='5 - 11.6'
+        v=db['visits'][0]
+        assert db['labOrders'][v['pid']][v['date']]==[d['id'] for d in reversed(v['documents'])]
+        assert '.pdf' in p.locator('.documents [data-act=viewDoc]').first.inner_text()
         assert not external
         print('Image and PDF review passed offline')
         browser.close()

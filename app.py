@@ -105,6 +105,8 @@ def update(path, action, payload, version):
                     data['sitreps']=db.get('sitreps',{})
                     data['temperatures']=db.get('temperatures',{})
                     db=aliases(data) if action=='masked' else data
+            elif action=='lab-order':
+                documents.confirm_lab_order(db,json.loads(payload))
             elif action=='confirm-labs':
                 documents.confirm_labs(db,json.loads(payload))
             elif action=='temperatures':
@@ -174,7 +176,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(400,b'{"error":"Use the main register for import."}')
             result=update(self.server.path,self.path[1:],self.rfile.read(size),self.headers.get('X-Version'))
         except Exception as e:
-            msg=str(e) if type(e)==ValueError and self.path in ('/save','/save-files','/merge','/import','/masked','/lists','/preview','/attach','/document','/email','/temperatures','/confirm-labs') else 'Operation failed. Check the register format, Windows account and storage.'
+            msg=str(e) if type(e)==ValueError and self.path in ('/save','/save-files','/merge','/import','/masked','/lists','/preview','/attach','/document','/email','/temperatures','/confirm-labs','/lab-order') else 'Operation failed. Check the register format, Windows account and storage.'
             return self.reply(400,json.dumps(dict(error=msg)).encode())
         if isinstance(result,bytes):
             return self.reply(200,result,'application/octet-stream')

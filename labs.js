@@ -107,11 +107,107 @@ async function scanLab(blob,pdf,active,status,showPage){
 
 const labFields={test:'Test',value:'Result',unit:'Unit',range:'Reference range'}
 const readableLab=f=>f.category==='Laboratory results'&&['png','jpg','jpeg','webp','pdf'].includes(f.ext)
+const demoOrders=new Map()
+const isLab=f=>f.category==='Laboratory results'
+function dailyLabs(pid,day){
+  const files=mine(pid).filter(v=>v.date===day).flatMap(filesFor).filter(isLab)
+  const ids=db.demo?demoOrders.get(pid+':'+day):db.labOrders?.[pid]?.[day]
+  const ranks=new Map((ids||[]).map((id,i)=>[id,i+1]))
+  const confirmed=files.length===ranks.size&&files.every(f=>ranks.has(f.id))
+  files.sort((a,b)=>(ranks.get(a.id)??Infinity)-(ranks.get(b.id)??Infinity))
+  return {files,ranks,confirmed}
+}
+function orderedDocuments(v){
+  const files=filesFor(v)
+  if(!files.some(isLab))return files
+  const {confirmed,ranks}=dailyLabs(v.pid,v.date)
+  if(!confirmed)return files
+  const labs=files.filter(isLab).sort((a,b)=>ranks.get(a.id)-ranks.get(b.id))
+  let i=0
+  return files.map(f=>isLab(f)?labs[i++]:f)
+}
+function labPosition(v,f){
+  if(!isLab(f))return ''
+  const {files,ranks,confirmed}=dailyLabs(v.pid,v.date)
+  if(files.length<2)return ''
+  return '<div class="actions">'+tag(confirmed?'Report '+ranks.get(f.id)+' of '+files.length:'Order unconfirmed',!confirmed)+
+    btn('labOrder',confirmed?'Change report order':'Confirm report order',v.date,'link')+'</div>'
+}
+async function labBlob(f){
+  let data=f.file
+  if(!db.demo){
+    const response=await fetch('/document',{method:'POST',headers:{'X-Session':token},body:f.id})
+    if(!response.ok)throw Error('Could not open the lab report.')
+    data=await response.blob()
+  }
+  return new Blob([data],{type:docTypes[f.ext]})
+}
+function orderLabs(day,queue=[]){
+  const pid=patient
+  const {files}=dailyLabs(pid,day)
+  modal('<h2>Confirm lab report order</h2><p>'+esc(db.patients[pid].name)+' · '+esc(displayDate(day))+
+    '</p><p>Arrange reports from first to last using the collection times on the originals. Upload times may differ.</p>'+
+    '<div id="labOrder"></div><div class="actions">'+btn('close','Cancel')+'<button type="button" class="primary" id="confirmOrder">Confirm order</button></div>')
+  dialog.scrollTop=0
+  const list=$('#labOrder'),save=$('#confirmOrder')
+  function refresh(){
+    Array.from(list.children).forEach((el,i)=>{
+      el.querySelector('b').textContent='Report '+(i+1)+' of '+files.length
+      el.querySelector('.earlier').disabled=i===0
+      el.querySelector('.later').disabled=i===files.length-1
+    })
+  }
+  for(const f of files){
+    const el=document.createElement('article')
+    el.dataset.id=f.id
+    el.innerHTML='<b></b>'+(queue.includes(f.id)?' '+tag('New'):'')+'<p>'+esc(f.filename)+'<br><small>Uploaded '+esc(displayStamp(f.created))+'</small></p>'+
+      (readableLab(f)?'<details><summary>View original</summary><div></div></details>':'')+
+      '<div class="actions"><button type="button" class="earlier">Move earlier</button><button type="button" class="later">Move later</button></div>'
+    list.append(el)
+    el.querySelector('.earlier').onclick=()=>{list.insertBefore(el,el.previousElementSibling);refresh()}
+    el.querySelector('.later').onclick=()=>{list.insertBefore(el.nextElementSibling,el);refresh()}
+    const preview=el.querySelector('details')
+    if(preview)preview.ontoggle=async()=>{
+      const area=preview.querySelector('div')
+      if(!preview.open||area.hasChildNodes())return
+      area.textContent='Loading…'
+      try{
+        const blob=await labBlob(f)
+        for await(const canvas of labPages(blob,f.ext==='pdf')){
+          if(!area.isConnected)return
+          if(!area.childElementCount)area.replaceChildren()
+          area.append(canvas)
+        }
+      }catch{area.textContent='Could not display this report. Check the original before confirming.'}
+    }
+  }
+  refresh()
+  save.onclick=async()=>{
+    const ids=Array.from(list.children,el=>el.dataset.id)
+    save.disabled=true
+    try{
+      if(db.demo)demoOrders.set(pid+':'+day,ids)
+      else await api('lab-order',JSON.stringify({pid,day,ids,confirmed:true}))
+      if(!dialog.open||!list.isConnected)return
+      historyPage(pid)
+      const pending=ids.filter(id=>queue.includes(id))
+      if(pending.length)reviewLab(pending[0],pending.slice(1)).catch(fail)
+      else notice('Lab report order confirmed.')
+    }catch(e){fail(e)}finally{save.disabled=false}
+  }
+}
+
 function reviewUploads(visitId,count){
   if(!count)return false
   const visit=mine(patient).find(v=>v.id===visitId)
   // Both upload paths append attachments in selection order. Never reopen older files on edit.
-  const queue=filesFor(visit).slice(-count).filter(readableLab).map(f=>f.id)
+  const added=filesFor(visit).slice(-count).filter(isLab)
+  if(!added.length)return false
+  const queue=added.filter(readableLab).map(f=>f.id)
+  if(dailyLabs(patient,visit.date).files.length>1){
+    orderLabs(visit.date,queue)
+    return true
+  }
   if(!queue.length)return false
   reviewLab(queue[0],queue.slice(1)).catch(fail)
   return true
@@ -137,11 +233,14 @@ function labEditor(container,r){
 async function reviewLab(id,remaining=[]){
   const v=mine(patient).find(x=>filesFor(x).some(d=>d.id===id))
   const f=filesFor(v).find(d=>d.id===id)
+  const {files,ranks,confirmed}=dailyLabs(v.pid,v.date)
+  if(files.length>1&&!confirmed)return orderLabs(v.date,[id,...remaining])
+  const position=files.length>1?'Report '+ranks.get(id)+' of '+files.length+' · ':''
   const person=db.patients[v.pid]
   const next=()=>reviewLab(remaining[0],remaining.slice(1)).catch(fail)
   modal('<div class="lab-review"><div class="row"><h2>Review lab results</h2>'+
     (remaining.length?'<button type="button" id="skipLab">Skip to next report</button>':btn('close','Cancel'))+'</div>'+
-    '<p>'+esc(f.filename)+(remaining.length?' · '+remaining.length+' more to review':'')+'</p>'+
+    '<p>'+position+esc(f.filename)+(remaining.length?' · '+remaining.length+' more to review':'')+'</p>'+
     '<p>Check each result before saving. Skipping or cancelling keeps the report without saving these changes.</p>'+
     '<p>'+esc([person.name,person.patientNumber,v.number,displayDate(v.date)].join(' · '))+'</p>'+
     '<div class="lab-layout"><div id="labSource"></div><div><p id="labState" role="status">Opening report…</p><div id="labRows"></div></div></div></div>')
@@ -149,13 +248,7 @@ async function reviewLab(id,remaining=[]){
   const list=$('#labRows'),status=$('#labState'),source=$('#labSource')
   if(remaining.length)$('#skipLab').onclick=next
   const active=()=>dialog.open&&list.isConnected
-  let data=f.file
-  if(!db.demo){
-    const response=await fetch('/document',{method:'POST',headers:{'X-Session':token},body:id})
-    if(!response.ok)throw Error('Could not open the lab report.')
-    data=await response.blob()
-  }
-  const blob=new Blob([data],{type:docTypes[f.ext]})
+  const blob=await labBlob(f)
   if(!active())return
   releaseDoc()
   docUrl=URL.createObjectURL(blob)
