@@ -103,6 +103,12 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     fill('comments','Corrected')
     click('Save visit')
     click('Patient register')
+    for q in ['PAT-000001','pat000001','MSS20261222.01RD','MSS20261223.01E']:
+        p.fill('#search',q)
+        click('Mohammed Van Holt')
+        assert 'Patient PAT-000001' in p.inner_text('main')
+        assert '3 visits' in p.inner_text('main')
+        click('Patient register')
     p.fill('#search','Mohamed')
     click('Mohammed Van Holt')
     assert '3 visits' in p.inner_text('main')

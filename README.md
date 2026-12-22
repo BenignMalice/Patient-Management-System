@@ -14,6 +14,14 @@ Open **Practice.cmd**. A practice banner should appear. Use fictional details on
 4. Select an existing company or choose **＋ Add new company**, enter the name and save the visit. The register remembers the name for future visits and ignores differences in case or extra spaces. The hidden country and staff lists load from Sheet1. Select the visit type, choose tests or exams, and use semicolons to separate extra procedures. Enter times as HH:MM. For a returning person open their name, then choose **Follow up** on the appropriate visit or **New problem**. The first preserves the episode number. New problems share a daily sequence across companies. Issued numbers stay fixed on edits, including date and employer corrections.
 5. Statistics use inclusive visit dates. Patient files are not verified unique people. Imported free text may combine items or use abbreviations. Reconcile procedure counts before reporting. A blank investigation field indicates no recorded procedure.
 
+## Permanent patient numbers and MSS numbers
+
+Each patient file receives a permanent number such as PAT-000001 on first save. Numbers increase across all dates within that register. Older files are numbered automatically on opening the updated app. Excel imports also receive a number for each distinct file. The original MSS numbers, scheduled visits and attachments remain linked through the existing patient file.
+
+Find the person by PAT number, any linked MSS number, company or name. Choose New problem to issue a fresh MSS number under the same PAT number. Choose Follow up on an existing visit to reuse its MSS number. Corrections to names and other details do not change either number.
+
+Different files may belong to the same person. Verify identity before using Link another file. Open the file whose patient number and demographics should be kept, then search for the duplicate by name, PAT number or full MSS number. After confirmation, all visits move to the open file. Former patient numbers remain searchable and are never reassigned by the running register. Linking cannot be undone in the app. When restoring older backups, reconcile patient and MSS numbers issued after the backup before resuming data entry.
+
 ## Patient details and follow-up dates
 
 Date of birth and gender belong to the patient file and are optional for older records. Age today is calculated in completed years using the PC date. For a 29 February birthday the year increments on 1 March in a non-leap year. Unknown dates leave age blank. The date of birth must not be later than today or a recorded visit.

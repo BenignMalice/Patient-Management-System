@@ -1,6 +1,6 @@
 import threading
 import backups, documents, outlook
-from register import aliases
+from register import aliases, assign_patient_numbers
 import os, sys, json, sqlite3, secrets, ctypes, time, subprocess
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -60,6 +60,8 @@ def update(path, action, payload, version):
         con.execute('BEGIN IMMEDIATE')
         row=con.execute('SELECT content FROM register WHERE id=1').fetchone()
         db=json.loads(crypt(row[0],False)) if row else empty()
+        # Upgrade older encrypted registers inside the existing write transaction.
+        upgraded=assign_patient_numbers(db)
         if action=='document':
             return documents.retrieve(con,db,payload.decode('ascii'),crypt)
         if action!='load':
@@ -83,6 +85,7 @@ def update(path, action, payload, version):
                     outlook.schedule(db)
             else:
                 raise ValueError('Unknown action')
+        if action!='load' or upgraded:
             db['version']+=1
             con.execute('INSERT OR REPLACE INTO register VALUES(1,?)',(crypt(json.dumps(db).encode(),True),))
         db['practice']=PRACTICE

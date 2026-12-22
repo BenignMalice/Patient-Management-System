@@ -48,3 +48,42 @@ class RegisterTest(unittest.TestCase):
         merge(self.db,dict(source=b['pid'],target=a['pid']))
         self.assertEqual(a['pid'],b['pid'])
         self.assertNotEqual(a['number'],b['number'])
+
+    def test_permanent_numbers(self):
+        a=self.add()
+        pid=a['pid']
+        self.add(pid=pid,parent=a['id'],date='2026-12-23')
+        self.add(pid=pid,complaint='Another problem')
+        self.add(pid=pid,id=a['id'],name='New name',patientNumber='PAT-999999')
+        self.assertEqual(self.db['patients'][pid]['patientNumber'],'PAT-000001')
+        self.assertEqual(len(set(v['number'] for v in self.db['visits'])),2)
+        b=self.add(date='2026-12-24')['pid']
+        c=self.add()['pid']
+        merge(self.db,dict(source=c,target=b))
+        merge(self.db,dict(source=b,target=pid))
+        self.add(pid=pid,name='Correction')
+        self.assertEqual(self.db['patients'][pid]['formerNumbers'],['PAT-000002','PAT-000003'])
+        d=self.add()['pid']
+        self.assertEqual(self.db['patients'][d]['patientNumber'],'PAT-000004')
+
+    def test_existing_register_upgrade(self):
+        import json,sqlite3,tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from contextlib import closing
+        import app
+        self.add()
+        self.add()
+        original=self.db['visits'].copy()
+        self.db.pop('lastPatientNumber')
+        for person in self.db['patients'].values():
+            person.pop('patientNumber')
+        with tempfile.TemporaryDirectory() as tmp, patch.object(app,'crypt',lambda b,p:b):
+            path=Path(tmp)/'register.sqlite'
+            with closing(sqlite3.connect(path)) as con,con:
+                con.execute('CREATE TABLE register(id INTEGER PRIMARY KEY, content BLOB)')
+                con.execute('INSERT INTO register VALUES(1,?)',(json.dumps(self.db).encode(),))
+            first=app.update(path,'load',b'',None)
+            self.assertEqual(first['visits'],original)
+            self.assertEqual(first['lastPatientNumber'],2)
+            self.assertEqual(first,app.update(path,'load',b'',None))

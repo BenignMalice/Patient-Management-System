@@ -64,11 +64,16 @@ function similar(x,y){
   }
   return close(a,b)||a.split(' ').every(s=>b.split(' ').some(t=>close(s,t)))
 }
-const matches=(q,p)=>norm(p.name).includes(norm(q))||similar(q,p.name)||similar(p.name,q)
+const patientRef=p=>'Patient '+p.patientNumber
+function numberMatch(q,p){
+  const key=q.toUpperCase().replace(/[\s-]/g,'')
+  return key.startsWith('PAT')&&[p.patientNumber,...(p.formerNumbers||[])].some(n=>n.replace('-','').startsWith(key))
+}
+const matches=(q,p)=>numberMatch(q,p)||norm(p.name).includes(norm(q))||similar(q,p.name)||similar(p.name,q)
 function home(){
   page(head('Patient register',btn('new','＋ New patient','','primary'))+
   (!db.lists.country?'<section><h2>Set up your register</h2><p>Import the original workbook before adding visits, or load only the country and staff lists for testing.</p>'+btn('setup','Choose workbook')+'</section>':'')+
-  `<section><label>Find a patient<input type="search" id="search" autocomplete="off" placeholder="Name, company or MSS number" value="${esc(query)}"></label><p id="count"></p><div id="results"></div></section>`)
+  `<section><label>Find a patient<input type="search" id="search" autocomplete="off" placeholder="Name, company, PAT or MSS number" value="${esc(query)}"></label><p id="count"></p><div id="results"></div></section>`)
   $('#search').oninput=e=>{query=e.target.value;results()};results()
 }
 function results(){
@@ -82,10 +87,10 @@ function results(){
     const p=db.patients[id], hit=vs.find(v=>[v.company,v.number].some(x=>x.toLowerCase().includes(q)))
     if(q&&!hit&&!matches(q,p))continue
     const v=hit||vs[0]
-    rows.push([btn('patient',p.name,id),esc(v.company),esc(v.number),esc(v.date),vs.length,vs.some(x=>x.review)?tag('Review',true):tag(v.kind)])
+    rows.push([btn('patient',p.name,id)+'<br>'+tag(p.patientNumber),esc(v.company),esc(v.number),esc(v.date),vs.length,vs.some(x=>x.review)?tag('Review',true):tag(v.kind)])
   }
   $('#count').textContent=rows.length+' patient files • Open a name for all linked visits'
-  $('#results').innerHTML=rows.length?table(['Name','Company','MSS number','Visit date','Visits','Status'],rows):'<p>No matching files.</p>'
+  $('#results').innerHTML=rows.length?table(['Name / patient no.','Company','MSS number','Visit date','Visits','Status'],rows):'<p>No matching files.</p>'
 }
 const docTypes={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',heic:'image/heic',pdf:'application/pdf',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}
 const localFiles=new Map()
@@ -96,7 +101,7 @@ function documentList(v){
 }
 function uploadDialog(id){
   const v=mine(patient).find(x=>x.id===id)
-  modal('<h2>Add document</h2><p>'+esc(db.patients[patient].name)+' · '+esc(v.number)+' · '+esc(v.date)+'</p>'+
+  modal('<h2>Add document</h2><p>'+esc(db.patients[patient].name)+' · '+esc(db.patients[patient].patientNumber)+' · '+esc(v.number)+' · '+esc(v.date)+'</p>'+
     (db.demo?'<p>Use fictional files only. Files stay in this tab and disappear on refresh or reset.</p>':'')+
     field('category','Examination notes',['Examination notes','Doctor report','Laboratory results','Radiology report','Other'],'select',true,'Document type')+
     '<p><label>Choose a scan, photo or report<input id="attachment" type="file" accept=".pdf,.docx,.heic,.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp,image/heic,application/pdf"></label></p>'+
@@ -192,7 +197,7 @@ function plannedCalendar(day='',shift=0){
   const agenda=groups.map(([iso,visits])=>`<h3>${format(iso,{weekday:'long',day:'numeric',month:'long'})}${iso===now?' · Today':''}</h3>`+
     (visits.length?visits.map(v=>`<article>
     ${btn('calVisit',db.patients[v.pid].name,v.id,'link')} ${tag(v.kind)}
-    <div>${esc(v.number)} · ${esc(v.company)}</div>
+    <div>${esc(db.patients[v.pid].patientNumber)} · ${esc(v.number)} · ${esc(v.company)}</div>
     <small>Visit on ${esc(v.date)}${v.consultant?' · '+esc(v.consultant):''}</small>
     <div class="actions">${btn('calEdit','Edit schedule',v.id)}${btn('calFollow','Record follow-up',v.id)}</div></article>`).join(''):'<p>No follow-ups planned for this day.</p>')).join('')
   page(head('Follow-up calendar',btn('calDay','Today',now)+(upcoming?btn('calDay','Next scheduled',upcoming.followDate,'primary'):''))+
@@ -253,7 +258,7 @@ function historyPage(id){
   patient=id
   const p=db.patients[id], vs=mine(id)
   page(btn('home','‹ Register','','link')+head(p.name,btn('link','Link another file')+btn('problem','＋ New problem','','primary'))+
-  `<p>${demographics(p)} · ${vs.length} visits · ${new Set(vs.map(v=>v.episode)).size} episodes</p>`+
+  `<div class="actions">${tag(patientRef(p))}${p.formerNumbers?.length?'<small>Also searchable by '+esc(p.formerNumbers.join(', '))+'</small>':''}</div><p>${demographics(p)} · ${vs.length} visits · ${new Set(vs.map(v=>v.episode)).size} episodes</p>`+
   vs.map(v=>`<section id="visit-${v.id}"><div class="row"><h3>${esc(v.date)} &nbsp; ${esc(v.number)} &nbsp; ${tag(v.follow?'Follow-up':v.kind)} ${v.review?tag('Review source',true):''}</h3><div class="actions">${btn('edit','Edit',v.id)}${btn('follow','Follow up',v.id,'primary')}</div></div>
   <b>${esc(v.complaint)}</b><p>${esc([v.company,v.employee,v.kind,'P'+v.priority,v.arrival,v.consultant].filter(Boolean).join(' · '))}</p>
   <div id="follow-${v.id}">${followSummary(v)}</div>
@@ -262,13 +267,13 @@ function historyPage(id){
   ${v.raw?'<details><summary>Excel source · '+esc(v.sheet)+' · row '+v.row+'</summary>'+v.raw.map((x,i)=>'\n'+String.fromCharCode(65+i)+' — '+esc(x)).join('')+'</details>':''}</section>`).join(''))
 }
 function candidates(q,action,except){
-  return Object.entries(db.patients).filter(([id,p])=>id!==except&&matches(q,p)).map(([id,p])=>{
+  return Object.entries(db.patients).filter(([id,p])=>id!==except&&(matches(q,p)||(except&&mine(id).some(v=>v.number.toLowerCase()===q.trim().toLowerCase())))).map(([id,p])=>{
     let v=mine(id)[0]
-    return '<p>'+btn(action,p.name,id)+' '+esc([p.dob,p.gender,p.country,v.company,v.employee,v.number].filter(Boolean).join(' · '))+'</p>'
+    return '<p>'+btn(action,p.name,id)+' '+esc([p.patientNumber,p.dob,p.gender,p.country,v.company,v.employee,v.number].filter(Boolean).join(' · '))+'</p>'
   }).join('')
 }
 function link(){
-  modal('<h2>Link visits to '+esc(db.patients[patient].name)+'</h2><p>Check identity first. The current file’s name and country will be kept.</p><input id="find"><div id="choices"></div>'+btn('close','Cancel'))
+  modal('<h2>Link visits to '+esc(db.patients[patient].name)+'</h2><p>Check identity first. The open file keeps its patient number and details. The other number remains searchable.</p><input id="find" placeholder="Name, PAT or MSS number"><div id="choices"></div>'+btn('close','Cancel'))
   let f=$('#find');f.value=db.patients[patient].name
   f.oninput=()=>$('#choices').innerHTML=candidates(f.value,'combine',patient)||'<p>No matches. Try another spelling.</p>'
   f.oninput()
@@ -318,7 +323,7 @@ function form(pid='',eid='',fid='',prefill=null){
   const pick=k=>f(k,db.lists[k]||[],db.lists[k]?.length?'select':'list')
   const exam=k=>'<div>'+f(k,null,'area')+btn('pick','Choose '+labels[k].toLowerCase(),k,'link')+'</div>'
   page(head(eid?'Edit visit':fid?'Follow-up':pid?'New problem':'New patient',btn('cancel','Cancel'))+
-    '<form autocomplete="off"><section><h2>Patient details</h2>'+(pid?'<p>Name, birth date, gender and country apply to every visit in this file. Company and employee number apply to this visit.</p>':'')+
+    '<form autocomplete="off"><section><h2>Patient details</h2>'+(person?tag(patientRef(person)):'<p>A permanent patient number is assigned when you save.</p>')+(pid?'<p>Name, birth date, gender and country apply to every visit in this file. Company and employee number apply to this visit.</p>':'')+
     grid(f('firstName',null,'text',true),f('lastName'))+
     grid(field('dob',values.dob,null,'date',false,'Date of birth'),'<label>Age today (years)<input id="age" readonly placeholder="—"></label>',field('gender',values.gender,['Female','Male','Non-binary','Other','Prefer not to say','Unknown'],'select',false,'Gender'))+
     grid(pick('country'),companyField(values.company),f('employee'))+
@@ -342,7 +347,7 @@ function form(pid='',eid='',fid='',prefill=null){
     el.followDate.min=el.date.value
     let day=el.date.value.replaceAll('-',''),s={SLS:'R',DOS:'E'}[el.company.value.trim().toUpperCase()]||''
     $('#number').textContent=eid||fid?src.number+' · '+(fid||src.follow?'Follow-up':'Initial visit')+' · Number stays fixed':
-    'Next number   MSS'+day+'.'+String((db.counters[day]||0)+1).padStart(2,'0')+s+(s&&el.kind.value==='Dental'?'D':'')
+    'Next MSS number   MSS'+day+'.'+String((db.counters[day]||0)+1).padStart(2,'0')+s+(s&&el.kind.value==='Dental'?'D':'')
   }
   const choice=$('#companyChoice')
   function chooseCompany(changed){
@@ -466,7 +471,7 @@ async function action(a,id){
     case 'edit':form(patient,id);break
     case 'link':link();break
     case 'combine':
-      if(confirm('Move all visits from '+db.patients[id].name+' to '+db.patients[patient].name+'? Confirm you verified the same person. This cannot be undone in the app.')){
+      if(confirm('Move all visits from '+db.patients[id].name+' ('+db.patients[id].patientNumber+') to '+db.patients[patient].name+' ('+db.patients[patient].patientNumber+')? Confirm you verified the same person. This cannot be undone in the app.')){
         await api('merge',JSON.stringify({source:id,target:patient}));historyPage(patient)
       }break
     case 'duplicates':duplicates();break

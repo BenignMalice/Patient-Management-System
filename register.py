@@ -6,6 +6,16 @@ def uid():
 def empty():
     return dict(version=0, patients={}, visits=[], counters={}, lists={}, imported=False, log=[])
 
+def assign_patient_numbers(db):
+    """Allocate once per file. The per-register counter never resets with the day."""
+    changed=False
+    for person in db['patients'].values():
+        if not person.get('patientNumber'):
+            db['lastPatientNumber']=db.get('lastPatientNumber',0)+1
+            person['patientNumber']=f"PAT-{db['lastPatientNumber']:06d}"
+            changed=True
+    return changed
+
 def suffix(company, kind):
     code = {'SLS':'R','DOS':'E'}.get(company.strip().upper(),'')
     return code + ('D' if code and kind == 'Dental' else '')
@@ -47,7 +57,7 @@ def save(db, a):
         pid = uid()
     else:
         require(pid in db['patients'], 'Unknown patient.')
-    patient = dict(name=name, firstName=first, lastName=last, country=a['country'].strip())
+    patient = dict(db['patients'].get(pid,{}),name=name, firstName=first, lastName=last, country=a['country'].strip())
     visits = [x for x in db['visits'] if x['pid']==pid]
     previous=db['patients'].get(pid,{})
     dob=a.get('dob',previous.get('dob','')).strip()
@@ -84,10 +94,15 @@ def save(db, a):
         db['visits'].append(v)
     db['companies']=sorted(companies.values(),key=str.casefold)
     db['patients'][pid]=patient
+    assign_patient_numbers(db)
 
 def merge(db,a):
     source,target=a['source'],a['target']
-    require(source!=target and target in db['patients'],'Choose two files.')
+    require(source!=target and source in db['patients'] and target in db['patients'],'Choose two files.')
+    assign_patient_numbers(db)
+    former=db['patients'][source]
+    db['patients'][target].setdefault('formerNumbers',[]).extend(
+        [former['patientNumber'],*former.get('formerNumbers',[])])
     ids=[]
     for v in db['visits']:
         if v['pid']==source:
@@ -166,6 +181,7 @@ def parse(raw, lists_only=False):
                     out['visits'].append(v)
         require(out['visits'],'No named visits found.')
         out['imported']=True
+        assign_patient_numbers(out)
     return out
 
 def aliases(db):
