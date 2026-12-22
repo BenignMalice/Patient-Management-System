@@ -1,5 +1,6 @@
 import threading
-import backups
+import backups, documents
+from register import aliases
 import os, sys, json, sqlite3, secrets, ctypes, time, subprocess
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -33,9 +34,11 @@ def update(path, action, payload, version):
         con.execute('BEGIN IMMEDIATE')
         row=con.execute('SELECT content FROM register WHERE id=1').fetchone()
         db=json.loads(crypt(row[0],False)) if row else empty()
+        if action=='document':
+            return documents.retrieve(con,db,payload.decode('ascii'),crypt)
         if action!='load':
             require(version==str(db['version']),'Another window saved changes. Reload before continuing.')
-            if action in ('preview','import','lists'):
+            if action in ('preview','import','masked','lists'):
                 data=parse(payload,action=='lists')
                 if action=='preview':
                     return dict(count=len(data['visits']),follow=sum(x['follow'] for x in data['visits']),
@@ -45,7 +48,9 @@ def update(path, action, payload, version):
                 else:
                     require(not db['visits'],'Full import requires an empty register.')
                     data['version']=db['version']
-                    db=data
+                    db=aliases(data) if action=='masked' else data
+            elif action=='attach':
+                documents.attach(con,db,payload,crypt)
             elif action in ('save','merge'):
                 (save if action=='save' else merge)(db,json.loads(payload))
             else:
@@ -65,7 +70,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Cache-Control','no-store')
         self.send_header('Referrer-Policy','no-referrer')
         self.send_header('X-Content-Type-Options','nosniff')
-        self.send_header('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'")
+        self.send_header('Content-Security-Policy',"default-src 'none'; img-src blob:; frame-src blob:; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'")
         self.end_headers()
         self.wfile.write(content)
     def do_GET(self):
@@ -80,7 +85,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(403,b'{}')
         try:
             size=int(self.headers.get('Content-Length',0))
-            require(0<=size<=10000000,'Maximum file size is 10 MB.')
+            require(0<=size<=(documents.LIMIT+256 if self.path=='/attach' else 10000000),'File exceeds size limit.')
             ACTIVE=time.monotonic()
             if self.path in ('/backup-status','/backup-now','/backup-select'):
                 action={'/backup-status':'status','/backup-now':'manual','/backup-select':'select'}[self.path]
@@ -89,12 +94,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200,json.dumps(result).encode())
             if self.path=='/ping':
                 return self.reply(200,b'{}')
-            if PRACTICE and self.path in ('/preview','/import'):
+            if PRACTICE and self.path in ('/preview','/import','/masked'):
                 return self.reply(400,b'{"error":"Use the main register for import."}')
             result=update(self.server.path,self.path[1:],self.rfile.read(size),self.headers.get('X-Version'))
         except Exception as e:
-            msg=str(e) if type(e)==ValueError and self.path in ('/save','/merge','/import','/lists','/preview') else 'Operation failed. Check the register format, Windows account and storage.'
+            msg=str(e) if type(e)==ValueError and self.path in ('/save','/merge','/import','/masked','/lists','/preview','/attach','/document') else 'Operation failed. Check the register format, Windows account and storage.'
             return self.reply(400,json.dumps(dict(error=msg)).encode())
+        if isinstance(result,bytes):
+            return self.reply(200,result,'application/octet-stream')
         self.reply(200,json.dumps(result).encode())
 
 def server(path):

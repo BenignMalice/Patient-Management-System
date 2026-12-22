@@ -86,13 +86,67 @@ function results(){
   $('#count').textContent=rows.length+' patient files • Open a name for all linked visits'
   $('#results').innerHTML=rows.length?table(['Name','Company','MSS number','Visit date','Visits','Status'],rows):'<p>No matching files.</p>'
 }
+const docTypes={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',heic:'image/heic',pdf:'application/pdf',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}
+const localFiles=new Map()
+function documentList(v){
+  const files=db.demo?(localFiles.get(v.id)||[]):(v.documents||[])
+  return '<div class="documents"><div class="actions"><b>Documents ('+files.length+')</b>'+btn('upload','＋ Add document',v.id)+'</div>'+
+    files.map(f=>'<div class="actions">'+btn('viewDoc',f.category+' · '+f.ext.toUpperCase(),f.id,'link')+'<small>'+esc(f.created.replace('T',' ').slice(0,16))+' · '+Math.ceil(f.size/1024)+' KB</small></div>').join('')+'</div>'
+}
+function uploadDialog(id){
+  const v=mine(patient).find(x=>x.id===id)
+  modal('<h2>Add document</h2><p>'+esc(db.patients[patient].name)+' · '+esc(v.number)+' · '+esc(v.date)+'</p>'+
+    (db.demo?'<p>Use fictional files only. Files stay in this tab and disappear on refresh or reset.</p>':'')+
+    field('category','Examination notes',['Examination notes','Doctor report','Laboratory results','Radiology report','Other'],'select',true,'Document type')+
+    '<p><label>Choose a scan, photo or report<input id="attachment" type="file" accept=".pdf,.docx,.heic,.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp,image/heic,application/pdf"></label></p>'+
+    '<p>PDF, DOCX, JPEG, PNG, WebP or HEIC · Up to 15 MB each</p><div class="actions">'+btn('close','Cancel')+btn('attach','Save document',id,'primary')+'</div>')
+}
+async function attach(id){
+  const file=$('#attachment').files[0], category=$('dialog select').value
+  if(!file||!file.size||file.size>15*1024*1024||!category)throw Error('Choose a document type and a file up to 15 MB.')
+  if(db.demo){
+    const ext=file.name.split('.').pop().toLowerCase()
+    if(!Object.hasOwn(docTypes,ext))throw Error('Unsupported file type.')
+    const list=localFiles.get(id)||[]
+    list.push({file,ext,category,size:file.size,id:crypto.randomUUID(),created:new Date().toLocaleString()})
+    localFiles.set(id,list)
+  }else{
+    await api('attach',new Blob([id+'|'+category+'\n',file]))
+  }
+  historyPage(patient)
+  document.getElementById('visit-'+id)?.scrollIntoView()
+  notice(db.demo?'Attached temporarily in this tab':'Document saved')
+}
+let docUrl
+function releaseDoc(){
+  if(docUrl){URL.revokeObjectURL(docUrl);docUrl=null}
+}
+dialog.addEventListener('close',releaseDoc)
+async function viewDoc(id){
+  const files=db.demo?[...localFiles.values()].flat():mine(patient).flatMap(v=>v.documents||[])
+  const f=files.find(x=>x.id===id)
+  let data=f.file
+  if(!data){
+    const response=await fetch('/document',{method:'POST',headers:{'X-Session':token},body:id})
+    if(!response.ok)throw Error('Could not open document.')
+    data=await response.blob()
+  }
+  if(!db)return
+  releaseDoc()
+  docUrl=URL.createObjectURL(new Blob([data],{type:docTypes[f.ext]}))
+  const preview=['jpg','jpeg','png','webp'].includes(f.ext)?'<img alt="Patient document" style="width:100%" src="'+docUrl+'">':
+    f.ext==='pdf'?'<iframe title="Patient document" style="width:100%;height:55vh;border:0" src="'+docUrl+'"></iframe>':'<p>Download to view in a compatible app.</p>'
+  modal('<h2>'+esc(f.category)+'</h2>'+preview+'<p>Downloaded copies are outside register protection.</p><div class="actions">'+btn('close','Close')+'<a download="document-'+f.id+'.'+f.ext+'" href="'+docUrl+'">Download file</a></div>')
+}
+
 function historyPage(id){
   patient=id
   const p=db.patients[id], vs=mine(id)
   page(btn('home','‹ Register','','link')+head(p.name,btn('link','Link another file')+btn('problem','＋ New problem','','primary'))+
   `<p>${esc(p.country)} · ${vs.length} visits · ${new Set(vs.map(v=>v.episode)).size} episodes</p>`+
-  vs.map(v=>`<section><div class="row"><h3>${esc(v.date)} &nbsp; ${esc(v.number)} &nbsp; ${tag(v.follow?'Follow-up':v.kind)} ${v.review?tag('Review source',true):''}</h3><div class="actions">${btn('edit','Edit',v.id)}${btn('follow','Follow up',v.id,'primary')}</div></div>
+  vs.map(v=>`<section id="visit-${v.id}"><div class="row"><h3>${esc(v.date)} &nbsp; ${esc(v.number)} &nbsp; ${tag(v.follow?'Follow-up':v.kind)} ${v.review?tag('Review source',true):''}</h3><div class="actions">${btn('edit','Edit',v.id)}${btn('follow','Follow up',v.id,'primary')}</div></div>
   <b>${esc(v.complaint)}</b><p>${esc([v.company,v.employee,v.kind,'P'+v.priority,v.arrival,v.consultant].filter(Boolean).join(' · '))}</p>
+  ${documentList(v)}
   <details><summary>Visit details</summary>${Object.keys(labels).map(k=>'\n'+labels[k]+' — '+esc(v[k]||'—')).join('')}</details>
   ${v.raw?'<details><summary>Excel source · '+esc(v.sheet)+' · row '+v.row+'</summary>'+v.raw.map((x,i)=>'\n'+String.fromCharCode(65+i)+' — '+esc(x)).join('')+'</details>':''}</section>`).join(''))
 }
@@ -212,6 +266,9 @@ async function action(a,id){
     case 'backup-select':
       if(confirm('Save encrypted register copies to '+id+'? Confirm this account is approved for patient data.'))await showBackup('select',true,id)
       break
+    case 'upload':uploadDialog(id);break
+    case 'attach':await attach(id);break
+    case 'viewDoc':await viewDoc(id);break
     case 'home':home();break
     case 'setup':setup();break
     case 'lock':lock();break
@@ -241,14 +298,14 @@ async function action(a,id){
     case 'stats':stats();break
     case 'tab':section=id;stats();break
     case 'clear':filters={};stats();break
-    case 'preview':case 'lists':case 'import':{
+    case 'preview':case 'lists':case 'masked':case 'import':{
       const file=$('#file').files[0]
       if(!file)throw Error('Choose a workbook first.')
-      if(a==='import'&&file!==workbook)throw Error('Preview this file first.')
+      if(['import','masked'].includes(a)&&file!==workbook)throw Error('Preview this file first.')
       let d=await api(a,file)
       if(a==='preview'){
         workbook=file
-        $('#preview').innerHTML=`${d.count} visits including ${d.follow} follow-ups. ${d.review} source rows flagged for review. Different numbers stay in separate files until you link them.<br><br>`+btn('import','Import visits and lists','','primary')
+        $('#preview').innerHTML=`${d.count} visits including ${d.follow} follow-ups. ${d.review} source rows flagged for review. Different numbers stay in separate files until you link them.<br><br>`+btn('import','Import original names','','primary')+' '+btn('masked','Import with aliases')+'<br>Aliases replace patient names and employee fields. Clinical notes and other identifying details remain confidential.'
       }else{workbook=null;home();notice(a==='lists'?'Lists loaded':'Register imported')}
       break
     }

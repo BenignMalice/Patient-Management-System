@@ -46,3 +46,5 @@ input[type=checkbox]{width:auto;margin:0 7px 0 0;accent-color:var(--green)}
 details{margin:12px 0;white-space:pre-wrap;overflow-wrap:anywhere}
 summary{cursor:pointer;color:var(--green)}
 @media(max-width:780px){header .wrap{height:auto;flex-wrap:wrap;padding:10px 0}nav{order:4;flex-basis:100%;margin:0}nav button{height:44px}.checks{grid-template-columns:1fr}}
+
+.documents{border-top:1px solid var(--line);margin:14px 0;padding-top:12px}.documents .actions{margin-bottom:8px}.documents b{font-size:14px}.documents button{font-size:14px}dialog a{color:var(--green)}

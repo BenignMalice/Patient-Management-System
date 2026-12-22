@@ -137,3 +137,20 @@ def parse(raw, lists_only=False):
         require(out['visits'],'No named visits found.')
         out['imported']=True
     return out
+
+def aliases(db):
+    """Replace name and employee fields, including the Excel source shown on screen."""
+    first='Amara Omar Ben Lara Noah Mia Idris Sarah Mateo Anya Devon Nia Theo Leo Aisha Kai'.split()
+    last='Alder Brook Cedar Dale Elm Finch Grove Heath Lake Moss North Pine Reed Snow Vale West'.split()
+    identities={}
+    for p in db['patients'].values():
+        key=' '.join(p['name'].casefold().split())
+        n=identities.setdefault(key,len(identities))
+        p['name']=f'{first[n%16]} {last[(n//16)%16]} {n+1:03}'
+    codes={}
+    for v in db['visits']:
+        if v['employee']:
+            v['employee']=codes.setdefault(v['employee'],f'EMP-{len(codes)+1:03}')
+        v['raw'][6]=db['patients'][v['pid']]['name']
+        v['raw'][9]=v['employee']
+    return db

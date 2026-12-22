@@ -14,6 +14,14 @@ Open **Practice.cmd**. A practice banner should appear. Use fictional details on
 4. The hidden country and staff lists load from Sheet1. Select the visit type, choose tests or exams, and use semicolons to separate extra procedures. Enter times as HH:MM. For a returning person open their name, then choose **Follow up** on the appropriate visit or **New problem**. The first preserves the episode number. New problems share a daily sequence across companies. Issued numbers stay fixed on edits, including date and employer corrections.
 5. Statistics use inclusive visit dates. Patient files are not verified unique people. Imported free text may combine items or use abbreviations. Reconcile procedure counts before reporting. A blank investigation field indicates no recorded procedure.
 
+## Aliases and visit documents
+
+In an empty main register, preview the workbook and choose **Import with aliases** to replace patient name and employee fields, including those in the displayed Excel source. Matching names receive consistent aliases. Files remain separate when identity has not been confirmed. This is pseudonymisation only. Clinical text, dates, staff names and original MSS numbers can identify patients. Handle the register as confidential. Importing the original names is also available. Neither option changes the workbook.
+
+Open a patient, select the correct visit and choose **Add document**. Choose a category, select a trusted file up to 15 MB, then save. Repeat to add more files. The app generates document identifiers instead of saving the original filenames. Images and PDFs have inline previews where supported. Download DOCX and HEIC files to open with a compatible viewer. Avoid opening untrusted files. Basic file signature checks do not scan for malware.
+
+Each saved document stays with its visit, including when a patient file is linked. The Windows register encrypts the original bytes with DPAPI and stores them in the same SQLite database. Hourly snapshots include attachments, so monitor OneDrive storage carefully. Source files, photo metadata, external viewers and exported copies may contain identifiers. The app does not protect downloaded copies.
+
 ## Hourly OneDrive backups
 
 Before using the main register, check that the Windows profile is connected to an approved OneDrive account. With one detected account the app uses it automatically. With several, open **Backup alert** and choose the correct folder. The selected path is remembered in local backup-state.sqlite. If it disappears the app reports an error instead of silently switching accounts. Practice data is excluded.
