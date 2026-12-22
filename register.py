@@ -26,6 +26,12 @@ def save(db, a):
     v = {k:str(a.get(k,'')).strip() for k in fields}
     name = a['name'].strip()
     require(name and v['company'] and v['complaint'], 'Enter name, company and complaint.')
+    companies={}
+    for company in ['SLS','DOS','CTG',*db.get('companies',[]),*(x['company'] for x in db['visits']),v['company']]:
+        clean=' '.join(company.split())
+        if clean:
+            companies.setdefault(clean.casefold(),clean)
+    v['company']=companies[' '.join(v['company'].split()).casefold()]
     require(v['kind'] in ('Medical','Dental','Trauma'), 'Choose a visit type.')
     v['date'] = dt.date.fromisoformat(v['date']).isoformat()
     pid = a.get('pid')
@@ -53,6 +59,7 @@ def save(db, a):
         else:
             v.update(number=allocate(db,v),episode=v['id'])
         db['visits'].append(v)
+    db['companies']=sorted(companies.values(),key=str.casefold)
     db['patients'][pid]=patient
 
 def merge(db,a):

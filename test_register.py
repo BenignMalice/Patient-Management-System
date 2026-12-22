@@ -26,6 +26,14 @@ class RegisterTest(unittest.TestCase):
         self.assertEqual(v['number'],'MSS20261222.01E')
         self.assertEqual(self.db['patients'][v['pid']]['name'],'Correction')
         self.assertEqual(len(self.db['visits']),5)
+    def test_companies(self):
+        v=self.add(company='  North   Star ')
+        self.assertEqual(self.add(company='NORTH STAR')['company'],'North Star')
+        self.add(company='Other',pid=v['pid'],id=v['id'])
+        self.assertEqual(self.db['companies'],['CTG','DOS','North Star','Other','SLS'])
+        with self.assertRaises(ValueError):
+            self.add(company='   ')
+
     def test_link(self):
         a,b=self.add(),self.add()
         merge(self.db,dict(source=b['pid'],target=a['pid']))

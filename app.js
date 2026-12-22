@@ -172,6 +172,23 @@ function field(k,value='',options=null,type='text',required=false,title=labels[k
     `<input ${attrs} type="${type==='list'?'text':type}" value="${esc(value)}" ${options?'list="list'+k+'"':''}>`+(options?`<datalist id="list${k}">${opts(options)}</datalist>`:'')
   return '<label>'+title+(required?' *':'')+input+'</label>'
 }
+const cleanCompany=s=>s.trim().replace(/\s+/g,' ')
+function companyField(value=''){
+  const companies=new Map()
+  for(const name of ['SLS','DOS','CTG',...(db.companies||[]),...db.visits.map(v=>v.company)]){
+    const label=cleanCompany(name),key=label.toLowerCase()
+    if(label&&!companies.has(key))companies.set(key,label)
+  }
+  const known=companies.get(cleanCompany(value).toLowerCase())
+  const options=[...companies.values()].sort((a,b)=>a.localeCompare(b))
+  return `<div><label>Company *<select id="companyChoice" required>
+    <option value="">Select company…</option>
+    <option value=" " ${value&&!known?'selected':''}>＋ Add new company</option>
+    ${options.map(x=>`<option value="${esc(x)}" ${known===x?'selected':''}>${esc(x)}</option>`).join('')}
+    </select></label>
+    <div id="companyEntry" hidden><label>New company name<input name="company" required value="${esc(known||value)}"></label>
+    <small>Saving this visit adds the company to the list.</small></div></div>`
+}
 function form(pid='',eid='',fid='',draft=null){
   patient=pid;edit=eid;parent=fid
   const vs=mine(pid), src=vs.find(v=>v.id===(eid||fid))||vs[0]||{}
@@ -182,7 +199,7 @@ function form(pid='',eid='',fid='',draft=null){
   const exam=k=>'<div>'+f(k,null,'area')+btn('pick','Choose '+labels[k].toLowerCase(),k,'link')+'</div>'
   page(head(eid?'Edit visit':fid?'Follow-up':pid?'New problem':'New patient',btn('cancel','Cancel'))+
     '<form autocomplete="off"><section><h2>Patient details</h2>'+(pid?'<p>Name and country apply to every visit in this file. Company and employee number apply to this visit.</p>':'')+
-    grid(f('name',null,'text',true),pick('country'),f('company',unique(['SLS','DOS','CTG',...db.visits.map(v=>v.company)]),'list',true),f('employee'))+
+    grid(f('name',null,'text',true),pick('country'),companyField(values.company),f('employee'))+
     '<div id="similar"></div></section><section><h2>Visit</h2><p id="number"></p>'+
     grid(f('date',null,'date',true),f('arrival'),f('discharge'),f('kind',kinds,'select',true),f('priority',['1','2','3','4']))+
     grid(f('complaint',null,'area',true),f('diagnosis',null,'area'),f('treatment',null,'area'))+
@@ -195,7 +212,17 @@ function form(pid='',eid='',fid='',draft=null){
     $('#number').textContent=eid||fid?src.number+' · '+(fid||src.follow?'Follow-up':'Initial visit')+' · Number stays fixed':
     'Next number   MSS'+day+'.'+String((db.counters[day]||0)+1).padStart(2,'0')+s+(s&&el.kind.value==='Dental'?'D':'')
   }
-  $('form').oninput=preview;preview()
+  const choice=$('#companyChoice')
+  function chooseCompany(changed){
+    const adding=choice.selectedIndex===1
+    $('#companyEntry').hidden=!adding
+    if(!adding)el.company.value=choice.value
+    else if(changed){el.company.value='';el.company.focus()}
+    preview()
+  }
+  choice.onchange=()=>chooseCompany(true)
+  chooseCompany(false)
+  $('form').oninput=preview
   if(!pid)el.namedItem('name').oninput=e=>{
     let q=e.target.value.trim()
     $('#similar').innerHTML=q.length>=3&&Object.values(db.patients).some(p=>matches(q,p))?'<p>Possible existing patient. '+btn('duplicates','Review matches','','link')+'</p>':''
@@ -212,6 +239,10 @@ function duplicates(){
 async function submitVisit(force=false){
   if(!patient&&!force&&duplicates())return
   const v=draft()
+  v.company=cleanCompany(v.company)
+  if(!v.company)throw Error('Enter a company name.')
+  const known=[...$('#companyChoice').options].slice(2).find(o=>o.value.toLowerCase()===v.company.toLowerCase())
+  if(known)v.company=known.value
   if(window.saving)return
   window.saving=true
   try{await api('save',JSON.stringify({...v,id:edit,parent,pid:patient}))}
