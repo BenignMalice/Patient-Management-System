@@ -8,12 +8,14 @@ Extract the complete ZIP into a local folder on Windows 11 x64 with Microsoft Ed
 
 Choose **Statistics → Monthly comparison** for totals, differences and percentage changes between two selected calendar months.
 
+Choose **Statistics → Yearly & custom** to compare January through December of a selected year, the last 12 months including the current month, or individual months. For **Choose months**, tick the months you want and change year to add more. Use **Clear months** to start over. Pick an activity such as visits, unique patients, follow-ups, dental, laboratory or radiology. Each row compares the month with the same month one year earlier. The total compares the combined selections. Unique patients count once per combined period. Filters apply to both periods. Zero can indicate missing records. A dash means the prior count was zero. Current and future months can make totals incomplete.
+
 ## Personal PINs and handover
 
 Close older releases on both PCs and retire old shortcuts and launchers. They can bypass access control. Install the same version on both PCs. The owner should open **Start Register.cmd** first on the clinic PC, before handing it to staff. Whoever completes initial setup becomes the administrator. Enter your display name and choose a private four-digit PIN. Keep it safe in an approved password manager. There is no default PIN or administrator reset in the app. **Practice.cmd** uses separate accounts and data.
 
-* **Admin** has full clinical, reporting, import, linking and backup access. Use **Staff access** to add named Staff and Manager accounts, disable leavers, or reset a PIN and enable an account. Only Manager accounts see the activity audit. Creating a manager or resetting its PIN grants access through that account and records the action.
-* **Manager** has all clinical and reporting tools, import, linking, backups and **Activity audit**. Only the administrator manages users.
+* **Admin** has full clinical, reporting, import, linking and backup access. Use **Staff access** to add named Staff and Manager accounts, disable leavers, or reset a PIN and enable an account. Both Admin and Manager can review the activity audit. Only Admin can create, disable or reset Manager accounts.
+* **Manager** has all clinical and reporting tools, import, linking, backups and **Activity audit**. Under **Staff access**, managers can add Staff accounts, disable access and reset or re-enable Staff PINs. They cannot change other managers or the administrator. Disabling an account keeps the audit history.
 * **Staff** can search, record and edit visits, handle documents, prepare email drafts and use reports, statistics and calendars.
 
 Choose unique PINs. Have each person use **Change PIN** privately after handover. Select **Switch staff** or **Lock** before every change of operator or break. Save work first. The next person types four digits and the register opens automatically. There is no automatic idle lock. Actions are attributed to whoever is signed in. Always lock Windows when leaving the PC. Five incorrect PIN attempts within 15 minutes pause sign-in on both desks for at least one minute. A reset or disable invalidates existing sessions at their next request. A disconnected desk may still display previously loaded information.

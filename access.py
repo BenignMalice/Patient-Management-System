@@ -14,7 +14,7 @@ VIEWS={'Opened patient','Opened visit editor','Searched register','Viewed compan
        'Viewed statistics','Viewed monthly comparison','Viewed SITREP','Viewed SITREP archive',
        'Viewed incomplete files','Opened register','Viewed visit details','Downloaded document'}
 ACCOUNT_ACTIONS={'accounts','account','audit','view','logout','change-pin'}
-AUDIT_ROLES={'Manager'}
+AUDIT_ROLES={'Manager','Admin'}
 
 class SessionExpired(Exception):
     pass
@@ -125,23 +125,25 @@ class Gate:
                 return None,dict(ok=True)
             role=user['role']
             if ((action in PRIVILEGED and role=='Staff') or
-                (action in ('accounts','account') and role!='Admin') or
+                (action in ('accounts','account') and role=='Staff') or
                 (action=='audit' and role not in AUDIT_ROLES)):
                 record(con,crypt,actor,'Access denied',action)
                 con.commit()
                 raise Denied('This feature is restricted.')
             if action=='accounts':
                 record(con,crypt,actor,'Viewed staff accounts')
-                return None,dict(users=list(map(public,state['users'])))
+                return None,dict(users=[public(u) for u in state['users'] if role=='Admin' or u['role']=='Staff'])
             if action=='account':
                 data=json.loads(payload)
                 op=data.get('op')
                 if op=='create':
                     require(data.get('role') in ('Staff','Manager'),'Choose Staff or Manager.')
+                    require(role=='Admin' or data['role']=='Staff','Only the administrator can create managers.')
                     target=new_user(state,data,data['role'])
                 else:
                     target=next((u for u in state['users'] if u['id']==data.get('id')),None)
                     require(target and target['role']!='Admin','Select a staff member or manager.')
+                    require(role=='Admin' or target['role']=='Staff','Managers can only manage staff accounts.')
                     if op=='disable':
                         target.update(active=False,revision=secrets.token_hex(16))
                     elif op=='reset':

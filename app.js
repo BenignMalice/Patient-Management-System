@@ -926,6 +926,70 @@ function applyProcedures(k){
   input.parentElement.querySelector('.exam-summary').innerHTML=examSummary(input.value)
   dialog.close()
 }
+let annual=null
+const yearMonths=year=>Array.from({length:12},(_,i)=>year+'-'+String(i+1).padStart(2,'0'))
+function annualComparison(eligible,measures){
+  const current=today().slice(0,7)
+  const latest=db.demo&&db.visits.length?db.visits.map(v=>v.date.slice(0,7)).sort().at(-1):current
+  const year=Number(latest.slice(0,4))
+  annual??={mode:'year',year,metric:0,selected:new Set()}
+  const state=annual
+  const years=new Set([year,year-1,year-2,Number(current.slice(0,4)),...db.visits.map(v=>Number(v.date.slice(0,4)))])
+  const options=(list,value)=>list.map(([k,v])=>'<option value="'+k+'"'+(k===value?' selected':'')+'>'+esc(v)+'</option>').join('')
+  const custom=state.mode==='custom'
+  const rolling=state.mode==='rolling'
+  let keys=yearMonths(state.year)
+  if(rolling){
+    keys=[latest]
+    while(keys.length<12)keys.unshift(previousMonth(keys[0]))
+  }else if(custom)keys=[...state.selected].sort()
+  const byMonth=new Map()
+  for(const visit of eligible){
+    const key=visit.date.slice(0,7)
+    if(!byMonth.has(key))byMonth.set(key,[])
+    byMonth.get(key).push(visit)
+  }
+  const [metric,count]=measures[state.metric]
+  const period=k=>byMonth.get(k)||[]
+  const prior=k=>(Number(k.slice(0,4))-1)+k.slice(4)
+  const signed=n=>n>0?'+'+n:String(n)
+  const row=(label,now,old)=>{
+    const n=count(now),b=count(old)
+    return [label,n,b,signed(n-b),b?signed(Math.round((n-b)/b*1000)/10)+'%':'—']
+  }
+  const rows=keys.map(k=>row(esc(monthName(k)),period(k),period(prior(k))))
+  if(keys.length>1)rows.push(row('Total',keys.flatMap(period),keys.map(prior).flatMap(period)))
+  const monthInputs=yearMonths(state.year).map(k=>'<label><input type="checkbox" value="'+k+'" '+(state.selected.has(k)?'checked':'')+'>'+monthName(k).split(' ')[0]+'</label>').join('')
+  const html='<section id="annual"><h2>Yearly &amp; custom comparison</h2>'+grid(
+    '<label>Period<select id="periodMode">'+options([['year','Calendar year'],['rolling','Last 12 months'],['custom','Choose months']],state.mode)+'</select></label>',
+    rolling?'':'<label>Year<select id="periodYear">'+options([...years].sort((a,b)=>b-a).map(y=>[y,y]),state.year)+'</select></label>',
+    '<label>Activity<select id="periodMeasure">'+options(measures.map(([name],i)=>[i,name]),state.metric)+'</select></label>')+
+    (custom?'<p>Choose months, then change year to add more. Selections stay checked across years.</p><div class="month-picks">'+monthInputs+'</div><div class="actions"><b>'+keys.length+' selected</b><button id="clearMonths">Clear months</button></div>':'')+
+    '<h3>'+esc(metric)+'</h3>'+
+    (keys.length?'<p>Each month is compared with the same month a year earlier. Filters above apply to both periods. Medical includes trauma.</p>'+
+    (keys.some(k=>k>=current)?'<p class="coverage">Current or future months may have incomplete totals.</p>':'')+
+    '<div class="annual-table">'+table(['Month','Selected','Prior year','Change','Change %'],rows)+'</div>'+
+    '<p>Zero means no matching records. Check that both periods are covered. A dash means the prior count was zero.'+
+    (metric==='Unique patients'?' Each patient counts once in the period total.':'')+'</p>':'<p>Select months to start comparing.</p>')+'</section>'
+  $('#metrics').innerHTML=html
+  const redraw=el=>{
+    monthComparison()
+    if(el.id)$('#'+el.id)?.focus({preventScroll:true})
+    else $('.month-picks input[value="'+el.value+'"]')?.focus({preventScroll:true})
+  }
+  $('#annual').onchange=e=>{
+    e.stopPropagation()
+    const el=e.target
+    if(el.id==='periodMode')state.mode=el.value
+    else if(el.id==='periodYear')state.year=Number(el.value)
+    else if(el.id==='periodMeasure')state.metric=Number(el.value)
+    else if(el.checked)state.selected.add(el.value)
+    else state.selected.delete(el.value)
+    redraw(el)
+  }
+  if(custom)$('#clearMonths').onclick=()=>{state.selected.clear();monthComparison()}
+}
+
 let comparisonMonths=null
 function previousMonth(month){
   const [year,m]=month.split('-').map(Number)
@@ -956,6 +1020,7 @@ function monthComparison(){
     ['Radiology visits',vs=>vs.filter(v=>v.imaging?.trim()).length],
     ...[['Admissions','admission'],['Surgery','surgery'],['Medevacs','medevac']].map(([label,key])=>
       [label,vs=>vs.filter(v=>/^y(es)?$/i.test(v[key])).length])]
+  if(section==='Yearly & custom')return annualComparison(eligible,measures)
   const months=comparisonMonths.map(key=>eligible.filter(v=>v.date.startsWith(key+'-')))
   const signed=n=>n>0?'+'+n:String(n)
   const rows=measures.map(([label,count])=>{
@@ -980,13 +1045,13 @@ function monthComparison(){
 
 function stats(){
   const controls=['from','to','company','kind','country','consultant','nurse','priority']
-  if(section==='Monthly comparison')controls.splice(0,2)
-  page(head('Statistics',btn('clear','Clear filters'))+'<section>'+grid(...controls.map(k=>field(k,filters[k],['from','to'].includes(k)?null:unique(db.visits.map(v=>k==='country'?db.patients[v.pid].country:v[k])),['from','to'].includes(k)?'date':'select',false,labels[k]||({from:'From',to:'Through'})[k])))+'</section><div class="row"><div class="actions">'+['Overview','Monthly comparison','Dental','Laboratory','Radiology'].map(s=>btn('tab',s,s,section===s?'primary':'')).join('')+'</div></div><div id="metrics"></div>','stats')
+  if(section==='Monthly comparison'||section==='Yearly & custom')controls.splice(0,2)
+  page(head('Statistics',btn('clear','Clear filters'))+'<section>'+grid(...controls.map(k=>field(k,filters[k],['from','to'].includes(k)?null:unique(db.visits.map(v=>k==='country'?db.patients[v.pid].country:v[k])),['from','to'].includes(k)?'date':'select',false,labels[k]||({from:'From',to:'Through'})[k])))+'</section><div class="row"><div class="actions">'+['Overview','Monthly comparison','Yearly & custom','Dental','Laboratory','Radiology'].map(s=>btn('tab',s,s,section===s?'primary':'')).join('')+'</div></div><div id="metrics"></div>','stats')
   main.onchange=e=>{if($('#metrics')){filters[e.target.name]=e.target.value;metrics()}}
   metrics()
 }
 function metrics(){
-  if(section==='Monthly comparison')return monthComparison()
+  if(section==='Monthly comparison'||section==='Yearly & custom')return monthComparison()
   let vs=db.visits.filter(v=>Object.entries(filters).every(([k,x])=>!x||(k==='from'?v.date>=x:k==='to'?v.date<=x:k==='country'?db.patients[v.pid].country===x:v[k]===x)))
   const key={Laboratory:'lab',Radiology:'imaging'}[section]
   if(key)vs=vs.filter(v=>v[key])
@@ -1107,7 +1172,7 @@ async function action(a,id){
     case 'apply':applyProcedures(id);break
     case 'stats':stats();break
     case 'tab':section=id;stats();break
-    case 'clear':filters={};comparisonMonths=null;stats();break
+    case 'clear':filters={};comparisonMonths=null;annual=null;stats();break
     case 'preview':case 'lists':case 'masked':case 'import':{
       const file=$('#file').files[0]
       if(!file)throw Error('Choose a workbook first.')

@@ -31,7 +31,7 @@ class Access(TestCase):
         manager=self.create('Manager','4532')
         with self.assertRaises(access.SessionExpired):
             self.call('load')
-        for action,sid in [('audit',self.owner),('audit',staff),('accounts',manager),('account',staff),
+        for action,sid in [('audit',staff),('accounts',staff),('account',staff),
                            ('merge',staff),('backup-now',staff),('import',staff),('bootstrap','')]:
             with self.assertRaises(access.Denied):
                 self.call(action,sid)
@@ -67,6 +67,27 @@ class Access(TestCase):
         self.call('logout',fresh)
         with self.assertRaises(access.SessionExpired):
             self.call('load',fresh)
+
+    def test_manager_scope(self):
+        manager=self.create('Manager','4029')
+        self.call('account',manager,op='create',name='Nurse',role='Staff',pin='3082')
+        staff=self.call('login',pin='3082')['session']
+        users=self.call('accounts',manager)['users']
+        self.assertEqual([u['role'] for u in users],['Staff'])
+        with self.assertRaises(access.Denied):
+            self.call('account',manager,op='create',name='Other',role='Manager',pin='1990')
+        for u in self.call('accounts',self.owner)['users']:
+            if u['role']!='Staff':
+                for op in ('disable','reset'):
+                    with self.assertRaises(access.Denied):
+                        self.call('account',manager,op=op,id=u['id'],pin='1990')
+        self.call('account',manager,op='disable',id=users[0]['id'])
+        with self.assertRaises(access.SessionExpired):
+            self.call('load',staff)
+        entry=self.call('audit',self.owner,term='Disabled account')['rows'][0]
+        self.assertEqual((entry['role'],entry['target']),('Manager','Nurse'))
+        self.call('account',manager,op='reset',id=users[0]['id'],pin='9190')
+        self.assertFalse(self.call('login',pin='9190')['audit'])
 
     def test_pin_checks(self):
         for pin in ['0101','abc1','12345','123']:

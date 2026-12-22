@@ -46,7 +46,7 @@ async function startAccess(){
       const bar=$('#userBar')
       bar.hidden=false
       bar.innerHTML='<b>'+esc(operator.name)+' · '+esc(operator.role)+'</b>'+
-        (operator.role==='Admin'?btn('accounts','Staff access'):'')+
+        (operator.role!=='Staff'?btn('accounts','Staff access'):'')+
         (info.audit?btn('audit','Activity audit'):'')+btn('ownPin','Change PIN')+btn('switch','Switch staff','','primary')
       home()
       linkState(db.mode==='Standalone'?'':'Connected')
@@ -83,14 +83,14 @@ async function switchStaff(expired=false){
 }
 async function staffAccounts(){
   const {users}=await staffCall('accounts')
-  modal('<h2>Staff access</h2><p>Give each person a different PIN. Staff have clinical access. Managers can also review activity, link files, import and manage backups.</p>'+
+  modal('<h2>Staff access</h2><p>Give each person a different PIN. Staff have clinical access. Disable access to remove a staff member and keep their audit history. Only the administrator can manage manager accounts.</p>'+
     '<div class="account-list">'+users.map(u=>'<article><b>'+esc(u.name)+'</b> · '+esc(u.role)+(u.active?'':' · Disabled')+
       (u.role==='Admin'?'':'<div class="actions">'+btn('resetStaff',u.active?'Reset PIN':'Enable with new PIN',u.id)+(u.active?btn('disableStaff','Disable',u.id):'')+'</div>')+'</article>').join('')+
     '</div><div class="actions">'+btn('close','Close')+btn('addStaff','Add staff member','','primary')+'</div>')
 }
 function editStaff(op,id){
   modal('<h2>'+(op==='create'?'Add staff member':op==='reset'?'Reset PIN and enable account':'Change your PIN')+'</h2>'+
-    (op==='create'?grid('<label>Display name<input id="staffName" maxlength="60" autocomplete="off"></label>','<label>Role<select id="staffRole"><option>Staff</option><option>Manager</option></select></label>'):op==='own'?pinField('oldPin','Current PIN'):'')+
+    (op==='create'?grid('<label>Display name<input id="staffName" maxlength="60" autocomplete="off"></label>','<label>Role<select id="staffRole"><option>Staff</option>'+(operator.role==='Admin'?'<option>Manager</option>':'')+'</select></label>'):op==='own'?pinField('oldPin','Current PIN'):'')+
     choosePin()+'<p>Use a unique four-digit PIN.</p><div class="actions">'+btn('close','Cancel')+'<button class="primary" id="saveStaff">Save PIN</button></div>')
   $('#saveStaff').onclick=async e=>{
     e.target.disabled=true

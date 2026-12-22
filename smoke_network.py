@@ -100,17 +100,38 @@ with ExitStack() as stack:
     wait_until(b,"document.querySelectorAll('.account-list article').length===1")
     assert 'Test Manager' in b.inner_text('.account-list')
     click(b,'Close')
-    click(b,'Switch staff')
-    b.fill('#loginPin','0391')
-    b.wait_for_selector('#daily')
-    assert not b.locator('[data-act=audit]').count()
+    click(b,'Yearly & custom')
+    b.select_option('#periodYear','2025')
+    annual=b.locator('#annual tbody tr')
+    assert annual.count()==13
+    assert annual.last.locator('td').all_inner_texts()==['Total','2','0','+2','—']
+    b.select_option('#periodMode','rolling')
+    assert annual.count()==13
+    b.select_option('#periodMode','custom')
+    b.click('.month-picks [value="2025-12"]')
+    b.select_option('#periodYear','2026')
+    b.click('.month-picks [value="2026-12"]')
+    assert annual.count()==3
+    assert annual.nth(1).locator('td').all_inner_texts()==['December 2026','0','2','-2','-100%']
+    b.select_option('#periodMeasure',label='Dental visits')
+    assert annual.last.locator('td').all_inner_texts()==['Total','0','0','0','—']
+    b.click('#clearMonths')
+    assert not annual.count()
     click(b,'Staff access')
     click(b,'Add staff member')
+    assert b.locator('#staffRole option').count()==1
     b.fill('#staffName','Test Nurse')
     b.fill('#newPin','8054')
     b.fill('#repeatPin','8054')
     b.click('#saveStaff')
     b.get_by_text('Test Nurse',exact=True).wait_for()
+    click(b,'Close')
+    click(b,'Switch staff')
+    b.fill('#loginPin','0391')
+    b.wait_for_selector('#daily')
+    assert b.locator('[data-act=audit]').count()
+    click(b,'Activity audit')
+    assert 'Test Nurse' in b.inner_text('.account-list')
     click(b,'Close')
     click(a,'Switch staff')
     a.fill('#loginPin','8054')

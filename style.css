@@ -286,3 +286,18 @@ dialog:has(.lab-review){width:min(1210px,96%)}
 .account-list{margin:16px 0;max-height:48vh;overflow:auto}
 .account-list article{padding:12px 4px;border-top:1px solid var(--line);overflow-wrap:anywhere}
 .account-list .actions,#auditQuery{margin:8px 0}
+
+#annual .month-picks{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:8px;margin:14px 0}
+#annual .month-picks label{display:flex;align-items:center;cursor:pointer;padding:10px;border-radius:9px;border:1px solid var(--line)}
+#annual .month-picks label:has(:checked){background:#e2f4f0;border-color:var(--green);color:#095d56}
+#annual .month-picks input{height:17px;width:17px}
+#annual h3{margin-top:22px}
+#annual .coverage{color:#804910}
+.annual-table{overflow:auto}
+.annual-table :is(td,th):not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
+.annual-table tbody tr:last-child:not(:first-child){background:#e2f4f0;font-weight:700}
+@media(max-width:640px){
+  .annual-table table{white-space:normal;table-layout:fixed;font-size:12px}
+  .annual-table :is(td,th){padding:10px 2px;overflow-wrap:anywhere}
+  .annual-table :is(td,th):first-child{width:27%}
+}
