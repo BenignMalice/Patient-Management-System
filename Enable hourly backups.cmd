@@ -1,0 +1,5 @@
+@echo off
+cd /d "%~dp0"
+powershell.exe -NoProfile -Command "$ErrorActionPreference='Stop'; $id=[System.Security.Principal.WindowsIdentity]::GetCurrent(); $name='MSS Register Hourly Backup '+$id.User.Value; $action=New-ScheduledTaskAction -Execute (Resolve-Path '.\runtime\pythonw.exe').Path -Argument ([string][char]34+(Resolve-Path '.\app.py').Path+[char]34+' --backup'); $trigger=New-ScheduledTaskTrigger -Once -At (Get-Date).Date -RepetitionInterval (New-TimeSpan -Hours 1); $settings=New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries; $principal=New-ScheduledTaskPrincipal -UserId $id.Name -LogonType Interactive -RunLevel Limited; Register-ScheduledTask -TaskName $name -Action $action -Trigger $trigger -Settings $settings -Principal $principal -Force; Start-ScheduledTask -TaskName $name"
+if errorlevel 1 (echo Setup failed. Check Windows Task Scheduler permissions.) else (echo Hourly backups enabled for this Windows user. Check backup status in the register.)
+pause

@@ -36,7 +36,7 @@ async function api(action,body=''){
   const resp=await fetch('/'+action,{method:'POST',headers:{'X-Session':token,'X-Version':String(db?.version??0)},body})
   const data=await resp.json()
   if(!resp.ok)throw Error(data.error||'Session ended. Relaunch the app.')
-  if(token && action!=='preview' && action!=='ping')db=data
+  if(token && !action.startsWith('backup-') && action!=='preview' && action!=='ping')db=data
   return data
 }
 function fail(e){
@@ -207,6 +207,11 @@ function setup(){
 }
 async function action(a,id){
   switch(a){
+    case 'backups':await showBackup('status',true);break
+    case 'backup-now':await showBackup('now',true);break
+    case 'backup-select':
+      if(confirm('Save encrypted register copies to '+id+'? Confirm this account is approved for patient data.'))await showBackup('select',true,id)
+      break
     case 'home':home();break
     case 'setup':setup();break
     case 'lock':lock();break
@@ -255,4 +260,23 @@ document.addEventListener('click',e=>{
   if(b&&db){b.disabled=true;action(b.dataset.act,b.dataset.id).catch(fail).finally(()=>b.disabled=false)}
 })
 setInterval(()=>{if(token)api('ping').catch(fail)},240000)
-api('load').then(home).catch(fail)
+async function showBackup(action='status',open=false,root=''){
+  if(!db||db.practice)return
+  const info=await api('backup-'+action,root)
+  if(!db)return
+  const b=$('#backup')
+  b.hidden=false
+  const last=info.last?new Date(info.last*1000):null
+  b.textContent=info.error?'Backup alert':last?'Backup '+last.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):'Backups'
+  b.classList.toggle('warn',Boolean(info.error))
+  b.title=info.message
+  if(!open)return
+  modal('<h2>Hourly OneDrive backups</h2><p>'+esc(info.message)+'</p>'+
+    (info.folder?'<p>'+esc(info.folder)+'</p>':'')+
+    (last?'<p>Last local copy · '+esc(last.toLocaleString())+'<br>'+esc(info.filename)+'</p>':'')+
+    '<p>Use an approved OneDrive account. Restore requires the original Windows profile. Run Enable hourly backups.cmd once to continue while the register is closed and Windows is signed in.</p>'+
+    (info.roots.length>1||info.error?info.roots.map(r=>'<p>'+btn('backup-select','Use '+r,r)+'</p>').join(''):'')+
+    btn('close','Close')+' '+btn('backup-now','Back up now','','primary'))
+}
+setInterval(()=>showBackup().catch(fail),60000)
+api('load').then(()=>{home();return showBackup()}).catch(fail)

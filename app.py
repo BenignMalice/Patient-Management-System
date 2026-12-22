@@ -1,3 +1,5 @@
+import threading
+import backups
 import os, sys, json, sqlite3, secrets, ctypes, time, subprocess
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -80,6 +82,11 @@ class Handler(BaseHTTPRequestHandler):
             size=int(self.headers.get('Content-Length',0))
             require(0<=size<=10000000,'Maximum file size is 10 MB.')
             ACTIVE=time.monotonic()
+            if self.path in ('/backup-status','/backup-now','/backup-select'):
+                action={'/backup-status':'status','/backup-now':'manual','/backup-select':'select'}[self.path]
+                selection=self.rfile.read(size).decode() if action=='select' else None
+                result=backups.backup(self.server.path, action, selection)
+                return self.reply(200,json.dumps(result).encode())
             if self.path=='/ping':
                 return self.reply(200,b'{}')
             if PRACTICE and self.path in ('/preview','/import'):
@@ -100,10 +107,15 @@ def server(path):
 def run():
     folder=Path(os.environ['LOCALAPPDATA'])/'MSS Patient Register'
     folder.mkdir(exist_ok=True)
+    if '--backup' in sys.argv:
+        status=backups.backup(folder/'register.sqlite')
+        sys.exit(1 if status.get('error') else 0)
     edge=next((Path(os.environ[k])/'Microsoft/Edge/Application/msedge.exe' for k in ('ProgramFiles(x86)','ProgramFiles','LOCALAPPDATA') if k in os.environ and (Path(os.environ[k])/'Microsoft/Edge/Application/msedge.exe').exists()),None)
     if not edge:
         raise RuntimeError('Install Microsoft Edge to open the register.')
     with server(folder/('practice.sqlite' if PRACTICE else 'register.sqlite')) as s:
+        if not PRACTICE:
+            threading.Thread(target=backups.monitor,args=(s.path,),daemon=True).start()
         subprocess.Popen([str(edge),'--app='+s.origin+'/#'+TOKEN,'--no-first-run','--disable-sync','--disable-extensions','--user-data-dir='+str(folder/'Browser')])
         while time.monotonic()-ACTIVE<1200:
             s.handle_request()

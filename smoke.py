@@ -3,7 +3,10 @@ import app, tempfile, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 app.crypt=lambda data,protect:data
-with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'test.sqlite') as s, sync_playwright() as pw:
+with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite') as s, sync_playwright() as pw:
+    cloud=Path(tmp)/'Synthetic OneDrive'
+    cloud.mkdir()
+    app.backups.accounts=lambda:[str(cloud)]
     threading.Thread(target=s.serve_forever,daemon=True).start()
     browser=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox'])
     p=browser.new_page()
@@ -37,6 +40,11 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'test.sqlite') a
     click('Apply selections')
     click('Save visit')
     p.get_by_text('MSS20261222.01RD',exact=False).first.wait_for()
+    click('Backups')
+    click('Back up now')
+    p.get_by_text('Encrypted copy saved locally.',exact=False).wait_for()
+    assert len(list(cloud.rglob('*.sqlite')))==1
+    click('Close')
     click('Follow up')
     fill('date','2026-12-23')
     click('Save visit')
