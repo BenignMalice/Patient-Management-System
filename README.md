@@ -28,7 +28,9 @@ The main page shows today's visits using the local visit date. The total include
 
 ## Incomplete records
 
-On Patient register, expand Review missing details. Filter by name, PAT or MSS number, company or missing detail. Complete record opens the specific visit and highlights missing fields. Return to the register after saving to see the updated count. Each file counts once. Shared patient details appear against the most recent visit, while individual visit gaps appear against the affected visit.
+The register opens with patient names hidden. Search by name, company, PAT or MSS number. Clear the search or return to the register to hide results. Scheduled today opens today’s planned follow-ups in the calendar.
+
+For incomplete files, expand Review details. Filter by name, PAT or MSS number, company or missing detail. Complete record opens the specific visit and highlights missing fields. Return to the register after saving to see the updated count. Each file counts once. Shared patient details appear against the most recent visit, while individual visit gaps appear against the affected visit.
 
 The reminders check name, birth date, gender, country, company, SLS company number for SLS only, visit date, arrival and discharge times, visit type, priority, complaint, diagnosis, treatment and at least one consultant or RN / ALS / ILS entry. They do not make optional fields mandatory. Older Excel files can have many reminders because they lacked birth date and gender. Record only confirmed details.
 

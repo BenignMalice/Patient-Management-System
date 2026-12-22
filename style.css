@@ -6,7 +6,7 @@ header{background:#102e40;color:white}
 header .wrap,nav,.row,.actions{display:flex;align-items:center;gap:12px}
 header .wrap{height:74px}
 nav{flex:1;margin-left:4%}
-strong{font-size:23px;letter-spacing:1px}
+header strong{font-size:23px;letter-spacing:1px}
 i{font-style:normal;color:#62e1c4}
 button,input,textarea,select{font:inherit;color:inherit;border:1px solid #c7d6db;border-radius:7px;padding:10px 12px;background:white;max-width:100%}
 button{cursor:pointer;font-weight:600}
@@ -138,3 +138,73 @@ dialog:has(.exam-picker){padding:18px;max-height:94dvh}
 .pending-files>div{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#eef6f6;padding:3px 8px;margin:4px 0;border-radius:6px;font-size:13px}
 .pending-files button{flex:none}
 #fileCount:empty{display:none}
+
+/* Shared interface and register */
+:root{background:#f3f6fa;color:#172f47;--green:#00766c;--line:#dce5ee;font-family:"Segoe UI",Arial,sans-serif}
+header{background:#122b44}
+header svg,.lookup svg,.no-visits svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+header strong,nav button,.register-title,.search-row{display:flex;align-items:center;gap:10px}
+header i{display:grid;place-items:center;background:#50dfc1;color:#102f43;width:34px;height:34px;border-radius:10px}
+header i svg{width:26px;height:26px}
+header button{font-size:14px}
+nav button{justify-content:center;color:#cad7e4}
+nav button.active{background:#1c3b55;color:#84efd7}
+main.wrap{width:min(1090px,92%)}
+section,.card,#incomplete{box-shadow:0 3px 8px #18365206,0 1px 2px #18365206;border-radius:14px}
+section,.card{padding:24px}
+button{transition:background-color .15s,border-color .15s}
+button,input,select,textarea{border-radius:9px}
+button.primary{box-shadow:0 2px 3px #0a58451a}
+input:focus,textarea:focus,select:focus{outline:2px solid #04877b;outline-offset:1px}
+.register-title{justify-content:space-between;margin-bottom:20px}
+#today{font-size:14px;color:#516982;font-weight:600;font-variant-numeric:tabular-nums}
+.lookup{padding:18px}
+.search-row{gap:14px}
+.search-row label{flex:1;position:relative;min-width:0}
+.search-row svg{position:absolute;left:16px;top:15px;color:#577389}
+#search,.search-row button{margin:0;height:49px;font-size:16px}
+#search{padding-left:46px;background:#f8fafc;border-color:#cedbe7}
+#search::placeholder{color:#607487}
+.search-row button{padding:0 24px}
+#count{margin:18px 0 10px;font-size:14px}
+#count:empty{display:none}
+#incomplete{background:#fffaf0;border-color:#ebd9af}
+#incomplete summary{font-size:14px;padding:14px 20px}
+#daily .row{margin-bottom:20px}
+#daily h2{font-size:21px;letter-spacing:-.4px}
+#daily .actions button{font-size:14px;color:var(--green);background:white;border-color:#c8d9dd;box-shadow:none}
+#daily .actions .primary,#daily .actions button:hover{background:#e9f8f4;border-color:#b8e2da}
+#daily .daily-totals{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:18px}
+#daily .daily-totals>*{display:flex;flex-direction:column;align-items:start;gap:6px;padding:18px 20px;border-radius:10px;font-size:14px;font-weight:600;text-align:left;background:#e8f7f3;color:#10645c}
+#daily .daily-totals b{font-size:30px;letter-spacing:-1px}
+#daily .daily-totals span+span{background:#eef4ff;color:#315790}
+#daily .daily-totals .planned{background:#f3f1fc;color:#59488f;border:1px solid transparent;position:relative}
+.planned::after{content:"";width:7px;height:7px;border-top:2px solid currentColor;border-right:2px solid currentColor;transform:rotate(45deg);position:absolute;right:16px;top:14px;font-size:19px}
+#daily .daily-totals .planned:hover{border-color:#9f92c8}
+.no-visits{display:flex;flex-direction:column;align-items:center;gap:10px;padding:26px 0;color:#62768a;font-size:14px}
+.no-visits svg{height:34px;width:34px;color:#829bb0;stroke-width:1.4}
+.demo{font-size:13px;margin:0 0 16px;color:#7e510b}
+@media(max-width:780px){
+  header .wrap{gap:6px;justify-content:space-between;padding-bottom:0}
+  header button{font-size:13px;padding:8px}
+  nav button{gap:5px;font-size:13px}
+  nav svg{width:16px}
+  main{padding-top:19px}
+  h1{font-size:24px}
+  .register-title{margin-bottom:14px}
+  #today{font-size:13px}
+  section,.card,.lookup{padding:15px}
+  .search-row{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+  .search-row button{height:43px}
+  #incomplete summary{font-size:13px;padding:13px}
+  #daily .daily-totals{gap:7px;margin-bottom:10px}
+  #daily .daily-totals>*{padding:12px 9px;font-size:13px;justify-content:space-between}
+  #daily .daily-totals b{font-size:25px}
+  .planned::after{right:12px;top:auto;bottom:20px}
+  #daily .row{gap:14px;margin-bottom:14px}
+  #daily .actions{flex:auto}
+  #daily .actions button{flex:auto;font-size:13px;padding:10px 6px}
+  .no-visits{padding:18px 0}
+  input,select,textarea{font-size:16px}
+}
+@media(max-width:420px){nav svg{display:none}header strong{font-size:18px;gap:6px}header button{padding:7px 4px}}

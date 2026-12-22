@@ -119,6 +119,12 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     click('Save visit')
     click('Patient register')
     assert p.locator('#incomplete').count()==0
+    assert 'Mohammed' not in p.inner_text('main')
+    p.fill('#search','SLS')
+    assert p.locator('#results tbody tr').count()==1
+    p.fill('#search','   ')
+    assert p.inner_text('#results')==p.inner_text('#count')==''
+    p.fill('#search','Mohammed')
     click('Mohammed Van Holt')
     click('View calendar')
     assert p.locator('.agenda article').count()==1
@@ -141,6 +147,7 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     click('Calendar')
     assert p.locator('.agenda article').count()==0
     click('Patient register')
+    p.fill('#search','Mohammed')
     click('Mohammed Van Holt')
     assert 'Phone: 00123' in p.inner_text('main') and 'Email: test@example.org' in p.inner_text('main')
     assert 'Radiology Report.pdf' in p.inner_text('.documents')
@@ -241,6 +248,7 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     p.select_option('[name=company]','DOS')
     assert 'No visits' in p.inner_text('main')
     click('Patient register')
+    p.fill('#search','Mohammed')
     click('Mohammed Van Holt')
     click('＋ New problem')
     p.select_option('#companyChoice',label='＋ Add new company')

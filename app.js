@@ -1,6 +1,6 @@
 'use strict'
 const $=s=>document.querySelector(s), main=$('main'), dialog=$('dialog')
-let token=location.hash.slice(1), db, patient, query='', edit, parent, timer, section='Overview', filters={}
+let token=location.hash.slice(1), db, patient, edit, parent, timer, section='Overview', filters={}
 history.replaceState(null,'','/')
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const btn=(a,t,id='',cls='')=>`<button type="button" class="${cls}" data-act="${a}" data-id="${esc(id)}">${esc(t)}</button>`
@@ -149,7 +149,7 @@ function incompleteNotice(){
   }
   if(!issues.length)return ''
   const count=new Set(issues.map(i=>i.v.pid)).size
-  return `<details id="incomplete"><summary>${count} incomplete patient ${count===1?'file':'files'} · Review missing details</summary><label class="gap-filter">Filter incomplete records<input id="gapFilter" type="search" placeholder="Name, number or missing detail" autocomplete="off"></label><p id="noGaps" hidden>No matching incomplete records.</p><div class="gap-list">${issues.map(({v,gaps})=>{
+  return `<details id="incomplete"><summary>${count} incomplete patient ${count===1?'file':'files'} · Review details</summary><label class="gap-filter">Filter incomplete records<input id="gapFilter" type="search" placeholder="Name, number or missing detail" autocomplete="off"></label><p id="noGaps" hidden>No matching incomplete records.</p><div class="gap-list">${issues.map(({v,gaps})=>{
     const p=db.patients[v.pid]
     return `<article><div><b>${esc(p.name)} · ${esc(p.patientNumber)}</b><br><small>${esc(displayDate(v.date))} · ${esc(v.number)} · ${esc(v.company)}</small><p>Missing — ${esc(gaps.map(g=>g[1]).join(', '))}</p></div>${btn('completeVisit','Complete record',v.id)}</article>`
   }).join('')}</div></details>`
@@ -183,12 +183,13 @@ const followCount=rows=>rows.filter(r=>r.follow).length
 function reportCard(day,archive=false){
   const rows=dailyReports()[day]||[]
   const title=day===today()?'Today’s SITREP':'Daily SITREP'
-  return `<div class="row"><h2>${title} <small>${esc(displayDate(day))}</small></h2><div class="actions">
+  return `<div class="row"><h2>${title} ${archive?'<small>'+esc(displayDate(day))+'</small>':''}</h2><div class="actions">
     ${archive?'':btn('reports','Search archive')}${btn('reportEmail','Email SITREP',day,'primary')}</div></div>
-    <div class="daily-totals"><span>Total visits <b>${rows.length}</b></span><span>Follow-up visits <b>${followCount(rows)}</b></span></div>
+    <div class="daily-totals"><span>Total visits <b>${rows.length}</b></span><span>Follow-up visits <b>${followCount(rows)}</b></span>
+    ${archive?'':'<button class="planned" data-act="calDay" data-id="'+esc(day)+'">Scheduled today <b>'+db.visits.filter(v=>v.followDate===day).length+'</b></button>'}</div>
     ${rows.length?'<div class="daily-rows">'+table(['Presenting problem','Company','Country'],rows.map((r,i)=>[
       (i+1)+') '+esc(r.complaint)+(r.follow?' '+tag('Follow-up'):''),esc(r.company),esc(r.country)
-    ]))+'</div>':'<small>No visits recorded for this date.</small>'}`
+    ]))+'</div>':'<div class="no-visits"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5H5v16h14V5h-3M9 3h6v4H9zM8 11h8m-8 4h5"/></svg>No visits recorded for this date.</div>'}`
 }
 function reportArchive(){
   const days=dailyReports()
@@ -220,6 +221,7 @@ function checkReportDate(){
   const card=$('#daily')
   if(!card||!db||dialog.open||card.dataset.day===today())return
   card.dataset.day=today()
+  $('#today').textContent=displayDate(today())
   card.innerHTML=reportCard(today())
   if(!db.demo)api('load').then(()=>{if($('#daily')===card)card.innerHTML=reportCard(today())}).catch(fail)
 }
@@ -227,11 +229,14 @@ setInterval(checkReportDate,30000)
 window.addEventListener('focus',checkReportDate)
 
 function home(){
-  page(head('Patient register',btn('new','＋ New patient','','primary'))+
-  `<section class="daily" id="daily" data-day="${db.demo?today():db.sitrepThrough}">${reportCard(today())}</section>`+
-  incompleteNotice()+
+  page(`<div class="register-title"><h1>Patient register</h1><span id="today"></span></div>
+    <section class="lookup"><div class="search-row"><label><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6"/></svg><input type="search" aria-label="Find a patient" id="search" autocomplete="off" placeholder="Name, company or ID" title="Search by name, company, PAT or MSS number"></label>
+    ${btn('new','＋ New patient','','primary')}</div>
+    <p id="count" role="status"></p><div id="results"></div></section>`+
   (!db.lists.country?'<section><h2>Set up your register</h2><p>Import the original workbook before adding visits, or load only the country and staff lists for testing.</p>'+btn('setup','Choose workbook')+'</section>':'')+
-  `<section><label>Find a patient<input type="search" id="search" autocomplete="off" placeholder="Name, company, PAT or MSS number" value="${esc(query)}"></label><p id="count"></p><div id="results"></div></section>`)
+  incompleteNotice()+
+  `<section class="daily" id="daily" data-day="${db.demo?today():db.sitrepThrough}">${reportCard(today())}</section>`)
+  $('#today').textContent=displayDate(today())
   checkReportDate()
   const filter=$('#gapFilter')
   if(filter)filter.oninput=()=>{
@@ -244,10 +249,16 @@ function home(){
     $('.gap-list').scrollTop=0
     $('#noGaps').hidden=shown>0
   }
-  $('#search').oninput=e=>{query=e.target.value;results()};results()
+  $('#search').oninput=results
 }
 function results(){
-  const q=query.trim().toLowerCase(), groups=new Map()
+  const q=$('#search').value.trim().toLowerCase()
+  if(!q){
+    $('#count').textContent=''
+    $('#results').replaceChildren()
+    return
+  }
+  const groups=new Map()
   for(const v of sorted(db.visits)){
     if(!groups.has(v.pid))groups.set(v.pid,[])
     groups.get(v.pid).push(v)
@@ -255,11 +266,11 @@ function results(){
   const rows=[]
   for(const [id,vs] of groups){
     const p=db.patients[id], hit=vs.find(v=>[v.company,v.number].some(x=>x.toLowerCase().includes(q)))
-    if(q&&!hit&&!matches(q,p))continue
+    if(!hit&&!matches(q,p))continue
     const v=hit||vs[0]
     rows.push([btn('patient',p.name,id)+'<br>'+tag(p.patientNumber),esc(v.company),esc(v.number),esc(displayDate(v.date)),vs.length,vs.some(x=>x.review)?tag('Review',true):tag(v.kind)])
   }
-  $('#count').textContent=rows.length+' patient files • Open a name for all linked visits'
+  $('#count').textContent=rows.length?rows.length+' patient '+(rows.length===1?'file':'files')+' · Select a name to view all visits':''
   $('#results').innerHTML=rows.length?table(['Name / patient no.','Company','MSS number','Visit date','Visits','Status'],rows):'<p>No matching files.</p>'
 }
 const docTypes={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',heic:'image/heic',pdf:'application/pdf',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}
