@@ -49,7 +49,7 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     birth.fill('29 02 2023')
     assert not birth.evaluate('e=>e.validity.valid')
     birth.fill('15061990')
-    assert birth.input_value()=='15 06 1990'
+    assert birth.input_value()=='15/06/1990'
     assert p.evaluate("ageToday('1990-06-15','2026-06-14')")=='35'
     assert p.evaluate("ageToday('1990-06-15','2026-06-15')")=='36'
     assert p.locator('#age').input_value()==p.evaluate("ageToday('1990-06-15')")
@@ -81,6 +81,7 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     click('Save visit')
     p.get_by_text('MSS20261222.01RD',exact=False).first.wait_for()
     p.get_by_text('Saved to Outlook',exact=True).wait_for()
+    assert 'Born 15/06/1990' in p.inner_text('main')
     p.get_by_text('Follow-up due 29 12 2026',exact=True).wait_for()
     click('Patient register')
     p.locator('#incomplete summary').click()
@@ -151,7 +152,7 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     click('Email documents to manager')
     assert p.get_by_text('Open Outlook draft').is_disabled()
     assert p.input_value('#recipient')=='dms.mia.somalia@mssteam.net'
-    subject='Medical Records - Mohammed Van Holt - '+p.evaluate('displayDate(today())')
+    subject='Medical Records - Mohammed Van Holt - '+p.evaluate('slashDate(today())')
     assert subject in p.inner_text('dialog')
     p.locator('.file-options label').filter(has_text=filename).locator('input').check()
     click('Open Outlook draft')
@@ -189,11 +190,11 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     assert p.locator('dialog tbody tr').count()==2
     click('Email SITREP')
     assert 'Follow-up visits: 1' in p.inner_text('.report-body')
-    assert p.inner_text('dialog').count('MSS SITREP - 23 12 2026')==2
+    assert p.inner_text('dialog').count('MSS SITREP - 23/12/2026')==2
     assert 'Mohammed' not in p.inner_text('.report-body')
     click('Open Outlook draft')
     p.locator('dialog').wait_for(state='hidden')
-    assert drafts[1][1]==[] and drafts[1][2]=='MSS SITREP - 23 12 2026'
+    assert drafts[1][1]==[] and drafts[1][2]=='MSS SITREP - 23/12/2026'
     assert 'Total visits: 2' in drafts[1][3]
     click('Patient register')
     for q in ['PAT-000001','pat000001','MSS20261222.01RD','MSS20261223.01E']:

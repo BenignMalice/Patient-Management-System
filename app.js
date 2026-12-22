@@ -13,6 +13,7 @@ const mine=id=>sorted(db.visits.filter(v=>v.pid===id))
 const unique=a=>[...new Set(a.filter(Boolean))].sort()
 const today=()=>{let d=new Date();return new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)}
 const displayDate=iso=>iso?iso.slice(0,10).split('-').reverse().join(' '):''
+const slashDate=iso=>displayDate(iso).replaceAll(' ','/')
 const displayStamp=iso=>displayDate(iso)+' '+iso.slice(11,16)
 const localStamp=d=>displayDate(new Date(+d-d.getTimezoneOffset()*60000).toISOString())+' '+d.toTimeString().slice(0,5)
 function dateControls(){
@@ -24,9 +25,11 @@ function dateControls(){
     const text=document.createElement('input')
     text.type='text'
     text.inputMode='numeric'
-    text.placeholder='DD MM YYYY'
+    const birthDate=picker.name==='dob'
+    const pattern=birthDate?'DD/MM/YYYY':'DD MM YYYY'
+    text.placeholder=pattern
     text.autocomplete='off'
-    text.setAttribute('aria-label',title+' (DD MM YYYY)')
+    text.setAttribute('aria-label',title+' ('+pattern+')')
     picker.setAttribute('aria-label','Choose '+title+' from calendar')
     const icon=document.createElement('span')
     icon.className='date-icon'
@@ -35,7 +38,7 @@ function dateControls(){
     box.append(text,icon,picker)
     picker.className='date-picker'
     const show=()=>{
-      text.value=displayDate(picker.value)
+      text.value=birthDate?slashDate(picker.value):displayDate(picker.value)
       text.setCustomValidity('')
     }
     show()
@@ -48,7 +51,7 @@ function dateControls(){
       const digits=raw.replace(/[ .\/-]/g,'')
       const iso=/^\d{8}$/.test(digits)?digits.slice(4)+'-'+digits.slice(2,4)+'-'+digits.slice(0,2):''
       picker.value=iso
-      text.setCustomValidity(raw&&!picker.value?'Enter a valid date as DD MM YYYY.':'')
+      text.setCustomValidity(raw&&!picker.value?'Enter a valid date as '+pattern+'.':'')
       if(!raw||picker.value){
         if(e.type==='change'||raw===digits)show()
         picker.dispatchEvent(new Event(e.type,{bubbles:true}))
@@ -206,7 +209,7 @@ function reportArchive(){
 function previewReport(day){
   const rows=dailyReports()[day]||[]
   const lines=rows.map((r,i)=>(i+1)+') '+[r.complaint,r.company,r.country].join(' | ')+(r.follow?' | Follow-up':''))
-  const subject='MSS SITREP - '+displayDate(day)
+  const subject='MSS SITREP - '+slashDate(day)
   const body=[subject,'','Total visits: '+rows.length,'Follow-up visits: '+followCount(rows),'','Presenting problem | Company | Country',...(lines.length?lines:['No visits recorded.'])].join('\n')
   modal('<h2>Review SITREP email</h2><p>To '+managerEmail+'<br>Subject: '+esc(subject)+'</p><div class="report-body">'+esc(body)+'</div>'+
     '<p>Check presenting problems for identifying details before sharing.</p>'+
@@ -277,7 +280,7 @@ function nameDemoFiles(pid){
     }
   }
 }
-const mailSubject=p=>'Medical Records - '+p.name.trim().replace(/\s+/g,' ')+' - '+displayDate(today())
+const mailSubject=p=>'Medical Records - '+p.name.trim().replace(/\s+/g,' ')+' - '+slashDate(today())
 function emailPicker(){
   const p=db.patients[patient]
   const items=mine(patient).flatMap(v=>filesFor(v).map(f=>({v,f})))
@@ -286,7 +289,7 @@ function emailPicker(){
     '<label>Manager email address<input type="email" required id="recipient" autocomplete="off" value="'+managerEmail+'"></label>'+
     '<p>Subject<br><b>'+esc(mailSubject(p))+'</b></p>'+
     '<p>Select documents from this patient’s visits. Maximum 15 MB combined.</p><div class="file-options">'+
-    items.map(({v,f})=>`<label><input type="checkbox" name="mailfile" value="${esc(f.id)}"><span>${esc(f.filename)}<br><small>Visit ${esc(displayDate(v.date))} · ${Math.ceil(f.size/1024)} KB</small></span></label>`).join('')+
+    items.map(({v,f})=>`<label><input type="checkbox" name="mailfile" value="${esc(f.id)}"><span>${esc(f.filename)}<br><small>Visit ${esc(slashDate(v.date))} · ${Math.ceil(f.size/1024)} KB</small></span></label>`).join('')+
     '</div><p id="totalSize"></p><div class="actions">'+btn('close','Cancel')+btn('draftEmail',db.practice?'Preview email':'Open Outlook draft','','primary')+'</div>')
   const selected=()=>Array.from(dialog.querySelectorAll('[name=mailfile]:checked'),x=>x.value)
   const refresh=()=>{
@@ -434,7 +437,7 @@ function ageToday(dob,asOf=today()){
   return String(Number(asOf.slice(0,4))-Number(dob.slice(0,4))-(asOf.slice(5)<dob.slice(5)?1:0))
 }
 function demographics(p){
-  return [p.dob?'Born '+displayDate(p.dob):'',p.dob?'Age '+ageToday(p.dob):'',p.gender,p.country].filter(Boolean).map(esc).join(' · ')
+  return [p.dob?'Born '+slashDate(p.dob):'',p.dob?'Age '+ageToday(p.dob):'',p.gender,p.country].filter(Boolean).map(esc).join(' · ')
 }
 const syncing=new Set()
 function calendarLabel(v){
@@ -554,7 +557,7 @@ function historyPage(id){
 function candidates(q,action,except){
   return Object.entries(db.patients).filter(([id,p])=>id!==except&&(matches(q,p)||(except&&mine(id).some(v=>v.number.toLowerCase()===q.trim().toLowerCase())))).map(([id,p])=>{
     let v=mine(id)[0]
-    return '<p>'+btn(action,p.name,id)+' '+esc([p.patientNumber,displayDate(p.dob),p.gender,p.country,v.company,v.employee,v.number].filter(Boolean).join(' · '))+'</p>'
+    return '<p>'+btn(action,p.name,id)+' '+esc([p.patientNumber,slashDate(p.dob),p.gender,p.country,v.company,v.employee,v.number].filter(Boolean).join(' · '))+'</p>'
   }).join('')
 }
 function link(){

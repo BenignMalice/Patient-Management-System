@@ -37,7 +37,7 @@ class DailyTest(TestCase):
         self.assertEqual(len(self.db['sitreps']['2025-01-01']),1)
         self.run_action('email',sitrep='2025-01-02',recipient='other@example.org')
         recipient,files,subject,body=draft.call_args.args
-        self.assertEqual((recipient,files,subject),(sitrep.MANAGER,[],'MSS SITREP - 02 01 2025'))
+        self.assertEqual((recipient,files,subject),(sitrep.MANAGER,[],'MSS SITREP - 02/01/2025'))
         for text in ('Total visits: 2','Follow-up visits: 1','1) Review | SLS | Somalia | Follow-up','2) Headache | SLS | Somalia'):
             self.assertIn(text,body)
         for text in ('Synthetic Patient','A789','Confidential note','PAT-',first['number']):

@@ -16,7 +16,7 @@ Open **Practice.cmd**. A practice banner should appear. Use fictional details on
 
 ## Date format
 
-The register displays full dates as DD MM YYYY, for example 05 09 2026. Type eight day-first digits or use the calendar button. The system calendar picker follows device settings. Stored dates and the date code within MSS numbers are unchanged. SITREP subjects and bodies use the report date. Medical record email subjects use the date the draft is prepared.
+Birth dates and email dates use DD/MM/YYYY, for example 05/09/2026. Other full dates use DD MM YYYY. Type eight day-first digits or use the calendar button. The system calendar picker follows device settings. Stored dates and the date code within MSS numbers are unchanged. SITREP subjects and bodies use the report date. Medical record email subjects use the date the draft is prepared.
 
 ## Daily SITREP
 
@@ -72,7 +72,7 @@ Each saved document stays with its visit, including when a patient file is linke
 
 Open a patient with saved documents, choose **Email documents to manager**, verify the prefilled manager email address (dms.mia.somalia@mssteam.net) and tick the desired attachments across that patient's visits. No files are preselected. The combined limit is 15 MB before email encoding. Mailbox limits can be lower.
 
-**Open Outlook draft** uses classic Outlook for Windows and requires an approved PowerShell configuration, as with calendar integration. Verify the sending account, recipient, patient, attachments and any required organisational email encryption before sending manually in Outlook. The subject uses Medical Records - Patient Name - DD MM YYYY with the local date when the draft is created. Both subject and filenames identify the patient and may appear in message notifications. Outlook's Confidential flag does not encrypt email. Practice and mobile previews never email files.
+**Open Outlook draft** uses classic Outlook for Windows and requires an approved PowerShell configuration, as with calendar integration. Verify the sending account, recipient, patient, attachments and any required organisational email encryption before sending manually in Outlook. The subject uses Medical Records - Patient Name - DD/MM/YYYY with the local date when the draft is created. Both subject and filenames identify the patient and may appear in message notifications. Outlook's Confidential flag does not encrypt email. Practice and mobile previews never email files.
 
 The app creates temporary decrypted files inside the current user's local application data directory, attaches copies to a saved Outlook draft and cleans up the temporary directory on normal return. An interruption may leave temporary files. The Outlook draft, synchronised mailbox copies and downloads are outside register protection. Check Drafts if Outlook does not appear before trying again.
 

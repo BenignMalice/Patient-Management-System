@@ -66,7 +66,7 @@ def prepare_email(path,payload,version):
         else:
             recipient,files=documents.mail_selection(con,db,request,crypt)
             name=' '.join(db['patients'][request['pid']]['name'].split())
-            subject=f"Medical Records - {name} - {datetime.date.today():%d %m %Y}"
+            subject=f"Medical Records - {name} - {datetime.date.today():%d/%m/%Y}"
     try:
         if 'sitrep' in request:
             outlook.draft(sitrep.MANAGER,[],subject,body)
