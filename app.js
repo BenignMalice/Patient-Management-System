@@ -549,7 +549,7 @@ function form(pid='',eid='',fid='',prefill=null){
   page(head(eid?'Edit visit':fid?'Follow-up':pid?'New problem':'New patient',btn('cancel','Cancel'))+
     '<form autocomplete="off"><section><h2>Patient details</h2>'+(person?tag(patientRef(person)):'<p>A permanent patient number is assigned when you save.</p>')+(pid?'<p>Name, birth date, gender and country apply to every visit in this file. Company and SLS company number apply to this visit.</p>':'')+
     grid(f('firstName',null,'text',true),f('lastName'))+
-    grid(field('dob',values.dob,null,'date',false,'Date of birth'),'<label>Age today (years)<input id="age" readonly placeholder="—"></label>',field('gender',values.gender,['Female','Male','Non-binary','Other','Prefer not to say','Unknown'],'select',false,'Gender'))+
+    grid(field('dob',values.dob,null,'date',false,'Date of birth'),'<label>Age today (years)<input id="age" readonly placeholder="—"></label>',field('gender',['Male','Female'].includes(values.gender)?values.gender:'',['Male','Female'],'select',false,'Gender'))+
     grid(pick('country'),companyField(values.company),'<div id="slsNumber" hidden>'+field('employee',values.employee,null,'text',false,'SLS company number')+'</div>')+
     '<div id="similar"></div></section><section><h2>Visit</h2><p id="number"></p>'+
     grid(f('date',null,'date',true),f('arrival'),f('discharge'),f('kind',kinds,'select',true),f('priority',['1','2','3','4']))+
@@ -652,25 +652,49 @@ function picker(k){
   const options=k==='lab'?tests:exams
   const extra=checked.filter(x=>!options.includes(x))
   const groups=k==='lab'?[['Laboratory',tests]]:['X-ray','Ultrasound'].map(t=>[t,exams.filter(x=>x.startsWith(t))])
-  const choices=groups.map(([title,values])=>`<div class="exam-group"><h3>${title}</h3><div class="checks">${values.map(x=>
+  const choices=groups.map(([title,values])=>`<div class="exam-group" data-mode="${title}"><h3>${title}</h3><div class="checks">${values.map(x=>
     `<label><input type="checkbox" value="${esc(x)}" ${checked.includes(x)?'checked':''}>${esc(x)}</label>`).join('')}</div></div>`).join('')
   modal(`<div class="exam-picker">
     <h2 tabindex="-1" autofocus>${labels[k]}</h2>
-    <input id="testSearch" type="search" aria-label="Search options" placeholder="${k==='lab'?'Search tests':'Search X-ray, ultrasound or body area'}">
-    <div class="exam-scroll">${choices}<p id="noTests" hidden>No matches. Add an unlisted procedure below.</p></div>
-    <label>Other procedures · separate with semicolons<input id="otherTests" value="${esc(extra.join('; '))}" placeholder="${k==='lab'?'Other laboratory tests':'Other exams or left / right details'}"></label>
+    ${k==='imaging'?`<div class="modalities" role="group" aria-label="Radiology type">
+      <button type="button" aria-label="X-ray" aria-pressed="false">X-ray</button>
+      <button type="button" aria-label="Ultrasound" aria-pressed="false">Ultrasound</button>
+    </div><p id="chooseMode">Choose an exam type to see the body areas.</p>`:''}
+    <input id="testSearch" ${k==='imaging'?'hidden':''} type="search" aria-label="Search options" placeholder="${k==='lab'?'Search tests':'Search body areas'}">
+    <div class="exam-scroll" ${k==='imaging'?'hidden':''}>${choices}<p id="noTests" hidden>No matches. Add an unlisted procedure below.</p></div>
+    <label id="otherEntry" ${k==='imaging'?'hidden':''}>Other procedures · separate with semicolons<input id="otherTests" value="${esc(extra.join('; '))}" placeholder="${k==='lab'?'Other laboratory tests':'Other exams or left / right details'}"></label>
     <div class="exam-footer"><small id="selectionCount" aria-live="polite"></small>${btn('close','Cancel')}${btn('apply','Apply selections',k,'primary')}</div>
   </div>`)
-  const update=()=>$('#selectionCount').textContent=selectedProcedures().length+' selected'
+  let mode=k==='lab'?'Laboratory':''
+  const apply=dialog.querySelector('[data-act=apply]')
+  apply.hidden=!mode
+  const update=()=>{
+    $('#selectionCount').textContent=selectedProcedures().length+' selected'
+    for(const button of dialog.querySelectorAll('.modalities button')){
+      const count=dialog.querySelectorAll('[data-mode="'+button.textContent+'"] input:checked').length
+      button.dataset.count=count?' ('+count+')':''
+    }
+  }
   $('.exam-picker').oninput=update
-  $('#testSearch').oninput=e=>{
-    const q=norm(e.target.value)
+  function filterOptions(){
+    const q=norm($('#testSearch').value)
     for(const group of dialog.querySelectorAll('.exam-group')){
       for(const label of group.querySelectorAll('label'))label.hidden=!norm(label.textContent).includes(q)
-      group.hidden=!group.querySelector('label:not([hidden])')
+      group.hidden=group.dataset.mode!==mode||!group.querySelector('label:not([hidden])')
     }
     $('#noTests').hidden=!!dialog.querySelector('.exam-group:not([hidden])')
     $('.exam-scroll').scrollTop=0
+  }
+  $('#testSearch').oninput=filterOptions
+  for(const button of dialog.querySelectorAll('.modalities button')){
+    button.onclick=()=>{
+      mode=button.textContent
+      for(const option of button.parentElement.children)option.setAttribute('aria-pressed',String(option===button))
+      $('#chooseMode').hidden=true
+      $('#testSearch').hidden=$('.exam-scroll').hidden=$('#otherEntry').hidden=apply.hidden=false
+      $('#testSearch').value=''
+      filterOptions()
+    }
   }
   update()
 }

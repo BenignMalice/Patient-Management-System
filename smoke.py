@@ -48,6 +48,7 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     assert p.evaluate("ageToday('1990-06-15','2026-06-14')")=='35'
     assert p.evaluate("ageToday('1990-06-15','2026-06-15')")=='36'
     assert p.locator('#age').input_value()==p.evaluate("ageToday('1990-06-15')")
+    assert p.locator('[name=gender] option:not([value=""])').all_text_contents()==['Male','Female']
     p.select_option('[name=gender]','Male')
     p.select_option('[name=followRequired]','Yes')
     fill('followDate','2026-12-29')
@@ -64,7 +65,12 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     p.fill('#otherTests','Additional test')
     click('Apply selections')
     click('Choose radiology exams')
+    assert p.locator('.exam-group:visible').count()==0
+    click('X-ray')
+    assert p.get_by_text('Ultrasound · Renal',exact=True).is_hidden()
     p.get_by_text('X-ray · Chest',exact=True).click()
+    click('Ultrasound')
+    assert p.get_by_text('X-ray · Chest',exact=True).is_hidden()
     p.get_by_text('Ultrasound · Renal',exact=True).click()
     click('Apply selections')
     click('Save visit')
@@ -84,7 +90,10 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     p.locator('dialog').get_by_text('Cancel',exact=True).click()
     assert 'Blood glucose' in p.input_value('[name=lab]')
     click('Choose radiology exams')
+    assert p.locator('.exam-group:visible').count()==0
+    click('Ultrasound')
     assert p.get_by_label('Ultrasound · Renal',exact=True).is_checked()
+    click('X-ray')
     assert p.get_by_label('X-ray · Chest',exact=True).is_checked()
     click('Apply selections')
     assert p.input_value('[name=employee]')=='00123'

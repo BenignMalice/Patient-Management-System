@@ -124,3 +124,9 @@ dialog:has(.exam-picker){padding:18px;max-height:94dvh}
 .exam-picker input[type=checkbox]{width:18px;height:18px;flex:none}
 .exam-footer small{margin-right:auto}
 @media(max-width:500px){dialog:has(.exam-picker){padding:12px}.exam-footer button{padding:11px 8px;font-size:14px}.exam-picker{gap:9px}.exam-footer{gap:5px}}
+
+.modalities{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.modalities button{min-height:50px;color:var(--green);padding:8px}
+.modalities button[aria-pressed=true]{background:var(--green);color:white}
+.modalities button::after{content:attr(data-count)}
+.exam-picker [hidden]{display:none}

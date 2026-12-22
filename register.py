@@ -66,7 +66,12 @@ def save(db, a):
         require(born<=dt.date.today() and born.isoformat()<=v['date'],'Birth date must not be after today or the visit.')
         require(all(born.isoformat()<=x['date'] for x in visits if x['id']!=a.get('id')),'Birth date is after another visit in this file.')
         dob=born.isoformat()
-    patient.update(dob=dob,gender=a.get('gender',previous.get('gender','')).strip())
+    gender=a.get('gender','').strip()
+    require(gender in ('','Male','Female'),'Select Male or Female.')
+    # Preserve legacy values until staff explicitly choose a replacement.
+    if not gender and previous.get('gender') not in (None,'Male','Female'):
+        gender=previous['gender']
+    patient.update(dob=dob,gender=gender)
     old_date=next((x.get('followDate','') for x in visits if x['id']==a.get('id')),'')
     requested=a.get('followRequired','Yes' if old_date else 'No')
     v['followDate']=''
