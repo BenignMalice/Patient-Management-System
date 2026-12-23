@@ -257,7 +257,10 @@ class Access(TestCase):
         visit=dict(name='Example',company='Test Group',country='',kind='Medical',date='2026-12-22',complaint='Test')
         with self.assertRaises(ValueError):
             write(staff,op='create',name='Test Group')
-        write(staff,'save',**dict(visit,company='Staff Added'))
+        response=write(staff,'save',**dict(visit,company='Staff Added'))
+        self.assertNotIn('addedByStaff',response['companyProfiles']['Staff Added'])
+        db=app.update(self.path,'load',b'',None,actor=self.call('load',manager))
+        self.assertEqual(db['companyProfiles']['Staff Added']['addedByStaff'],'Staff')
         contact=dict(name='Office',email='office@example.test',roles=['Manager','Reports','Invoices'])
         write(manager,op='create',name='Test Group',contacts=[contact])
         with self.assertRaises(ValueError):
@@ -296,3 +299,23 @@ class Access(TestCase):
         db=write(self.owner,op='delete',original='Unused')
         self.assertNotIn('Unused',db['companyProfiles'])
         self.assertNotIn('Unused',db['companies'])
+
+    def test_existing_staff_company_recovered_from_audit(self):
+        from contextlib import closing
+        import sqlite3
+        staff=self.create('Staff','0162')
+        actor=self.call('save',staff)
+        visit=dict(name='Example',company='Earlier Office',country='',kind='Medical',date='2026-12-22',complaint='Test')
+        version=app.update(self.path,'load',b'',None)['version']
+        app.update(self.path,'save',json.dumps(visit).encode(),str(version),actor=actor)
+        with closing(sqlite3.connect(self.path)) as con,con:
+            row=con.execute('SELECT content FROM register WHERE id=1').fetchone()
+            legacy=access.decode(row[0],app.crypt)
+            legacy.pop('companyAlertsInitialized')
+            legacy['companyProfiles']={'Earlier Office':{'requirements':'Scan forms'}}
+            con.execute('UPDATE register SET content=? WHERE id=1',(access.encode(legacy,app.crypt),))
+        manager=self.call('load',self.owner)
+        db=app.update(self.path,'load',b'',None,actor=manager)
+        self.assertEqual(db['companyProfiles'],{'Earlier Office':{'requirements':'Scan forms','addedByStaff':'Staff'}})
+        with patch.object(app,'upgrade_company_alerts',side_effect=AssertionError('Repeated upgrade')):
+            app.update(self.path,'load',b'',None,actor=manager)

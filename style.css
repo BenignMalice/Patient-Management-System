@@ -364,3 +364,9 @@ dialog:has(.lab-review){width:min(1210px,96%)}
 #guideEdit{min-height:12em}
 @media(max-width:1140px){nav{margin-left:0;gap:4px}nav button{padding-inline:5px}nav svg{display:none}}
 @media(max-width:900px){header .wrap{height:auto;flex-wrap:wrap;padding-top:8px}nav{order:4;flex-basis:100%;flex-wrap:wrap}nav button{height:40px;flex:auto}}
+
+#companyAlerts{background:#fffaf0;border:1px solid #ebd9af;border-left:4px solid #bd771e}
+#companyAlerts h2{color:#78470c;font-size:17px;margin:0 0 8px}
+#companyAlerts article{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;overflow-wrap:anywhere;padding:10px 0}
+#companyAlerts article+article{border-top:1px solid #ebd9af}
+#companyAlerts button{color:var(--green)}

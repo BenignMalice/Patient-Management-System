@@ -91,6 +91,20 @@ def prepare_email(path,payload,version,remote=False,actor=None):
         raise ValueError('Could not confirm the Outlook draft. Check classic Outlook and Drafts before retrying.') from exc
     return dict(ok=True)
 
+def upgrade_company_alerts(con,db):
+    """Recover staff additions from versions that only recorded them in the audit."""
+    db['companyAlertsInitialized']=True
+    if not db['visits'] or not con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='activity'").fetchone():
+        return
+    names=company_names(db)
+    for (blob,) in con.execute('SELECT content FROM activity ORDER BY id DESC'):
+        event=access.decode(blob,crypt)
+        if event['action']!='Added company during visit':
+            continue
+        name=names.pop(company_key(event['target']),None)
+        if name and event['role']=='Staff':
+            db.setdefault('companyProfiles',{}).setdefault(name,{})['addedByStaff']=event['name']
+
 def update(path, action, payload, version,remote=False,actor=None):
     if action=='email':
         return prepare_email(path,payload,version,remote,actor)
@@ -112,6 +126,9 @@ def update(path, action, payload, version,remote=False,actor=None):
             return medication_mail.resolve(con,crypt,db,actor,json.loads(payload))
         # Upgrade older encrypted registers inside the existing write transaction.
         upgraded=assign_patient_numbers(db)
+        if not db.get('companyAlertsInitialized'):
+            upgrade_company_alerts(con,db)
+            upgraded=upgraded or bool(row and db['visits'])
         if action=='document':
             key=payload.decode('ascii')
             blob=documents.retrieve(con,db,key,crypt)
@@ -191,6 +208,8 @@ def update(path, action, payload, version,remote=False,actor=None):
                     new_company=company_key(data['company']) not in company_names(db)
                     old,visit=save(db,data)
                     if actor and new_company:
+                        if actor['role']=='Staff':
+                            db.setdefault('companyProfiles',{}).setdefault(visit['company'],{})['addedByStaff']=actor['name']
                         access.record(con,crypt,actor,'Added company during visit',visit['company'])
                     details=access.visit_edit(data,previous,db['patients'][visit['pid']],old,visit,files)
                 if files:

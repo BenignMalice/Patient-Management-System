@@ -310,13 +310,25 @@ function checkReportDate(){
 setInterval(updateDashboard,1000)
 window.addEventListener('focus',updateDashboard)
 
+function companyNeedsContact(p){
+  return p.addedByStaff&&!p.archived&&!p.phone&&!p.email&&!p.contacts?.some(c=>c.phone||c.email)
+}
+function companyAlerts(){
+  if(!canManageCompanies())return ''
+  const pending=Object.entries(db.companyProfiles||{}).filter(([,p])=>companyNeedsContact(p))
+  if(!pending.length)return ''
+  return '<section id="companyAlerts" role="status"><h2>'+pending.length+
+    (pending.length===1?' new company needs contact details':' new companies need contact details')+'</h2>'+
+    pending.map(([name,p])=>'<article><div><b>'+esc(name)+'</b><br><small>Added by '+esc(p.addedByStaff)+'</small></div>'+
+      btn('editCompany','Complete company details',name)+'</article>').join('')+'</section>'
+}
 function home(){
   page(`<div class="register-title"><h1>Patient register</h1><div class="local-time"><span id="today"></span><time id="clock" aria-label="Local time"></time></div></div>
     <section class="lookup"><div class="search-row"><label><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6"/></svg><input type="search" aria-label="Find a patient" id="search" autocomplete="off" placeholder="Name, company or number" title="Search by name, company, company number, PAT or MSS number"></label>
     ${btn('new','＋ New patient','','primary')}</div>
     <p id="count" role="status"></p><div id="results"></div></section>`+
   (!db.lists.country&&operator.role!=='Staff'?'<section><h2>Set up your register</h2><p>Import the original workbook before adding visits, or load only the country and staff lists for testing.</p>'+btn('setup','Choose workbook')+'</section>':'')+
-  '<div id="mailWarnings">'+mailWarnings()+'</div>'+incompleteNotice()+
+  companyAlerts()+'<div id="mailWarnings">'+mailWarnings()+'</div>'+incompleteNotice()+
   `<section class="daily" id="daily" data-day="${db.demo?today():db.sitrepThrough}">${reportCard(today())}</section>`)
   updateDashboard()
   const filter=$('#gapFilter')
@@ -826,6 +838,7 @@ function companyEditor(name=''){
   modal('<div id="companyEditor"><h2>'+(name?'Edit company':'Add company')+'</h2>'+
     grid(contactInput('Company name / register code *','name',name),contactInput('Full company name','fullName',p.fullName))+
     (used?'<small>The register name stays fixed to preserve visit history. You can change the full company name.</small>':'')+
+    (companyNeedsContact(p)?'<p>Save an office or contact phone number or email to clear the new company alert.</p>':'')+
     grid(contactInput('Office phone','phone',p.phone,'tel'),contactInput('Office email','email',p.email,'email'))+
     area('Billing address','address',1000)+'<h3>Contacts</h3><small>Tick each person’s responsibilities. These details are visible to managers and admins and do not change automatic emails.</small>'+
     '<div id="companyContacts"></div><button id="appendContact" type="button">＋ Add contact</button>'+
@@ -881,6 +894,11 @@ async function saveCompany(data){
   if(!canManageCompanies())throw Error('Company changes are restricted.')
   await api('company',JSON.stringify(data))
   const name=data.name||data.original
+  if($('#companyAlerts')){
+    home()
+    notice(companyNeedsContact(profileFor(name))?'Saved. Contact details are still missing.':'Company details saved.')
+    return
+  }
   companyDirectory(data.op==='delete'?'':name,profileFor(name).archived?'archived':'active')
   notice({create:'Company added.',edit:'Company saved.',archive:'Company archived.',restore:'Company restored.',delete:'Company deleted.'}[data.op])
 }
