@@ -460,6 +460,19 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     assert 'Follow up from '+p.evaluate("displayDate(today())")+' for headache.' in p.inner_text('form .previous-visit')
     assert 'No diagnosis recorded' in p.inner_text('form .previous-visit')
     fill('date',later)
+    terms=['Headache','Fever','Nausea','Vomiting']
+    for term in terms:
+        p.fill('#symptomSearch',term)
+        click(term)
+    assert p.input_value('[name=complaint]').strip()=='Headache, fever, nausea and vomiting'
+    assert p.evaluate("Array.from(visitTermReader(true)(draft()))")==terms
+    fill('complaint','SOB')
+    p.fill('#symptomSearch','Nausea')
+    click('Nausea')
+    p.fill('#symptomSearch','URTI')
+    click('Use “URTI” for this visit only')
+    assert p.input_value('[name=complaint]').strip()=='SOB, nausea and URTI'
+    assert 'for </strong>SOB, nausea and URTI.' in p.evaluate("previousVisitSummary(draft())")
     fill('complaint','Nausea and ')
     p.fill('#symptomSearch','Vomiting')
     click('Vomiting')

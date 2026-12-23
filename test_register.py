@@ -134,6 +134,10 @@ class RegisterTest(unittest.TestCase):
                 self.add(**extra,newDiagnosisTerms=['Rejected'])
         self.assertNotIn('Rejected',self.db['diagnosisTerms'])
 
+    def test_shared_symptom_in_middle_of_list(self):
+        self.add(complaint='Fever, dry mouth and headache',newSymptomTerms=['Dry mouth'])
+        self.assertEqual(self.db['symptomTerms'],['Dry mouth'])
+
     def test_shared_symptoms_exclude_visit_details(self):
         self.add(complaint='Headache; Dry mouth for two days',newSymptomTerms=['Dry mouth'])
         self.add(complaint='dry mouth, mild',newSymptomTerms=['dry mouth'])

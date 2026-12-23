@@ -254,7 +254,7 @@ with ExitStack() as stack:
     assert not a.locator('#rememberTerms input').last.is_checked()
     click(a,'Save visit')
     a.wait_for_selector('.documents')
-    assert 'Abdominal pain for 2 days, cramping in nature and nausea' in a.inner_text('main')
+    assert 'Abdominal pain for 2 days, cramping in nature, nausea and dry mouth' in a.inner_text('main')
     assert 'Estimated age 28' in a.inner_text('main')
     assert a.evaluate("!missingDetails(db.visits.at(-1)).some(([key])=>key==='dob')")
     click(a,'Follow up')

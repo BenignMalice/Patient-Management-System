@@ -132,7 +132,7 @@ def symptom_additions(db,data,complaint):
     require(isinstance(requested,list) and len(requested)<=100,'Check the new symptoms.')
     known={label.casefold() for label in db.get('symptomTerms',[])}
     segments=[' '.join(part.split()).casefold() for part in re.split(r'[;\n]',complaint)]
-    for match in re.finditer(r'\b(?:and|with)\s+',complaint,re.I):
+    for match in re.finditer(r'(?:,\s*|\b(?:and|with)\s+)',complaint,re.I):
         part=re.split(r'[;\n]',complaint[match.end():match.end()+121],maxsplit=1)[0]
         segments.append(' '.join(part.split()).casefold())
     additions=[]

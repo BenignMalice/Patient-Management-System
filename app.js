@@ -797,12 +797,24 @@ async function resolveMail(id,retry){
 function inlineSymptom(text){
   return text.replace(/^\p{Lu}(?=\p{Ll})/u,c=>c.toLowerCase())
 }
-function appendSymptom(complaint,term){
-  const text=complaint.trim()
-  if(!text)return term
-  if(/[.!?]$/.test(text))return text+' '+term
-  const join=/\b(?:and|or|with)$|[,;:]$/i.test(text)?' ':' and '
-  return text+join+inlineSymptom(term)
+// Only move the conjunction added by this picker. A symptom or note may contain its own "and".
+function symptomAppender(){
+  let lastJoin=null
+  return (complaint,term)=>{
+    let text=complaint.trim()
+    const previous=lastJoin
+    lastJoin=null
+    if(!text)return term
+    if(/[.!?]$/.test(text))return text+' '+term
+    if(/\b(?:or|with)$|[;:]$/i.test(text))return text+' '+inlineSymptom(term)
+    text=text.replace(/(?:,?\s+and|,)$/i,'').trimEnd()
+    if(previous&&text.startsWith(previous.result)&&!/[;.!?\n]/.test(text.slice(previous.result.length))){
+      text=text.slice(0,previous.index)+', '+text.slice(previous.index+' and '.length)
+    }
+    const result=text+' and '+inlineSymptom(term)
+    lastJoin={result,index:text.length}
+    return result
+  }
 }
 function previousVisitSummary(previous){
   if(!previous)return ''
@@ -1019,7 +1031,7 @@ function userManual(selected='',opened=[]){
     ['Find or register a patient','Search by name, PAT number, MSS number, company or company number. Check similar names against date of birth before creating a file.','Enter a date of birth for an exact age. If unknown, leave it blank and enter age today in whole years. The estimate increases each year on the entry anniversary. A confirmed birth date replaces the estimate.','For a new patient, choose ＋ New patient. Enter their personal details and select their company. If it is missing, choose ＋ Add new company and enter its name. Saving the visit adds it to the list. Enter the company number for SLS.'],
     ['New visits and follow-ups','Open the patient file. Choose New Visit for a different problem. Choose Follow up on the original visit for the same problem. The PAT number identifies the person. A follow-up keeps the original MSS number.','Record the complaint, findings and treatment. Select Medications to enter names and quantities. If another visit is needed, mark follow-up required and select a date. Open Calendar to see each planned return and the differential diagnosis from the visit that scheduled it. If no diagnosis was recorded, check the chief complaint shown below it.','From the patient file, choose Follow up on the relevant visit, or choose Record follow-up in Calendar. Under Chief complaint, check the previous date, symptoms and diagnosis. Enter the current condition and any new symptoms below, then update the assessment and treatment. Saving marks the linked appointment attended. If a patient misses a due appointment, choose Did not attend. Reopen corrects a mistaken absence. Reschedule moves a booking to a new date and retains any missed appointment on the original date. Enter a reason for manual changes.'],
     ['Search symptoms and diagnoses',
-      'Type a symptom in Search symptoms and choose a match. Add details in Chief complaint, for example “Abdominal pain for 2 days, cramping in nature”. Repeat for another symptom or type the whole complaint yourself.',
+      'Type a symptom in Search symptoms and choose a match. Add details in Chief complaint, for example “Abdominal pain for 2 days, cramping in nature”. Select more symptoms to build a list like “Headache, fever and nausea”, or type the whole complaint yourself.',
       'For an unlisted symptom, enter just the name in Search symptoms. Choose Add to symptom list and save the visit to share it with all staff. Choose the visit-only option for private wording. Add timing and detail in Chief complaint.',
       'In Differential diagnosis, type a name or ICD-10 code. Select the name alone or choose Include to record its code too. Start another line for another diagnosis. This is a limited list. Verify codes against your clinic’s coding standard.',
       'If a diagnosis is missing, type its name. Checked names become searchable by all staff when the visit is saved. Untick any wording meant only for this visit. Keep patient details in Additional comments.'],
@@ -1281,7 +1293,7 @@ const symptomChoices=()=>symptomTerms.concat((db.symptomTerms||[]).map(x=>[x]))
 // Keep compound names intact and also recognise a symptom added after a conjunction.
 function symptomParts(text){
   const parts=text.split(/[;\n]/)
-  for(const match of text.matchAll(/\b(?:and|with)\s+/gi)){
+  for(const match of text.matchAll(/(?:,\s*|\b(?:and|with)\s+)/gi)){
     const start=match.index+match[0].length
     parts.push(text.slice(start,start+121).split(/[;\n]/,1)[0])
   }
@@ -1337,6 +1349,7 @@ function initClinicalFields(values){
       setTimeout(()=>{if(document.activeElement!==input&&!list.contains(document.activeElement))list.hidden=true},0)
     })
   }
+  const appendSymptom=symptomAppender()
   const pending=new Set(values.newSymptomTerms||[])
   form.symptomChoices=()=>{
     const entries=symptomParts(complaint.value).map(termKey)
