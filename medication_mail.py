@@ -23,14 +23,16 @@ def complete(person, visit):
 
 def message(person,visit):
     date=datetime.date.fromisoformat(visit['date']).strftime('%d/%m/%Y')
-    lines=['Patient: '+' '.join(person['name'].split()),'Patient number: '+person['patientNumber'],
+    name=' '.join(person['name'].split())
+    subject=f"Medication summary - {name} - {person['patientNumber']} - {date}"
+    lines=['Patient: '+name,'Patient number: '+person['patientNumber'],
            'MSS number: '+visit['number'],'Visit date: '+date,'','Medications used or prescribed']
     for index,item in enumerate(visit['medications'],1):
         lines.append(f"{index}. {item['name']}")
         for key in ('used','prescribed'):
             if item[key]:
                 lines.append(f"   {key.title()}: {item[key]} {item['unit']}")
-    return dict(recipient=MANAGER,subject='Medication summary - '+date,body='\r\n'.join(lines))
+    return dict(recipient=MANAGER,subject=subject,body='\r\n'.join(lines))
 
 
 def setup(con):
