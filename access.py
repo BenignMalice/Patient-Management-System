@@ -13,7 +13,7 @@ import time
 PRIVILEGED={'company','import','masked','lists','preview','backup-status','backup-now','backup-select','merge'}
 VIEWS={'Opened patient','Opened visit editor','Searched register','Viewed companies','Viewed user manual','Viewed calendar',
        'Viewed statistics','Viewed monthly comparison','Viewed SITREP','Viewed SITREP archive',
-       'Viewed incomplete files','Opened register','Viewed visit details','Downloaded document'}
+       'Viewed incomplete files','Opened register','Viewed visit details','Downloaded document','Requested document print'}
 ACCOUNT_ACTIONS={'accounts','account','audit','view','logout','change-pin'}
 AUDIT_ROLES={'Manager','Admin'}
 

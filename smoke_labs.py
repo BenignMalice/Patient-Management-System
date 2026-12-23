@@ -80,6 +80,20 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         v=db['visits'][0]
         assert db['labOrders'][v['pid']][v['date']]==[d['id'] for d in reversed(v['documents'])]
         assert '.pdf' in p.locator('.documents [data-act=viewDoc]').first.inner_text()
+        p.locator('.documents [data-act=viewDoc]').first.click()
+        p.wait_for_selector('#turnLeft:enabled')
+        click('Rotate left')
+        p.evaluate('window.print=()=>{window.printed=true}')
+        click('Print')
+        p.wait_for_selector('#printDoc:enabled')
+        assert p.evaluate('window.printed')
+        assert p.locator('.doc-print canvas').evaluate('c=>c.height>c.width')
+        p.emulate_media(media='print')
+        assert not p.locator('main').is_visible()
+        assert not p.locator('dialog').is_visible()
+        assert p.locator('.doc-print canvas').is_visible()
+        p.emulate_media(media='screen')
+        click('Close')
         assert not external
         print('Image and PDF review passed offline')
         browser.close()

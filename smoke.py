@@ -269,7 +269,19 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     click(filename)
     assert p.get_by_text('Download file').get_attribute('download')==filename
     assert p.locator('dialog img').evaluate('async e=>{await e.decode();return e.naturalWidth>0}')
+    p.wait_for_selector('#zoomIn:enabled')
+    for _ in range(5):
+        click('Zoom in')
+    assert p.locator('.doc-window').evaluate('e=>e.scrollWidth>e.clientWidth && e.scrollHeight>e.clientHeight')
+    click('Rotate right')
+    assert '90deg' in p.locator('.doc-sheet img').evaluate('e=>e.style.transform')
+    click('Fit')
+    assert p.inner_text('#zoomValue')=='100%'
+    p.evaluate('window.print=()=>{window.printed=document.querySelectorAll(".doc-print canvas").length}')
+    click('Print')
+    assert p.evaluate('window.printed')==1
     click('Close')
+    p.wait_for_selector('.doc-print',state='detached')
     click('Email documents to manager')
     assert p.get_by_text('Open Outlook draft').is_disabled()
     assert p.input_value('#recipient')=='dms.mia.somalia@mssteam.net'

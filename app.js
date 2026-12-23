@@ -549,8 +549,10 @@ async function attach(id){
   document.getElementById('visit-'+id)?.scrollIntoView()
   if(!reviewUploads(id,1))notice(db.demo?'Attached temporarily in this tab':'Document saved')
 }
-let docUrl
+let docUrl,disposeViewer
 function releaseDoc(){
+  disposeViewer?.()
+  disposeViewer=null
   if(docUrl){URL.revokeObjectURL(docUrl);docUrl=null}
 }
 // An upload can reopen the same dialog for review before the previous close event arrives.
@@ -567,9 +569,189 @@ async function viewDoc(id){
   if(!db)return
   releaseDoc()
   docUrl=URL.createObjectURL(new Blob([data],{type:docTypes[f.ext]}))
-  const preview=['jpg','jpeg','png','webp'].includes(f.ext)?'<img alt="Patient document" style="width:100%" src="'+docUrl+'">':
-    f.ext==='pdf'?'<iframe title="Patient document" style="width:100%;height:55vh;border:0" src="'+docUrl+'"></iframe>':'<p>Download to view in a compatible app.</p>'
-  modal('<h2>'+esc(f.category)+'</h2>'+preview+'<p>Downloaded copies are outside register protection.</p><div class="actions">'+btn('close','Close')+'<a download="'+esc(f.filename)+'" href="'+docUrl+'">Download file</a></div>')
+  const pdf=f.ext==='pdf'
+  const supported=pdf||['jpg','jpeg','png','webp'].includes(f.ext)
+  const preview=supported?
+    '<div class="doc-tools" role="group" aria-label="Document controls">'+
+    '<button id="zoomOut" aria-label="Zoom out">−</button><output id="zoomValue"></output><button id="zoomIn" aria-label="Zoom in">+</button>'+
+    '<button id="fitDoc">Fit</button><button id="turnLeft" title="Rotate left" aria-label="Rotate left">↶</button><button id="turnRight" title="Rotate right" aria-label="Rotate right">↷</button>'+
+    '<button id="printDoc" class="primary">Print</button></div>'+
+    '<div class="doc-tools" id="docPages" hidden><button id="prevDoc">Previous</button><output id="pageValue"></output><button id="nextDoc">Next</button><button id="printPage">Print page</button></div>'+
+    '<div class="doc-window" tabindex="0" aria-label="Scrollable document"><div class="doc-sheet"></div></div><p id="docStatus" role="status">Opening document…</p>':
+    '<p>Download this document to view and print it in a compatible app.</p>'
+  modal('<div class="doc-view"><div class="row"><h2>'+esc(f.category)+'</h2>'+btn('close','Close')+'</div>'+preview+
+    '<div class="doc-footer"><a download="'+esc(f.filename)+'" href="'+docUrl+'">Download file</a><small>Keep printed and downloaded copies secure.</small></div></div>')
+  dialog.scrollTop=0
+  if(supported)await documentViewer(data,pdf)
+}
+
+async function documentViewer(data,isPdf){
+  const panel=$('.doc-view'),box=$('.doc-window'),sheet=$('.doc-sheet'),status=$('#docStatus')
+  const active=()=>panel.isConnected&&dialog.open&&docUrl===url
+  const url=docUrl
+  const controls=panel.querySelectorAll('.doc-tools button')
+  const levels=[.25,.5,.75,1,1.25,1.5,2,3,4,6,8]
+  let task,pdf,source,page=1,angle=0,level=3,busy=true
+  const printRoot=document.createElement('div')
+  printRoot.className='doc-print'
+  const clearPrint=()=>printRoot.remove()
+  const observer=new ResizeObserver(()=>layout())
+  disposeViewer=()=>{
+    observer.disconnect()
+    window.removeEventListener('afterprint',clearPrint)
+    window.removeEventListener('keydown',shortcut)
+    clearPrint()
+    task?.destroy()
+    sheet.replaceChildren()
+  }
+  function enable(ready){
+    busy=!ready
+    controls.forEach(b=>b.disabled=busy)
+    $('#prevDoc').disabled=busy||page===1
+    $('#nextDoc').disabled=busy||page===pdf?.numPages
+    $('#zoomOut').disabled=busy||level===0
+    $('#zoomIn').disabled=busy||level===levels.length-1
+  }
+  function layout(reset=false){
+    if(!source||!active())return
+    const x=(box.scrollLeft+box.clientWidth/2)/box.scrollWidth
+    const y=(box.scrollTop+box.clientHeight/2)/box.scrollHeight
+    const w=source.naturalWidth||source.width,h=source.naturalHeight||source.height
+    const [rw,rh]=angle%180?[h,w]:[w,h]
+    const scale=Math.min(box.clientWidth/rw,box.clientHeight/rh)*levels[level]
+    sheet.style.width=rw*scale+'px'
+    sheet.style.height=rh*scale+'px'
+    source.style.width=w*scale+'px'
+    source.style.height=h*scale+'px'
+    source.style.transform='translate(-50%, -50%) rotate('+angle+'deg)'
+    box.scrollLeft=reset?0:x*box.scrollWidth-box.clientWidth/2
+    box.scrollTop=reset?0:y*box.scrollHeight-box.clientHeight/2
+    $('#zoomValue').textContent=Math.round(levels[level]*100)+'%'
+    enable(!busy)
+  }
+  async function renderPage(n,size,rotation=0){
+    const p=await pdf.getPage(n)
+    const original=p.getViewport({scale:1})
+    const viewport=p.getViewport({scale:size/Math.max(original.width,original.height),rotation:(p.rotate+rotation)%360})
+    const canvas=document.createElement('canvas')
+    canvas.width=Math.ceil(viewport.width)
+    canvas.height=Math.ceil(viewport.height)
+    canvas.setAttribute('aria-label','Document page '+n)
+    try{
+      await p.render({canvasContext:canvas.getContext('2d'),viewport}).promise
+      return canvas
+    }finally{p.cleanup()}
+  }
+  async function show(n){
+    enable(false)
+    status.textContent='Opening document…'
+    try{
+      let next
+      if(pdf)next=await renderPage(n,2600)
+      else{
+        next=new Image()
+        next.alt='Patient document'
+        next.src=url
+        await next.decode()
+      }
+      if(!active())return
+      page=n
+      source=next
+      sheet.replaceChildren(source)
+      if(pdf)$('#pageValue').textContent=page+' / '+pdf.numPages
+      status.textContent=''
+      enable(true)
+      layout(true)
+    }catch{
+      if(!active())return
+      status.textContent='Unable to preview this page. Download the original to open it in a compatible viewer.'
+      if(source)enable(true)
+    }
+  }
+  // Print complete rotated pages independently of the visible crop and register UI.
+  async function print(all){
+    if(busy||!active())return
+    enable(false)
+    printRoot.replaceChildren()
+    try{
+      const count=all&&pdf?pdf.numPages:1
+      if(count>30)throw Error('large')
+      const size=Math.min(2600,Math.floor(Math.sqrt(40000000/count)))
+      for(let i=1;i<=count;i++){
+        status.textContent='Preparing page '+i+' of '+count+'…'
+        let canvas
+        if(pdf)canvas=await renderPage(all?i:page,size,angle)
+        else{
+          const w=source.naturalWidth,h=source.naturalHeight
+          const scale=Math.min(1,4000/Math.max(w,h))
+          canvas=document.createElement('canvas')
+          canvas.width=Math.ceil((angle%180?h:w)*scale)
+          canvas.height=Math.ceil((angle%180?w:h)*scale)
+          const ctx=canvas.getContext('2d')
+          ctx.translate(canvas.width/2,canvas.height/2)
+          ctx.rotate(angle*Math.PI/180)
+          ctx.drawImage(source,-w*scale/2,-h*scale/2,w*scale,h*scale)
+        }
+        if(!active())return
+        printRoot.append(canvas)
+      }
+      document.body.append(printRoot)
+      status.textContent=''
+      noteView('Requested document print',db.patients[patient]?.patientNumber)
+      window.print()
+    }catch(err){
+      if(active())status.textContent=err.message==='large'?'For PDFs over 30 pages, use Print page or download the original to print all pages.':'Unable to print. Download the original and print from a compatible viewer.'
+    }finally{
+      if(active())enable(true)
+    }
+  }
+  function shortcut(e){
+    if(active()&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='p'){
+      e.preventDefault()
+      print(true)
+    }
+  }
+  window.addEventListener('keydown',shortcut)
+  window.addEventListener('afterprint',clearPrint)
+  $('#printDoc').onclick=()=>print(true)
+  $('#printPage').onclick=()=>print(false)
+  $('#prevDoc').onclick=()=>show(page-1)
+  $('#nextDoc').onclick=()=>show(page+1)
+  $('#zoomIn').onclick=()=>{level++;layout()}
+  $('#zoomOut').onclick=()=>{level--;layout()}
+  $('#fitDoc').onclick=()=>{level=3;layout(true)}
+  $('#turnLeft').onclick=()=>{angle=(angle+270)%360;layout(true)}
+  $('#turnRight').onclick=()=>{angle=(angle+90)%360;layout(true)}
+  // Touch screens use native scrolling. Mouse users can also drag the sheet.
+  sheet.onpointerdown=e=>{
+    if(e.pointerType!=='mouse'||e.button!==0)return
+    e.preventDefault()
+    sheet.setPointerCapture(e.pointerId)
+    const x=box.scrollLeft+e.clientX,y=box.scrollTop+e.clientY
+    sheet.onpointermove=move=>{
+      if(move.pointerId===e.pointerId)box.scrollTo(x-move.clientX,y-move.clientY)
+    }
+  }
+  sheet.onlostpointercapture=()=>{sheet.onpointermove=null}
+  observer.observe(box)
+  enable(false)
+  if(isPdf){
+    try{
+      const reader=await import('/ocr/pdf.min.mjs')
+      reader.GlobalWorkerOptions.workerSrc='/ocr/pdf.worker.min.mjs'
+      const bytes=new Uint8Array(await data.arrayBuffer())
+      if(!active())return
+      task=reader.getDocument({data:bytes,isEvalSupported:false,useWasm:false})
+      pdf=await task.promise
+      if(!active())return
+      $('#docPages').hidden=pdf.numPages===1
+      if(pdf.numPages>1)$('#printDoc').textContent='Print all'
+    }catch{
+      if(active())status.textContent='Unable to preview this PDF. Download it to open and print in a compatible viewer.'
+      return
+    }
+  }
+  await show(1)
 }
 
 function ageToday(dob,asOf=today()){
@@ -1036,7 +1218,7 @@ function userManual(selected='',opened=[]){
       'In Differential diagnosis, type a name or ICD-10 code. Select the name alone or choose Include to record its code too. Start another line for another diagnosis. This is a limited list. Verify codes against your clinic’s coding standard.',
       'If a diagnosis is missing, type its name. Checked names become searchable by all staff when the visit is saved. Untick any wording meant only for this visit. Keep patient details in Additional comments.'],
     ['Laboratory and radiology','Select the tests performed or mark None when no tests were done. For radiology, select X-ray or ultrasound before choosing the area.','Upload lab results in the laboratory section. Compare extracted values and units against the original, correct any errors and confirm. Put repeat reports from the same day in order.'],
-    ['Upload and send documents','Check the company requirements above. Open the correct visit, choose Add document and select the document type and file. Check that every page is legible and belongs to the patient.','Select the files for the manager. Check the recipient and ROMIF before sending. If the app warns that ROMIF is missing, verify whether you may proceed. Check the Outlook draft before sending. The manual does not send files automatically.'],
+    ['Upload and send documents','Check the company requirements above. Open the correct visit, choose Add document and select the document type and file. Check that every page is legible and belongs to the patient. Open the filename to zoom, scroll, rotate or print an image or PDF. Fit shows the full page. Rotation applies to the printout and leaves the saved original unchanged.','Select the files for the manager. Check the recipient and ROMIF before sending. If the app warns that ROMIF is missing, verify whether you may proceed. Check the Outlook draft before sending. The manual does not send files automatically.'],
     ['Correct a saved record','Open the visit, choose Edit and enter the correction. Explain the reason before saving. The audit records who made the change and the original and revised values.','Check incomplete records on the main page. Use the link to open the visit and fill in the missing details.'],
     ['Daily SITREP and statistics','Open the daily SITREP on the register. Check medical and dental totals and follow-ups. Enter the morning and evening fridge and logger temperatures for medication and bloods. Review the email before sending.','Use the report archive for earlier days. Open Statistics to filter activity by date or company and compare months.','In Statistics, open Symptoms or Diagnoses. Choose a term to review monthly visits and recorded medication quantities. Each visit counts once per term. Avoid adding totals across terms or combining prescribed and used amounts. Check unmatched visits and stock on hand before ordering.','For stock planning, choose Statistics → Medications. Select a date range or the last 3, 6 or 12 complete months. Search by medicine or unit and open a row for monthly quantities and totals. Each average includes months without recorded quantities. Check for gaps in coverage and keep used and prescribed amounts separate.'],
     ['Company records and staff access','Use Companies to find patients by employer. Managers and admins can open company details, maintain contacts, archive or restore companies and delete unused companies. Anyone can edit the document requirements above.','Use your own PIN. Choose Switch staff when handing over the PC or Lock when stepping away. Managers and admins can review activity in the audit.']
