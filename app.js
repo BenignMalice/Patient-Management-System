@@ -457,14 +457,14 @@ async function draftEmail(){
 }
 
 const uploadKinds={
-  patient:'Patient details',romif:'ROMIF',notes:'Examination notes',report:'Medical Report',treatment:'Treatment',
+  patient:'Patient details',romif:'ROMIF',notes:'Examination notes',report:'Medical Report',
   lab:'Laboratory results',imaging:'Radiology report',admission:'Admission',surgery:'Surgery',
   medevac:'Medevac',other:'Other',follow:'Follow-up'
 }
 const fileAccept='.pdf,.docx,.heic,.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp,image/heic,application/pdf'
 function fileSlot(key,visit){
   const category=uploadKinds[key]
-  const saved=visit?filesFor(visit).filter(f=>f.category===category||(key==='report'&&f.category==='Doctor report')):[]
+  const saved=visit?filesFor(visit).filter(f=>f.category===category||(key==='notes'&&f.category==='Treatment')||(key==='report'&&f.category==='Doctor report')):[]
   return `<div class="file-slot" data-kind="${key}">
     ${btn('chooseFiles','＋ Upload '+(key==='romif'?category:category.toLowerCase()),key,'link')}
     <input type="file" multiple hidden accept="${fileAccept}" aria-label="${category} files">
@@ -1487,7 +1487,7 @@ function form(pid='',eid='',fid='',prefill=null){
     grid(slot('patient'),slot('romif'))+'<div id="similar"></div></section><section><h2>Visit</h2><p id="number"></p>'+
     grid(f('date',null,'date',true),f('arrival'),f('discharge'),f('kind',kinds,'select',true),f('priority',['1','2','3','4']))+
     grid(withFiles(complaint,'notes'),withFiles(clinicalField(false,f('diagnosis',null,'area')),'report'))+
-    grid(withFiles(treatmentField(values),'treatment'))+
+    grid(treatmentField(values))+
     grid(pick('consultant'),pick('nurse'))+'</section><section><h2>Investigations & disposition</h2>'+
     grid(exam('lab'),exam('imaging'))+grid(...['admission','surgery','medevac','stock'].map(k=>k==='stock'?f(k,['Yes','No','N/A']):withFiles(f(k,['Yes','No','N/A']),k)))+
     grid(withFiles(f('comments',null,'area'),'other'))+'</section><section><h2>Follow-up</h2>'+

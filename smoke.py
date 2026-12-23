@@ -67,6 +67,8 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     assert p.input_value('[name=firstName]')=='Mohammed'
     assert p.input_value('[name=email]')=='test@example.org'
     fill('phone','+44 0123')
+    assert p.locator('.file-slot[data-kind=treatment]').count()==0
+    assert p.locator('.file-slot[data-kind=notes]').count()==1
     upload_section('ROMIF')
     upload_section('laboratory results')
     assert p.locator('#slsNumber').is_visible()
@@ -259,6 +261,8 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     assert p.input_value('dialog select')=='Laboratory results'
     p.locator('dialog').get_by_text('Cancel',exact=True).click()
     click('＋ Add document')
+    assert p.input_value('dialog select')=='Examination notes'
+    assert 'Treatment' not in p.locator('dialog select option').all_text_contents()
     p.set_input_files('#attachment',dict(name='test.png',mimeType='image/png',buffer=p.screenshot()))
     click('Save document')
     filename='Mohammed Van Holt - MSS20261222.01RD - Examination Notes.png'

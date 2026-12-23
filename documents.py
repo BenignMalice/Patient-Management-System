@@ -9,7 +9,7 @@ from register import require
 
 LIMIT=15*1024*1024
 BATCH_LIMIT=4*LIMIT
-CATEGORIES=('Patient details','ROMIF','Treatment','Admission','Surgery','Medevac','Follow-up','Examination notes','Doctor report','Medical Report','Laboratory results','Radiology report','Other')
+CATEGORIES=('Patient details','ROMIF','Admission','Surgery','Medevac','Follow-up','Examination notes','Doctor report','Medical Report','Laboratory results','Radiology report','Other')
 
 def identify(data):
     if data.startswith(b'\xff\xd8\xff'):
