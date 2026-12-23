@@ -370,3 +370,9 @@ dialog:has(.lab-review){width:min(1210px,96%)}
 #companyAlerts article{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;overflow-wrap:anywhere;padding:10px 0}
 #companyAlerts article+article{border-top:1px solid #ebd9af}
 #companyAlerts button{color:var(--green)}
+
+#manualTopics>label{margin:18px 0 12px}
+#manualTopics ol{max-width:76ch;line-height:1.55;padding-left:1.6em;margin-bottom:0}
+#manualTopics li+li{margin-top:10px}
+#manualTopics li::marker{color:#106b64;font-weight:700}
+#managerGuide{border-top:4px solid #158279}

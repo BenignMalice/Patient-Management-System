@@ -65,6 +65,17 @@ with ExitStack() as stack:
         p.select_option('#companyChoice','CTG')
         p.fill('[name=date]',date)
         p.fill('[name=complaint]','Example')
+    click(b,'User manual')
+    assert b.locator('#managerGuide details').count()==10
+    b.fill('#topicSearch','backup onedrive')
+    assert b.locator('#manualTopics details:visible').count()==1
+    b.click('#managerGuide details:visible summary')
+    assert 'Back up now' in b.inner_text('#managerGuide')
+    b.fill('#topicSearch','zzzznoresult')
+    assert b.is_visible('#noTopics')
+    b.fill('#topicSearch','')
+    assert b.locator('#manualTopics details:visible').count()==17
+    click(b,'Patient register')
     assert 'Manager' in b.inner_text('#connection')
     entry(b,'Demo','2025-12-15')
     click(b,'Save visit')
@@ -186,6 +197,8 @@ with ExitStack() as stack:
     assert not a.locator('.company-info,[data-act=addCompany]').count()
     assert 'Quarterly' not in a.inner_text('main')
     click(a,'User manual')
+    assert not a.locator('#managerGuide').count()
+    assert a.locator('#manualTopics details').count()==7
     a.select_option('#guideCompany','SLS')
     assert 'referral' in a.inner_text('#guideText')
     click(a,'Edit requirements')

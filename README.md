@@ -92,6 +92,8 @@ The main page shows the computer’s local date (22 December 2026) and a live 24
 
 Choose **User manual** in the navigation bar for step-by-step guidance. Under **Document requirements**, choose a company and select **Edit requirements**. Any signed-in staff member can save these instructions. The audit records the author and the original and updated text. Keep patient information out of shared instructions. On the visit form, select a company and expand **Document requirements** to check saved instructions without leaving the form.
 
+Managers and admins see the **Manager and admin guide** below the company instructions. Open a topic for numbered steps. **Find a topic** searches the headings and instructions in both the management and general sections. Try “reset PIN”, “monthly comparison” or “OneDrive”. Clear the search to see all topics again. Staff see only the general topics and shared document requirements.
+
 For SLS, the initial instructions say to scan the documents after the visit and send them to the project manager, who forwards them to the client. If the patient needs a referral, prepare a medical report and send it to the client. These instructions can be updated. They do not trigger automatic emails.
 
 ### Company directory

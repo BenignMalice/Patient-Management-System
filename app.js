@@ -942,10 +942,72 @@ function userManual(selected='',opened=[]){
     ['Daily SITREP and statistics','Open the daily SITREP on the register. Check medical and dental totals and follow-ups. Enter the morning and evening fridge and logger temperatures for medication and bloods. Review the email before sending.','Use the report archive for earlier days. Open Statistics to filter activity by date or company and compare months.'],
     ['Company records and staff access','Use Companies to find patients by employer. Managers and admins can open company details, maintain contacts, archive or restore companies and delete unused companies. Anyone can edit the document requirements above.','Use your own PIN. Choose Switch staff when handing over the PC or Lock when stepping away. Managers and admins can review activity in the audit.']
   ]
+  const management=canManageCompanies()?[
+    ['Daily review and handover',
+      'On Patient register, review company alerts and incomplete files. Open each missing item and check it against the source record. Check Calendar for follow-ups due today.',
+      'In Today’s SITREP, check the separate medical and dental totals. Follow-ups are already included in each total. Check AM and PM fridge and logger readings for medication and bloods.',
+      'Choose Email SITREP, review the date, readings and recipient, then send the draft in Outlook. Use Search archive to check an earlier day. Hand over unresolved items and choose Switch staff.'],
+    ['Complete a new company profile',
+      'Choose Complete company details on the register alert. Save an office or contact phone number or email to clear the alert. Saving only a name or document instructions leaves it open.',
+      'In Companies, expand the company and choose Edit company. Check the full name and billing address. Use ＋ Add contact for each person and tick Manager, Reports or Invoices as applicable. Choose Save company.',
+      'These roles identify recipients for reference. They do not change automatic email addresses. To retire a company with visits, choose Archive. To reactivate it, filter by Archived and choose Restore. Only unused companies can be deleted.'],
+    ['Check document requirements and referrals',
+      'Select the company at the top of this manual. Verify its current instructions and authorised recipients before sharing records. Any staff member can edit requirements. Review changes in Activity audit.',
+      'Match each attachment to the patient, MSS number and visit date. Check the scans are legible, the required reports are present and any ROMIF omission is authorised.',
+      'If the instructions require the project manager to forward records, verify the client address and use the approved secure channel. Check whether a referral requires a separate medical report. Forwarding to the client is a manual step.'],
+    ['Add staff, reset a PIN or remove access',
+      'Open Staff access → Add staff member. Enter the person’s display name, choose Staff, enter a unique four-digit PIN twice and select Save PIN. Each person should use their own account.',
+      'Verify the person’s identity before using Reset PIN. Choose Disable when someone leaves. This revokes access and retains their audit history. Use Enable with new PIN to restore access.',
+      'Only an admin can create, disable or reset a Manager account. Use Change PIN for your own PIN. The Windows app has no built-in recovery for a forgotten administrator PIN.'],
+    ['Investigate a change in Activity audit',
+      'Open Activity audit. Enter a patient name, PAT or MSS number, staff name or company and choose Search activity. Check the time, desk, user and action.',
+      'For a corrected visit, compare Original and Changed to for each field and read the reason. Check the MSS number and visit date because follow-ups share the same MSS number.',
+      'If a correction is needed, verify it against the source, open the visit and choose Edit. Explain the correction when saving. Keep the audit private and lock the screen when finished.'],
+    ['Compare months and prepare annual figures',
+      'In Statistics, set the company or other filters. Under Monthly comparison, select Baseline month and Comparison month. Change shows the comparison count minus the baseline.',
+      'For Yearly & custom, select the activity and choose Calendar year, Last 12 months or Choose months. Tick individual months and switch years to include more. Each month is compared with the same month a year earlier.',
+      'Check for incomplete months and missing records before reporting a trend. A dash in Change % means the earlier count was zero. Unique patients count once across the selected period, so monthly counts may not add up to the total.'],
+    ['Resolve a missing medication email',
+      'Check the visit for missing details and confirm that medications and quantities were entered under Medications. Free-text notes alone do not trigger a summary. Changes after submission produce numbered updates with the edit reason.',
+      'If Check medication emails appears, open the item. Match the MSS number, date and update reference against the clinic PC’s Outlook Outbox and Sent Items.',
+      'Choose Mark submitted only if you verified that Outlook accepted the message. Use Retry email only after confirming it was never submitted. If unsure, investigate before retrying to avoid duplicates. Check for delivery failures separately.'],
+    ['Link duplicate patient files safely',
+      'Verify identity using multiple details such as date of birth and contact information. A similar name alone is insufficient. If uncertain, keep the files separate.',
+      'Open the file whose PAT number and personal details should remain. Choose Link another file, find the duplicate and check both histories. Enter the reason and confirm only when certain.',
+      'The visits move to the retained file. The old PAT number stays searchable. Linking cannot be undone in the app.'],
+    ['Check OneDrive backups on Windows',
+      'Open Backups or Backup alert. Verify the clinic PC’s approved OneDrive destination, last local backup time and filename. Use Back up now if needed.',
+      'Check OneDrive sync separately. A local copy may still be waiting to upload. If the register will be closed, run Enable hourly backups.cmd once under the clinic Windows account to schedule backups.',
+      'If backups fail, check the destination, free space and OneDrive status. Ask IT for help before restoring. Keep the original Windows profile and live register intact.'],
+    ['Connect the manager PC or recover from a Wi-Fi interruption',
+      'For paired PCs, run Start clinic host.cmd on the clinic PC and Connect manager.cmd on the manager PC. Keep the host running. Start Register.cmd opens a standalone register, which does not synchronise separate databases.',
+      'Check the connection time. Close open dialogs or leave a filter field to allow refresh. If the same patient was edited elsewhere, review your draft before reopening the saved record.',
+      'If disconnected, pause data entry. Reconnect and check the latest visit and MSS number before retrying a save. There is no offline queue. Outlook drafts open on the initiating PC. The clinic PC handles follow-up appointments, medication emails and backups.']
+  ]:[]
+  let index=0
+  const topicList=items=>items.map(([title,...steps])=>
+    '<details '+(opened.includes(index++)?'open':'')+'><summary>'+esc(title)+'</summary><ol>'+
+    steps.map(step=>'<li>'+esc(step)+'</li>').join('')+'</ol></details>').join('')
   page(head('User manual')+'<section class="manual"><h2>Document requirements</h2>'+
     (names.length?'<label>Company<select id="guideCompany">'+groups+'</select></label><div id="guideText" class="guide-text"></div><button type="button" id="editGuide">Edit requirements</button>':'<p>Add a company to record its requirements.</p>')+
-    '</section><section id="manualTopics" class="manual"><h2>Using the register</h2>'+
-    topics.map(([title,...steps],i)=>'<details '+(opened.includes(i)?'open':'')+'><summary>'+esc(title)+'</summary>'+steps.map(step=>'<p>'+esc(step)+'</p>').join('')+'</details>').join('')+'</section>','manual')
+    '</section><div id="manualTopics"><label>Find a topic<input type="search" id="topicSearch" placeholder="Search the manual" autocomplete="off"></label>'+
+    '<p id="noTopics" role="status" hidden>No matching topics. Try a different word.</p>'+
+    (management.length?'<section id="managerGuide" class="manual"><h2>Manager and admin guide</h2>'+
+      (db.practice||db.demo?'<p>Outlook, backup and shared PC instructions describe the live Windows app.</p>':'')+topicList(management)+'</section>':'')+
+    '<section class="manual"><h2>Using the register</h2>'+topicList(topics)+'</section></div>','manual')
+  const search=$('#topicSearch')
+  search.oninput=()=>{
+    const terms=search.value.trim().toLowerCase().split(/\s+/)
+    const groups=main.querySelectorAll('#manualTopics section')
+    for(const group of groups){
+      for(const item of group.querySelectorAll('details')){
+        const content=item.textContent.toLowerCase()
+        item.hidden=!terms.every(term=>content.includes(term))
+      }
+      group.hidden=!group.querySelector('details:not([hidden])')
+    }
+    $('#noTopics').hidden=[...groups].some(group=>!group.hidden)
+  }
   const select=$('#guideCompany')
   if(!select)return
   if(names.includes(selected))select.value=selected
@@ -1647,7 +1709,7 @@ async function liveRequest(action){
 }
 function repaint(){
   const y=scrollY
-  const filter=$('#companyFilter')||$('#search')||$('#reportSearch')
+  const filter=$('#topicSearch')||$('#companyFilter')||$('#search')||$('#reportSearch')
   const q=filter?.value
   const date=$('#reportDate')?.value
   if($('#daily'))home()
