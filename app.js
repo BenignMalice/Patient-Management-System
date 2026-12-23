@@ -740,60 +740,158 @@ function field(k,value='',options=null,type='text',required=false,title=labels[k
   return '<label>'+title+(required?' *':'')+input+'</label>'
 }
 const cleanCompany=s=>s.trim().replace(/\s+/g,' ')
+const companyKey=s=>cleanCompany(s).toLowerCase()
+const canManageCompanies=()=>['Admin','Manager'].includes(operator.role)
+const profileFor=name=>Object.hasOwn(db.companyProfiles||{},name)?db.companyProfiles[name]:{}
+const contactRoles=['Manager','Reports','Invoices']
 function companyNames(){
   const companies=new Map()
-  for(const name of ['SLS','DOS','CTG',...(db.companies||[]),...db.visits.map(v=>v.company)]){
-    const label=cleanCompany(name),key=label.toLowerCase()
+  for(const name of [...(db.companies??['SLS','DOS','CTG']),...db.visits.map(v=>v.company)]){
+    const label=cleanCompany(name),key=companyKey(name)
     if(label&&!companies.has(key))companies.set(key,label)
   }
   return companies
 }
-function companyDirectory(){
-  const names=companyNames()
-  const groups=new Map()
+function companyInfo(name,used){
+  if(!name)return ''
+  const p=profileFor(name),contacts=p.contacts||[]
+  const line=(label,text)=>text?'<p><b>'+label+'</b> · '+esc(text)+'</p>':''
+  const recipients=role=>contacts.filter(c=>c.roles.includes(role)).map(c=>
+    [c.name,c.email||c.phone].filter(Boolean).join(' · ')).join('\n')||'Not recorded'
+  return '<div class="company-info">'+line('Full name',p.fullName)+line('Office',[p.phone,p.email].filter(Boolean).join(' · '))+
+    line('Billing address',p.address)+line('Managers',recipients('Manager'))+
+    line('Send reports to',recipients('Reports'))+line('Send invoices to',recipients('Invoices'))+
+    line('Instructions',p.notes)+
+    (contacts.length?'<h3>Contacts</h3>'+contacts.map(c=>'<article><div><b>'+esc(c.name||c.title||'Contact')+'</b> '+
+      (c.name?esc(c.title):'')+'<br>'+esc([c.phone,c.email].filter(Boolean).join(' · '))+'</div><div>'+c.roles.map(role=>tag(role)).join(' ')+'</div></article>').join(''):'')+
+    (canManageCompanies()?'<div class="actions">'+btn('editCompany','Edit company',name)+
+      (p.archived?btn('restoreCompany','Restore',name):btn('archiveCompany','Archive',name))+
+      (used?'':btn('deleteCompany','Delete company',name))+'</div>':'')+'</div>'
+}
+function companyDirectory(focus='',mode='active',query=''){
+  const names=companyNames(),groups=new Map()
+  for(const [key,name] of names)groups.set(key,{name,people:new Map()})
   for(const visit of sorted(db.visits)){
-    const key=cleanCompany(visit.company).toLowerCase()
-    if(!groups.has(key))groups.set(key,{name:names.get(key)||'Unassigned',people:new Map()})
+    const key=companyKey(visit.company)
+    if(!groups.has(key))groups.set(key,{name:'',people:new Map()})
     const {people}=groups.get(key)
     if(!people.has(visit.pid))people.set(visit.pid,{id:visit.pid,last:visit.date,count:0})
     people.get(visit.pid).count++
   }
   const companies=[...groups.values()].sort((a,b)=>a.name.localeCompare(b.name))
-  page(head('Companies')+`
-    <section class="directory">
-      <label>Find a company<input id="companyFilter" type="search" autocomplete="off" placeholder="Company name"></label>
-      <p>Each patient appears once per company recorded in their visits. Select a name for their full history.</p>
-      ${companies.map(({name,people})=>`<details><summary>${esc(name)} <span class="tag">${people.size} ${people.size===1?'patient':'patients'}</span></summary><div></div></details>`).join('')}
-      <p id="noCompanies" ${companies.length?'hidden':''}>${companies.length?'No matching companies.':'Companies will appear after the first visit is saved.'}</p>
-    </section>`,'companies')
+  page(head('Companies',canManageCompanies()?btn('addCompany','＋ Add company','','primary'):'')+
+    '<section class="directory">'+grid('<label>Find a company<input id="companyFilter" type="search" autocomplete="off" placeholder="Company or contact"></label>',
+    '<label>Status<select id="companyStatus"><option value="active">Active</option><option value="archived">Archived</option><option value="all">All companies</option></select></label>')+
+    '<p>Open a company to view contacts and patient files. Report and invoice recipients are for reference only.</p>'+
+    companies.map(({name,people})=>'<details><summary>'+esc(name||'Unassigned')+' '+
+      tag(people.size+(people.size===1?' patient':' patients'))+(profileFor(name).archived?tag('Archived',true):'')+'</summary><div></div></details>').join('')+
+    '<p id="noCompanies" hidden>No matching companies.</p></section>','companies')
   const rows=main.querySelectorAll('.directory details')
   rows.forEach((row,index)=>{
+    const {name,people}=companies[index]
     row.ontoggle=()=>{
       const list=row.querySelector('div')
       if(!row.open||list.childElementCount)return
-      const people=[...companies[index].people.values()]
-      people.sort((a,b)=>db.patients[a.id].name.localeCompare(db.patients[b.id].name))
-      list.innerHTML=people.map(({id,last,count})=>{
+      const patients=[...people.values()].sort((a,b)=>db.patients[a.id].name.localeCompare(db.patients[b.id].name))
+      list.innerHTML=companyInfo(name,people.size)+patients.map(({id,last,count})=>{
         const p=db.patients[id]
         return `<article><div>${btn('patient',p.name,id,'link')} <small>${esc(p.patientNumber)}</small></div>
           <small>${count} ${count===1?'visit':'visits'} · Last visit ${esc(displayDate(last))}</small></article>`
       }).join('')
     }
+    if(focus&&name===focus){row.open=true;row.scrollIntoView({block:'nearest'})}
   })
-  $('#companyFilter').oninput=e=>{
-    const q=cleanCompany(e.target.value).toLowerCase()
-    rows.forEach((row,i)=>row.hidden=!companies[i].name.toLowerCase().includes(q))
+  const search=$('#companyFilter'),status=$('#companyStatus')
+  status.value=mode
+  search.value=query
+  function filter(){
+    const q=companyKey(search.value)
+    rows.forEach((row,i)=>{
+      const name=companies[i].name,p=profileFor(name)
+      const terms=[name||'Unassigned',p.fullName,p.phone,p.email,...(p.contacts||[]).flatMap(c=>[c.name,c.title,c.phone,c.email])]
+      row.hidden=(status.value!=='all'&&status.value!==(p.archived?'archived':'active'))||!companyKey(terms.join(' ')).includes(q)
+    })
     $('#noCompanies').hidden=!!main.querySelector('.directory details:not([hidden])')
   }
+  search.oninput=status.onchange=filter
+  filter()
 }
-function companyField(value=''){
+function contactInput(label,key,value='',type='text'){
+  return '<label>'+label+'<input type="'+type+'" data-company-key="'+key+'" maxlength="160" value="'+esc(value)+'"></label>'
+}
+function companyEditor(name=''){
+  if(!canManageCompanies())return
+  const p=profileFor(name),used=name&&db.visits.some(v=>companyKey(v.company)===companyKey(name))
+  const area=(label,key,max)=>'<label>'+label+'<textarea data-company-key="'+key+'" maxlength="'+max+'">'+esc(p[key])+'</textarea></label>'
+  modal('<div id="companyEditor"><h2>'+(name?'Edit company':'Add company')+'</h2>'+
+    grid(contactInput('Company name / register code *','name',name),contactInput('Full company name','fullName',p.fullName))+
+    (used?'<small>The register name stays fixed to preserve visit history. You can change the full company name.</small>':'')+
+    grid(contactInput('Office phone','phone',p.phone,'tel'),contactInput('Office email','email',p.email,'email'))+
+    area('Billing address','address',1000)+'<h3>Contacts</h3><small>Tick each person’s responsibilities. These details are visible to all staff and do not change automatic emails.</small>'+
+    '<div id="companyContacts"></div><button id="appendContact" type="button">＋ Add contact</button>'+
+    area('Report, invoice and other instructions','notes',3000)+
+    '<div class="actions">'+btn('close','Cancel')+'<button id="saveCompany" class="primary" type="button">Save company</button></div></div>')
+  dialog.scrollTop=0
+  const editor=$('#companyEditor'),code=editor.querySelector('[data-company-key=name]')
+  code.required=true
+  code.readOnly=!!used
+  function add(c={}){
+    const block=document.createElement('fieldset')
+    block.innerHTML='<legend>Contact</legend>'+grid(contactInput('Contact name','name',c.name),contactInput('Job title','title',c.title),
+      contactInput('Phone','phone',c.phone,'tel'),contactInput('Email','email',c.email,'email'))+
+      '<div class="contact-roles">'+contactRoles.map(role=>'<label><input type="checkbox" value="'+role+'" '+(c.roles?.includes(role)?'checked':'')+'>'+role+'</label>').join('')+
+      '</div><button type="button" class="link">Remove contact</button>'
+    $('#companyContacts').append(block)
+    block.querySelector('button').onclick=()=>block.remove()
+    return block
+  }
+  if(p.contacts?.length)p.contacts.forEach(add)
+  else add()
+  $('#appendContact').onclick=()=>add().querySelector('input').focus()
+  const read=el=>Object.fromEntries([...el.querySelectorAll('[data-company-key]')].filter(x=>x.closest('fieldset')===(el===editor?null:el)).map(x=>[x.dataset.companyKey,x.value.trim()]))
+  $('#saveCompany').onclick=async e=>{
+    const save=e.currentTarget
+    if([...editor.querySelectorAll('input,textarea')].some(x=>!x.reportValidity()))return
+    const contacts=[]
+    for(const block of editor.querySelectorAll('fieldset')){
+      const row=read(block)
+      const roles=[...block.querySelectorAll('input:checked')].map(x=>x.value)
+      if(!row.name&&!row.email&&!row.phone){
+        if(!row.title&&!roles.length)continue
+        block.querySelector('input').focus()
+        return fail(Error('Enter a name, phone or email for each contact.'))
+      }
+      contacts.push({...row,roles})
+    }
+    save.disabled=true
+    try{
+      const data=read(editor)
+      data.name=cleanCompany(data.name)
+      if(!data.name)throw Error('Enter a company name.')
+      if(['SLS','DOS','CTG'].includes(data.name.toUpperCase()))data.name=data.name.toUpperCase()
+      await saveCompany({...data,contacts,original:name,op:name?'edit':'create'})
+    }catch(err){fail(err)}finally{save.disabled=false}
+  }
+}
+async function changeCompany(op,name){
+  const question={archive:'Archive this company and hide it from new visits?',restore:'Restore this company to the active list?',delete:'Permanently delete this unused company and its contacts?'}
+  if(confirm(name+'\n'+question[op]))await saveCompany({op,original:name})
+}
+async function saveCompany(data){
+  if(!canManageCompanies())throw Error('Company changes are restricted.')
+  await api('company',JSON.stringify(data))
+  const name=data.name||data.original
+  companyDirectory(data.op==='delete'?'':name,profileFor(name).archived?'archived':'active')
+  notice({create:'Company added.',edit:'Company saved.',archive:'Company archived.',restore:'Company restored.',delete:'Company deleted.'}[data.op])
+}
+function companyField(value='',editing=false){
   const companies=companyNames()
-  const known=companies.get(cleanCompany(value).toLowerCase())
-  const options=[...companies.values()].sort((a,b)=>a.localeCompare(b))
+  const known=companies.get(companyKey(value))
+  const options=[...companies.values()].filter(x=>!profileFor(x).archived||(editing&&x===known)).sort((a,b)=>a.localeCompare(b))
   return `<div><label>Company *<select id="companyChoice" required>
     <option value="">Select company…</option>
-    <option value=" " ${value&&!known?'selected':''}>＋ Add new company</option>
-    ${options.map(x=>`<option value="${esc(x)}" ${known===x?'selected':''}>${esc(x)}</option>`).join('')}
+    ${canManageCompanies()?'<option value=" ">＋ Add new company</option>':''}
+    ${options.map(x=>`<option value="${esc(x)}" ${known===x?'selected':''}>${esc(x)}${profileFor(x).archived?' (archived)':''}</option>`).join('')}
     </select></label>
     <div id="companyEntry" hidden><label>New company name<input name="company" required value="${esc(known||value)}"></label>
     <small>Saving this visit adds the company to the list.</small></div></div>`
@@ -941,7 +1039,7 @@ function form(pid='',eid='',fid='',prefill=null){
     grid(f('firstName',null,'text',true),f('lastName'))+
     grid(field('dob',values.dob,null,'date',false,'Date of birth'),'<label>Age today (years)<input id="age" readonly placeholder="—"></label>',field('gender',['Male','Female'].includes(values.gender)?values.gender:'',['Male','Female'],'select',false,'Gender'))+
     grid(field('email',person?person.email:values.email,null,'email',false,'Email address'),field('phone',person?person.phone:values.phone,null,'tel',false,'Phone number'))+
-    grid(pick('country'),companyField(values.company),'<div id="slsNumber" hidden>'+field('employee',values.employee,null,'text',false,'SLS company number')+'</div>')+
+    grid(pick('country'),companyField(values.company,!!eid),'<div id="slsNumber" hidden>'+field('employee',values.employee,null,'text',false,'SLS company number')+'</div>')+
     grid(slot('patient'),slot('romif'))+'<div id="similar"></div></section><section><h2>Visit</h2><p id="number"></p>'+
     grid(f('date',null,'date',true),f('arrival'),f('discharge'),f('kind',kinds,'select',true),f('priority',['1','2','3','4']))+
     grid(withFiles(f('complaint',null,'area',true),'notes'),withFiles(f('diagnosis',null,'area'),'report'))+
@@ -981,7 +1079,7 @@ function form(pid='',eid='',fid='',prefill=null){
   }
   const choice=$('#companyChoice')
   function chooseCompany(changed){
-    const adding=choice.selectedIndex===1
+    const adding=choice.value===' '
     $('#companyEntry').hidden=!adding
     if(!adding)el.company.value=choice.value
     else if(changed){el.company.value='';el.company.focus()}
@@ -1022,7 +1120,7 @@ async function submitVisit(force=false,skipReminder=false){
   v.editReason=readReason('visitReason')
   v.company=cleanCompany(v.company)
   if(!v.company)throw Error('Enter a company name.')
-  const known=[...$('#companyChoice').options].slice(2).find(o=>o.value.toLowerCase()===v.company.toLowerCase())
+  const known=[...$('#companyChoice').options].slice(1).find(o=>o.value.toLowerCase()===v.company.toLowerCase())
   if(known)v.company=known.value
   if(isSLS(v.company)&&!v.employee?.trim()&&!skipReminder){
     modal('<h2>Missing SLS company number</h2><p>Please enter the patient’s SLS company number. If it is unavailable, you can save now and add it later by editing the visit.</p><div class="actions">'+btn('enterNumber','Enter company number','','primary')+btn('skipNumber','Save without number',force?'separate':'')+'</div>')
@@ -1348,6 +1446,9 @@ async function action(a,id){
     case 'reportDraft':await saveReport(id,true);break
     case 'home':home();break
     case 'companies':companyDirectory();break
+    case 'addCompany':companyEditor();break
+    case 'editCompany':companyEditor(id);break
+    case 'archiveCompany':case 'restoreCompany':case 'deleteCompany':await changeCompany(a.replace('Company',''),id);break
     case 'setup':setup();break
     case 'switch':case 'lock':await switchStaff();break
     case 'accounts':await staffAccounts();break
@@ -1458,7 +1559,7 @@ function repaint(){
   else if($('#calJump'))plannedCalendar()
   else if($('#companyFilter')){
     const opened=Array.from(main.querySelectorAll('details[open] summary'),x=>x.firstChild.textContent)
-    companyDirectory()
+    companyDirectory('', $('#companyStatus').value)
     for(const el of main.querySelectorAll('details summary'))if(opened.includes(el.firstChild.textContent))el.parentElement.open=true
   }else if($('#reportDate')){
     reportArchive()

@@ -37,7 +37,7 @@ class Access(TestCase):
                 self.call(action,sid)
         actor=self.call('save',staff)
         db=app.update(self.path,'load',b'',None)
-        visit=dict(name='Fictional',company='Example',country='',kind='Medical',date='2026-12-22',complaint='Private')
+        visit=dict(name='Fictional',company='CTG',country='',kind='Medical',date='2026-12-22',complaint='Private')
         result=app.update(self.path,'save',json.dumps(visit).encode(),str(db['version']),actor=actor)
         self.assertNotIn('Staff',json.dumps(result))
         audit=self.call('audit',manager,term='MSS20261222')['rows']
@@ -244,3 +244,44 @@ class Access(TestCase):
         with self.assertRaises(ValueError):
             write(2,[med])
         self.assertEqual(write(2,[])['medications'],[])
+
+    def test_company_permissions_and_history(self):
+        staff=self.create('Staff','0392')
+        manager=self.create('Manager','4251')
+        with self.assertRaises(access.Denied):
+            self.call('company',staff)
+        def write(sid,action='company',**data):
+            version=app.update(self.path,'load',b'',None)['version']
+            actor=self.call('save',sid)
+            return app.update(self.path,action,json.dumps(data).encode(),str(version),actor=actor)
+        visit=dict(name='Example',company='Test Group',country='',kind='Medical',date='2026-12-22',complaint='Test')
+        with self.assertRaises(ValueError):
+            write(staff,op='create',name='Test Group')
+        with self.assertRaises(ValueError):
+            write(staff,'save',**visit)
+        contact=dict(name='Office',email='office@example.test',roles=['Manager','Reports','Invoices'])
+        write(manager,op='create',name='Test Group',contacts=[contact])
+        with self.assertRaises(ValueError):
+            write(manager,op='create',name=' TEST   group ')
+        with self.assertRaises(ValueError):
+            write(manager,op='edit',original='Test Group',name='Test Group',email='broken')
+        db=write(staff,'save',**visit)
+        self.assertEqual(db['companyProfiles']['Test Group']['contacts'][0]['roles'],contact['roles'])
+        v=db['visits'][0]
+        write(self.owner,op='archive',original='Test Group')
+        with self.assertRaises(ValueError):
+            write(staff,'save',**visit)
+        with self.assertRaises(ValueError):
+            write(manager,op='delete',original='Test Group')
+        with self.assertRaises(ValueError):
+            write(manager,op='edit',original='Test Group',name='Other')
+        db=write(staff,'save',**dict(visit,id=v['id'],pid=v['pid'],complaint='Updated',editReason='Correction'))
+        self.assertEqual(db['visits'][0]['number'],v['number'])
+        write(manager,op='restore',original='Test Group')
+        write(staff,'save',**visit)
+        audit=self.call('audit',manager,term='Test Group')['rows']
+        self.assertIn('Archived company',[r['action'] for r in audit])
+        write(manager,op='create',name='Unused')
+        db=write(self.owner,op='delete',original='Unused')
+        self.assertNotIn('Unused',db['companyProfiles'])
+        self.assertNotIn('Unused',db['companies'])

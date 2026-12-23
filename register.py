@@ -56,7 +56,68 @@ def medication_entries(data,old):
                     'Enter a positive medication quantity.')
     return rows
 
-def save(db, a):
+def company_key(value):
+    return ' '.join(value.split()).casefold()
+
+def company_names(db):
+    names={}
+    for name in [*db.get('companies',['SLS','DOS','CTG']),*(v['company'] for v in db['visits'])]:
+        label=' '.join(name.split())
+        if label:names.setdefault(label.casefold(),label)
+    return names
+
+def company_edit(db,data):
+    """Keep visit company identifiers stable and store administrative details separately."""
+    def text(obj,key,limit=160):
+        value=obj.get(key,'')
+        require(isinstance(value,str) and len(value)<=limit,'Check the length of '+key+'.')
+        value=value.strip()
+        if key=='email':
+            require(not value or re.fullmatch(r'[^@\s;,]+@[^@\s;,]+',value),'Check the email address.')
+        return value
+
+    names=company_names(db)
+    profiles=db.setdefault('companyProfiles',{})
+    op=data.get('op')
+    require(op in ('create','edit','archive','restore','delete'),'Unknown company action.')
+    current=names.get(company_key(text(data,'original',1000)))
+    require((op=='create' and not current) or (op!='create' and current),'Select a valid company.')
+    used=current and any(company_key(v['company'])==company_key(current) for v in db['visits'])
+    before=profiles.get(current,{})
+    profile=dict(before)
+    name=current
+    if op in ('create','edit'):
+        name=' '.join(text(data,'name',1000).split())
+        require(name and name.isprintable(),'Enter a company name.')
+        require(not used or current==name,'Keep the register name for companies with visits. Edit the full name instead.')
+        require(names.get(company_key(name)) in (None,current),'That company already exists. Check archived companies too.')
+        if name.upper() in ('SLS','DOS','CTG'):name=name.upper()
+        contacts=data.get('contacts',[])
+        require(isinstance(contacts,list) and len(contacts)<=100,'Enter up to 100 contacts.')
+        profile.update(fullName=text(data,'fullName'),phone=text(data,'phone'),email=text(data,'email'),
+                       address=text(data,'address',1000),notes=text(data,'notes',3000),contacts=[])
+        for person in contacts:
+            require(isinstance(person,dict),'Check the company contact.')
+            row={k:text(person,k) for k in ('name','title','phone','email')}
+            roles=person.get('roles',[])
+            require(isinstance(roles,list) and all(r in ('Manager','Reports','Invoices') for r in roles),'Check contact roles.')
+            require(row['name'] or row['email'] or row['phone'],'Enter a name, email or phone for each contact.')
+            row['roles']=list(dict.fromkeys(roles))
+            profile['contacts'].append(row)
+    elif op=='delete':
+        require(not used,'This company has patient visits. Archive it to retain its history.')
+    else:
+        profile['archived']=op=='archive'
+    if current:
+        names.pop(company_key(current))
+        profiles.pop(current,None)
+    if op!='delete':
+        names[company_key(name)]=name
+        profiles[name]=profile
+    db['companies']=sorted(names.values(),key=str.casefold)
+    return name
+
+def save(db, a, allow_new_company=True):
     v = {k:str(a.get(k,'')).strip() for k in fields}
     for key in ('lab','imaging'):
         if v[key].casefold()=='none':
@@ -80,12 +141,15 @@ def save(db, a):
         name=a['name'].strip()
         first,_,last=name.partition(' ')
     require(name and v['company'] and v['complaint'], 'Enter name, company and complaint.')
-    companies={}
-    for company in ['SLS','DOS','CTG',*db.get('companies',[]),*(x['company'] for x in db['visits']),v['company']]:
-        clean=' '.join(company.split())
-        if clean:
-            companies.setdefault(clean.casefold(),clean)
-    v['company']=companies[' '.join(v['company'].split()).casefold()]
+    companies=company_names(db)
+    key=company_key(v['company'])
+    require(key in companies or allow_new_company,'Ask a manager or administrator to add this company.')
+    label=' '.join(v['company'].split())
+    require(key in companies or (len(label)<=1000 and label.isprintable()),'Check the company name.')
+    v['company']=companies.setdefault(key,label.upper() if label.upper() in ('SLS','DOS','CTG') else label)
+    if db.get('companyProfiles',{}).get(v['company'],{}).get('archived'):
+        require(any(x['id']==a.get('id') and company_key(x['company'])==key for x in db['visits']),
+                'This company is archived. Select an active company or ask a manager to restore it.')
     require(v['kind'] in ('Medical','Dental','Trauma'), 'Choose a visit type.')
     v['date'] = dt.date.fromisoformat(v['date']).isoformat()
     pid = a.get('pid')

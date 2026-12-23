@@ -339,3 +339,18 @@ dialog:has(.lab-review){width:min(1210px,96%)}
 .exam-none{display:flex;align-items:center;min-height:44px;padding:9px 12px;cursor:pointer;border:1px solid var(--line);border-radius:9px}
 .exam-none:has(:checked){background:#e3f5f1;color:#095d56;border-color:var(--green)}
 .exam-none input[type=checkbox]{height:18px;width:18px;cursor:pointer}
+.directory .company-info{padding:14px 16px;background:#f8fbfc;overflow-wrap:anywhere}
+.company-info p{white-space:pre-wrap;margin:5px 0 10px}
+.company-info h3,#companyEditor h3{margin:18px 0 6px}
+.directory .company-info article{padding:12px 0}
+.company-info .actions,#companyEditor .actions{margin-top:15px}
+#companyEditor fieldset{min-width:0;border:1px solid var(--line);border-radius:10px;margin:14px 0;padding:14px}
+#companyEditor>label{display:block;margin-top:14px}
+#companyEditor input[readonly]{background:#f0f3f6}
+.contact-roles{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+.contact-roles label{display:flex;align-items:center;min-height:42px;padding:8px;border:1px solid var(--line);border-radius:8px;cursor:pointer}
+.contact-roles label:has(:checked){background:#e3f5f1;color:#095d56;border-color:var(--green)}
+.contact-roles input[type=checkbox]{width:17px;height:17px}
+.directory summary{overflow-wrap:anywhere}
+.directory summary .tag{margin-left:6px}
+@media(max-width:540px){dialog:has(#companyEditor){padding:14px}#companyEditor fieldset{padding:10px}.directory summary .tag{float:none}}

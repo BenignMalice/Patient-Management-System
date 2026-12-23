@@ -46,7 +46,7 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     assert p.inner_text('#clock')!=start
     assert p.inner_text('#today')==p.evaluate("new Date().toLocaleDateString('en-GB',{day:'2-digit',month:'long',year:'numeric'})")
     click('Companies')
-    assert p.locator('#noCompanies').is_visible()
+    assert p.locator('.directory details').count()==3
     click('Patient register')
     visit('Mohammed')
     fill('email','test@example.org')

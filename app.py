@@ -7,7 +7,7 @@ import os, sys, json, sqlite3, secrets, ctypes, time, subprocess
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from contextlib import closing
-from register import empty, save, merge, parse, require
+from register import empty, save, merge, parse, require, company_edit, company_names, company_key
 
 ROOT=Path(__file__).resolve().parent
 TOKEN=secrets.token_urlsafe(32)
@@ -121,7 +121,16 @@ def update(path, action, payload, version,remote=False,actor=None):
         details={}
         if action!='load':
             require(version==str(db['version']),'Another window saved changes. Reload before continuing.')
-            if action in ('preview','import','masked','lists'):
+            if action=='company':
+                require(actor and actor['role'] in ('Admin','Manager'),'Company changes are restricted.')
+                data=json.loads(payload)
+                name=company_edit(db,data)
+                event={'create':'Added company','edit':'Edited company','delete':'Deleted company',
+                       'archive':'Archived company','restore':'Restored company'}[data['op']]
+                original=data.get('original')
+                target=original+' → '+name if original and original!=name else name
+                access.record(con,crypt,actor,event,target)
+            elif action in ('preview','import','masked','lists'):
                 data=parse(payload,action=='lists')
                 if action=='preview':
                     if actor:access.record(con,crypt,actor,'Previewed workbook')
@@ -134,6 +143,8 @@ def update(path, action, payload, version,remote=False,actor=None):
                     data['version']=db['version']
                     data['sitreps']=db.get('sitreps',{})
                     data['temperatures']=db.get('temperatures',{})
+                    for key in ('companies','companyProfiles'):
+                        if key in db:data[key]=db[key]
                     db=aliases(data) if action=='masked' else data
             elif action=='lab-order':
                 data=json.loads(payload)
@@ -164,7 +175,10 @@ def update(path, action, payload, version,remote=False,actor=None):
                     merge(db,data)
                 else:
                     previous=db['patients'].get(data.get('pid'))
-                    old,visit=save(db,data)
+                    new_company=company_key(data['company']) not in company_names(db)
+                    old,visit=save(db,data,allow_new_company=not actor or actor['role'] in ('Admin','Manager'))
+                    if actor and new_company:
+                        access.record(con,crypt,actor,'Added company during visit',visit['company'])
                     details=access.visit_edit(data,previous,db['patients'][visit['pid']],old,visit,files)
                 if files:
                     visit_id=data.get('id') or db['visits'][-1]['id']
@@ -272,7 +286,7 @@ class Handler(BaseHTTPRequestHandler):
         except access.Denied as e:
             return self.reply(403,json.dumps(dict(error=str(e))).encode())
         except Exception as e:
-            msg=str(e) if type(e)==ValueError and self.path in ('/medication-status','/save','/save-files','/merge','/import','/masked','/lists','/preview','/attach','/document','/email','/temperatures','/confirm-labs','/lab-order') else 'Operation failed. Check the register format, Windows account and storage.'
+            msg=str(e) if type(e)==ValueError and self.path in ('/company','/medication-status','/save','/save-files','/merge','/import','/masked','/lists','/preview','/attach','/document','/email','/temperatures','/confirm-labs','/lab-order') else 'Operation failed. Check the register format, Windows account and storage.'
             return self.reply(400,json.dumps(dict(error=msg)).encode())
         if isinstance(result,bytes):
             return self.reply(200,result,'application/octet-stream')
