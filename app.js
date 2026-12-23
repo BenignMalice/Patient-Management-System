@@ -459,12 +459,12 @@ async function draftEmail(){
 const uploadKinds={
   patient:'Patient details',romif:'ROMIF',notes:'Examination notes',report:'Medical Report',
   lab:'Laboratory results',imaging:'Radiology report',admission:'Admission',surgery:'Surgery',
-  medevac:'Medevac',other:'Other',follow:'Follow-up'
+  medevac:'Medevac',other:'Other'
 }
 const fileAccept='.pdf,.docx,.heic,.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp,image/heic,application/pdf'
 function fileSlot(key,visit){
   const category=uploadKinds[key]
-  const saved=visit?filesFor(visit).filter(f=>f.category===category||(key==='notes'&&f.category==='Treatment')||(key==='report'&&f.category==='Doctor report')):[]
+  const saved=visit?filesFor(visit).filter(f=>f.category===category||(key==='notes'&&['Treatment','Follow-up'].includes(f.category))||(key==='report'&&f.category==='Doctor report')):[]
   return `<div class="file-slot" data-kind="${key}">
     ${btn('chooseFiles','＋ Upload '+(key==='romif'?category:category.toLowerCase()),key,'link')}
     <input type="file" multiple hidden accept="${fileAccept}" aria-label="${category} files">
@@ -856,7 +856,7 @@ function link(){
   f.oninput=()=>$('#choices').innerHTML=candidates(f.value,'combine',patient)||'<p>No matches. Try another spelling.</p>'
   f.oninput()
 }
-const labels={firstName:'First name',lastName:'Last name',country:'Country',company:'Company',employee:'Company number',date:'Visit date',arrival:'Time in',discharge:'Time discharged',kind:'Visit type',priority:'Priority',complaint:'Chief complaint',diagnosis:'Differential diagnosis',treatmentChoices:'Treatment selections',medications:'Medications',treatment:'Treatment, medications & advice',consultant:'Consultant',nurse:'RN / ALS / ILS',lab:'Laboratory tests',imaging:'Radiology exams',admission:'Admission',surgery:'Surgery',medevac:'Medevac',stock:'Stock captured',comments:'Additional comments'}
+const labels={firstName:'First name',lastName:'Last name',country:'Country',company:'Company',employee:'Company number',date:'Visit date',arrival:'Time in',discharge:'Time discharged',kind:'Visit type',priority:'Priority',complaint:'Chief complaint',diagnosis:'Differential diagnosis',treatmentChoices:'Treatment selections',medications:'Medications',treatment:'Treatment, medications & advice',consultant:'Consultant',nurse:'RN / ALS / ILS',lab:'Laboratory tests',imaging:'Radiology exams',admission:'Admission',surgery:'Surgery',medevac:'Medevac',comments:'Additional comments'}
 const kinds=['Medical','Trauma','Dental']
 function field(k,value='',options=null,type='text',required=false,title=labels[k]){
   let attrs=`name="${k}" ${required?'required':''}`
@@ -1029,7 +1029,7 @@ function userManual(selected='',opened=[]){
   }).join('')
   const topics=[
     ['Find or register a patient','Search by name, PAT number, MSS number, company or company number. Check similar names against date of birth before creating a file.','Enter a date of birth for an exact age. If unknown, leave it blank and enter age today in whole years. The estimate increases each year on the entry anniversary. A confirmed birth date replaces the estimate.','For a new patient, choose ＋ New patient. Enter their personal details and select their company. If it is missing, choose ＋ Add new company and enter its name. Saving the visit adds it to the list. Enter the company number for SLS.'],
-    ['New visits and follow-ups','Open the patient file. Choose New Visit for a different problem. Choose Follow up on the original visit for the same problem. The PAT number identifies the person. A follow-up keeps the original MSS number.','Record the complaint, findings and treatment. Select Medications to enter names and quantities. If another visit is needed, mark follow-up required and select a date. Open Calendar to see each planned return and the differential diagnosis from the visit that scheduled it. If no diagnosis was recorded, check the chief complaint shown below it.','From the patient file, choose Follow up on the relevant visit, or choose Record follow-up in Calendar. Under Chief complaint, check the previous date, symptoms and diagnosis. Enter the current condition and any new symptoms below, then update the assessment and treatment. Saving marks the linked appointment attended. If a patient misses a due appointment, choose Did not attend. Reopen corrects a mistaken absence. Reschedule moves a booking to a new date and retains any missed appointment on the original date. Enter a reason for manual changes.'],
+    ['New visits and follow-ups','Open the patient file. Choose New Visit for a different problem. Choose Follow up on the original visit for the same problem. The PAT number identifies the person. A follow-up keeps the original MSS number.','Record the complaint, findings and treatment. Select Medications to enter names and quantities. If another visit is needed, mark follow-up required and select a date. Open Calendar to see each planned return and the differential diagnosis from the visit that scheduled it. If no diagnosis was recorded, check the chief complaint shown below it.','From the patient file, choose Follow up on the relevant visit, or choose Record follow-up in Calendar. Under Chief complaint, check the previous date, symptoms and diagnosis. Enter the current condition and any new symptoms below, then update the assessment and treatment. Use Upload examination notes for this follow-up visit. Saving marks the linked appointment attended. If a patient misses a due appointment, choose Did not attend. Reopen corrects a mistaken absence. Reschedule moves a booking to a new date and retains any missed appointment on the original date. Enter a reason for manual changes.'],
     ['Search symptoms and diagnoses',
       'Type a symptom in Search symptoms and choose a match. Add details in Chief complaint, for example “Abdominal pain for 2 days, cramping in nature”. Select more symptoms to build a list like “Headache, fever and nausea”, or type the whole complaint yourself.',
       'For an unlisted symptom, enter just the name in Search symptoms. Choose Add to symptom list and save the visit to share it with all staff. Choose the visit-only option for private wording. Add timing and detail in Chief complaint.',
@@ -1456,7 +1456,7 @@ function form(pid='',eid='',fid='',prefill=null){
   if(pid)noteView('Opened visit editor',db.patients[pid].patientNumber)
   patient=pid;edit=eid;parent=fid
   const vs=mine(pid), src=vs.find(v=>v.id===(eid||fid))||vs[0]||{}
-  const initial=eid?src:{date:today(),arrival:new Date().toTimeString().slice(0,5),company:src.company,employee:src.employee,kind:fid?src.kind:'Medical',complaint:'',priority:'',admission:'No',surgery:'No',medevac:'No',stock:'No'}
+  const initial=eid?src:{date:today(),arrival:new Date().toTimeString().slice(0,5),company:src.company,employee:src.employee,kind:fid?src.kind:'Medical',complaint:'',priority:'',admission:'No',surgery:'No',medevac:'No'}
   const person=db.patients[pid]
   const previous=fid?src:eid&&src.follow?vs.find(v=>v.id===(src.previousVisitId||src.appointmentId)):null
   const values={...initial,...prefill,...person}
@@ -1489,10 +1489,10 @@ function form(pid='',eid='',fid='',prefill=null){
     grid(withFiles(complaint,'notes'),withFiles(clinicalField(false,f('diagnosis',null,'area')),'report'))+
     grid(treatmentField(values))+
     grid(pick('consultant'),pick('nurse'))+'</section><section><h2>Investigations & disposition</h2>'+
-    grid(exam('lab'),exam('imaging'))+grid(...['admission','surgery','medevac','stock'].map(k=>k==='stock'?f(k,['Yes','No','N/A']):withFiles(f(k,['Yes','No','N/A']),k)))+
+    grid(exam('lab'),exam('imaging'))+grid(...['admission','surgery','medevac'].map(k=>withFiles(f(k,['Yes','No','N/A']),k)))+
     grid(withFiles(f('comments',null,'area'),'other'))+'</section><section><h2>Follow-up</h2>'+
     grid(field('followRequired',values.followRequired,['No','Yes'],'select',true,'Follow-up required?'),'<div id="dueEntry">'+field('followDate',values.followDate,null,'date',true,'Follow-up date')+'</div>')+
-    slot('follow')+'<p id="outlookHint">'+(db.practice?'Practice only. No Outlook appointment will be created.':'Saving adds a private all-day appointment with the patient name and MSS number to the default classic Outlook calendar. Check that the calendar is approved for patient information.')+'</p>'+'</section>'+
+    '<p id="outlookHint">'+(db.practice?'Practice only. No Outlook appointment will be created.':'Saving adds a private all-day appointment with the patient name and MSS number to the default classic Outlook calendar. Check that the calendar is approved for patient information.')+'</p>'+'</section>'+
     (pid?'<section id="reasonBlock">'+reasonInput('visitReason')+(eid&&!db.practice&&db.medMail?.[eid]?'<p>If you change medications after the summary is sent, the manager will receive the medication changes and this reason by email.</p>':'')+'</section>':'')+'<p id="fileCount" role="status"></p><div class="actions"><button class="primary">Save visit</button>'+btn('cancel','Cancel')+'</div></form>')
   if(fid&&isScheduled(src)){
     $('form').dataset.booking=src.followDate

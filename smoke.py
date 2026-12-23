@@ -262,7 +262,7 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     p.locator('dialog').get_by_text('Cancel',exact=True).click()
     click('＋ Add document')
     assert p.input_value('dialog select')=='Examination notes'
-    assert 'Treatment' not in p.locator('dialog select option').all_text_contents()
+    assert not {'Treatment','Follow-up'}.intersection(p.locator('dialog select option').all_text_contents())
     p.set_input_files('#attachment',dict(name='test.png',mimeType='image/png',buffer=p.screenshot()))
     click('Save document')
     filename='Mohammed Van Holt - MSS20261222.01RD - Examination Notes.png'
@@ -464,6 +464,8 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     assert 'Follow up from '+p.evaluate("displayDate(today())")+' for headache.' in p.inner_text('form .previous-visit')
     assert 'No diagnosis recorded' in p.inner_text('form .previous-visit')
     fill('date',later)
+    assert p.locator('[name=stock],.file-slot[data-kind=follow]').count()==0
+    upload_section('examination notes')
     terms=['Headache','Fever','Nausea','Vomiting']
     for term in terms:
         p.fill('#symptomSearch',term)
@@ -486,6 +488,7 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     fill('diagnosis','Migraine, unspecified [G43.9]')
     click('Save visit')
     p.wait_for_selector('.documents')
+    assert 'Examination Notes.pdf' in p.locator('.documents').first.inner_text()
     assert 'headache.' in p.inner_text('.previous-visit')
     click('Follow up')
     summary=p.inner_text('form .previous-visit')

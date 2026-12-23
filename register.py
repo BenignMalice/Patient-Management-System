@@ -192,7 +192,8 @@ def appointment_change(db,data):
     return before,visit
 
 def save(db, a):
-    v = {k:str(a.get(k,'')).strip() for k in fields}
+    # Stock is retained only for historical workbook data. Leave it untouched on edits.
+    v = {k:str(a.get(k,'')).strip() for k in fields if k!='stock'}
     symptoms=symptom_additions(db,a,v['complaint'])
     additions=diagnosis_additions(db,a,v['diagnosis'])
     for key in ('lab','imaging'):

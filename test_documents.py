@@ -100,7 +100,9 @@ class DocumentTest(TestCase):
             self.assertEqual(len(v['documents']),2)
             self.assertIn('(2).pdf',v['documents'][1]['filename'])
             data.update(pid=v['pid'],parent=v['id'])
-            d=save_batch(1,[('Follow-up',b'%PDF- follow')])
+            with self.assertRaises(ValueError):
+                save_batch(1,[('Follow-up',b'%PDF- follow')])
+            d=save_batch(1,[('Examination notes',b'%PDF- follow')])
             data.update(id=v['id'],parent='')
             with self.assertRaisesRegex(ValueError,'Explain why'):
                 save_batch(2,[('Radiology report',b'%PDF- image')])

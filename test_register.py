@@ -8,6 +8,13 @@ class RegisterTest(unittest.TestCase):
         data=dict(name='Example',company='ABC',country='',kind='Medical',date='2026-12-22',complaint='Example')
         save(self.db,{**data,**kwargs})
         return self.db['visits'][-1]
+    def test_legacy_stock_survives_edit(self):
+        visit=self.add()
+        self.assertNotIn('stock',visit)
+        visit['stock']='Yes'
+        updated=self.add(pid=visit['pid'],id=visit['id'],comments='Updated')
+        self.assertEqual(updated['stock'],'Yes')
+
     def test_none_investigations(self):
         visit=self.add(lab='None',imaging='X-ray · Chest')
         self.assertEqual(visit['lab'],'None')
