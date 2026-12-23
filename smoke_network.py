@@ -356,7 +356,7 @@ with ExitStack() as stack:
     b.click('#confirmBooking')
     wait_until(a,"!db.visits.at(-1).missed")
     click(a,'Record follow-up')
-    assert 'for Example' in a.inner_text('form .previous-visit')
+    assert 'for example.' in a.inner_text('form .previous-visit')
     a.fill('[name=complaint]','Symptoms resolved')
     click(a,'Save visit')
     wait_until(b,"!!db.visits.at(-2).attendedVisit")

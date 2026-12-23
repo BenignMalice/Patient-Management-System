@@ -795,10 +795,14 @@ async function resolveMail(id,retry){
 }
 function previousVisitSummary(previous){
   if(!previous)return ''
-  const complaint=previous.complaint?.trim()||'an unrecorded complaint'
+  // Imported complaints may already carry a follow-up label.
+  const complaint=previous.complaint?.trim()
+    .replace(/^(?:follow[\s‐‑–-]*up\s*[·:–—-]\s*)+/i,'')
+    .replace(/^\p{Lu}(?=\p{Ll})/u,c=>c.toLowerCase())||'an unrecorded complaint'
   const diagnosis=previous.diagnosis?.trim()
-  return '<div class="previous-visit"><div><strong>Follow up from '+esc(displayDate(previous.date))+' for </strong>'+esc(complaint)+'</div>'+
-    '<div>'+(diagnosis?'<strong>Diagnosis of </strong>'+esc(diagnosis):'No diagnosis recorded at that visit.')+'</div></div>'
+  const sentence=text=>esc(/[.!?…]$/u.test(text)?text:text+'.')
+  return '<div class="previous-visit"><div><strong>Follow up from '+esc(displayDate(previous.date))+' for </strong>'+sentence(complaint)+'</div>'+
+    '<div>'+(diagnosis?'<strong>Diagnosis of </strong>'+sentence(diagnosis):'No diagnosis recorded at that visit.')+'</div></div>'
 }
 function historyPage(id){
   if(!repainting)noteView('Opened patient',db.patients[id].patientNumber)

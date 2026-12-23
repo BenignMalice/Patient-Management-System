@@ -23,6 +23,12 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     p.fill('#repeatPin','0391')
     p.get_by_role('button',name='Create administrator',exact=True).click()
     p.wait_for_selector('#daily')
+    summary=p.evaluate('''() => {
+        const box=document.createElement('div')
+        box.innerHTML=previousVisitSummary({date:'2024-12-31',complaint:'Follow-up · Cough',diagnosis:'Respiratory infection.'})
+        return [...box.firstChild.children].map(line=>line.textContent)
+    }''')
+    assert summary==['Follow up from 31/12/2024 for cough.','Diagnosis of Respiratory infection.']
     def click(text):
         p.get_by_role('button',name=text,exact=True).first.click()
     def fill(k,v):
@@ -278,7 +284,7 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     assert len(list(cloud.rglob('*.sqlite')))==1
     click('Close')
     click('Follow up')
-    assert 'Follow up from 22/12/2026 for Example' in p.inner_text('form .previous-visit')
+    assert 'Follow up from 22/12/2026 for example.' in p.inner_text('form .previous-visit')
     assert 'Diagnosis of Example diagnosis' in p.inner_text('form .previous-visit')
     assert not p.input_value('[name=complaint]') and not p.input_value('[name=diagnosis]')
     fill('complaint','Improving today')
@@ -445,7 +451,7 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     click('Cancel')
     click('View calendar')
     booking.get_by_role('button',name='Record follow-up').click()
-    assert 'Follow up from '+p.evaluate("displayDate(today())")+' for Headache' in p.inner_text('form .previous-visit')
+    assert 'Follow up from '+p.evaluate("displayDate(today())")+' for headache.' in p.inner_text('form .previous-visit')
     assert 'No diagnosis recorded' in p.inner_text('form .previous-visit')
     fill('date',later)
     fill('complaint','Pain improving')
@@ -454,10 +460,10 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     fill('diagnosis','Migraine, unspecified [G43.9]')
     click('Save visit')
     p.wait_for_selector('.documents')
-    assert 'Headache' in p.inner_text('.previous-visit')
+    assert 'headache.' in p.inner_text('.previous-visit')
     click('Follow up')
     summary=p.inner_text('form .previous-visit')
-    assert 'Pain improving; Nausea' in summary and 'Headache' not in summary
+    assert 'pain improving; Nausea.' in summary and 'headache' not in summary
     assert 'Diagnosis of Migraine, unspecified [G43.9]' in summary
     p.once('dialog',lambda d:d.accept())
     click('Cancel')
