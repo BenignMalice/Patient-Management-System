@@ -195,7 +195,7 @@ def search_text(entry):
     values=[v for v in entry.values() if isinstance(v,str)]
     for item in entry.get('changes',[]):
         values.extend(item.values())
-        if item['field'] in ('Visit date','Date of birth','Follow-up date'):
+        if item['field'] in ('Visit date','Date of birth','Age recorded on','Follow-up date'):
             values.extend('/'.join(item[k].split('-')[::-1]) for k in ('before','after'))
     return ' '.join(values).casefold()
 
@@ -230,6 +230,8 @@ FIELD_NAMES={
     'stock': 'Stock captured',
     'comments': 'Additional comments',
     'dob': 'Date of birth',
+    'reportedAge': 'Reported age',
+    'ageRecordedOn': 'Age recorded on',
     'gender': 'Gender',
     'email': 'Email address',
     'phone': 'Phone number',
@@ -270,7 +272,7 @@ def visit_edit(data,previous,patient,old,new,attached):
         if 'firstName' not in previous:
             parts=previous['name'].split()
             previous=dict(previous,firstName=parts[0] if parts else '',lastName=' '.join(parts[1:]))
-        for key in ('firstName','lastName','dob','gender','country','email','phone'):
+        for key in ('firstName','lastName','dob','reportedAge','ageRecordedOn','gender','country','email','phone'):
             if (previous.get(key) or '')!=(patient.get(key) or ''):
                 changed.append(change(FIELD_NAMES[key],previous.get(key) or '',patient.get(key) or ''))
         if previous['name']!=patient['name'] and not any(x['field'] in ('First name','Last name') for x in changed):

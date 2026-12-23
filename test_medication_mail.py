@@ -187,3 +187,9 @@ class MedicationMail(TestCase):
         self.dispatch()
         self.assertIn('Second correction',self.send.call_args.args[0]['body'])
         self.assertFalse(self.dispatch())
+
+    def test_reported_age_counts_toward_completion(self):
+        result=self.submit(0,dob='',reportedAge='28')
+        visit=result['visits'][0]
+        self.assertTrue(mail.complete(result['patients'][visit['pid']],visit))
+        self.assertTrue(self.dispatch())

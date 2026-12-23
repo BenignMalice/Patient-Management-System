@@ -216,6 +216,17 @@ def save(db, a):
         require(born<=dt.date.today() and born.isoformat()<=v['date'],'Birth date must not be after today or the visit.')
         require(all(born.isoformat()<=x['date'] for x in visits if x['id']!=a.get('id')),'Birth date is after another visit in this file.')
         dob=born.isoformat()
+        patient.pop('reportedAge',None)
+        patient.pop('ageRecordedOn',None)
+    elif 'reportedAge' in a:
+        # Unchanged estimates are omitted so their anniversary never moves.
+        raw=str(a['reportedAge']).strip()
+        if raw:
+            require(re.fullmatch(r'[0-9]{1,3}',raw),'Enter age in whole years.')
+            patient.update(reportedAge=str(int(raw)),ageRecordedOn=dt.date.today().isoformat())
+        else:
+            patient.pop('reportedAge',None)
+            patient.pop('ageRecordedOn',None)
     gender=a.get('gender','').strip()
     require(gender in ('','Male','Female'),'Select Male or Female.')
     # Preserve legacy values until staff explicitly choose a replacement.

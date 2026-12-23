@@ -222,6 +222,10 @@ with ExitStack() as stack:
     assert a.input_value('[name=email]')=='example@test.org'
     assert a.input_value('[name=company]')=='Example Office'
     a.fill('[name=firstName]','Fictionalxyz')
+    a.fill('#age','28')
+    assert a.evaluate("estimatedAge({reportedAge:'28',ageRecordedOn:'2026-12-23'},'2027-12-22')")=='28'
+    assert a.evaluate("estimatedAge({reportedAge:'28',ageRecordedOn:'2026-12-23'},'2027-12-23')")=='29'
+    assert a.evaluate("estimatedAge({reportedAge:'0',ageRecordedOn:'2024-02-29'},'2025-03-01')")=='1'
     a.fill('#symptomSearch','abdom')
     click(a,'Abdominal pain')
     a.locator('[name=complaint]').press_sequentially('for 2 days, cramping in nature')
@@ -250,6 +254,19 @@ with ExitStack() as stack:
     click(a,'Save visit')
     a.wait_for_selector('.documents')
     assert 'Abdominal pain for 2 days, cramping in nature; Nausea' in a.inner_text('main')
+    assert 'Estimated age 28' in a.inner_text('main')
+    assert a.evaluate("!missingDetails(db.visits.at(-1)).some(([key])=>key==='dob')")
+    click(a,'Follow up')
+    assert a.input_value('#age')=='28'
+    assert not a.is_visible('#reasonBlock')
+    assert a.evaluate("draft().reportedAge===undefined")
+    a.fill('#age','30')
+    assert a.is_visible('#reasonBlock')
+    a.locator('.date-control:has([name=dob]) input[type=text]').fill('15061990')
+    assert not a.is_editable('#age')
+    assert a.input_value('#age')==a.evaluate("ageToday('1990-06-15')")
+    a.once('dialog',lambda d:d.accept())
+    click(a,'Cancel')
     assert a.evaluate('db.symptomTerms')==['Dry mouth']
     assert a.evaluate("db.diagnosisTerms")==['Example syndrome']
     click(a,'Patient register')

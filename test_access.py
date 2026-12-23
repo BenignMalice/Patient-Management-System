@@ -319,3 +319,27 @@ class Access(TestCase):
         self.assertEqual(db['companyProfiles'],{'Earlier Office':{'requirements':'Scan forms','addedByStaff':'Staff'}})
         with patch.object(app,'upgrade_company_alerts',side_effect=AssertionError('Repeated upgrade')):
             app.update(self.path,'load',b'',None,actor=manager)
+
+    def test_reported_age_on_file(self):
+        import datetime
+        actor=self.call('save',self.owner)
+        visit=dict(name='Demo',company='CTG',country='Kenya',date='2024-01-03',
+                   complaint='Test',kind='Medical')
+        def write(version,**fields):
+            return app.update(self.path,'save',json.dumps({**visit,**fields}),str(version),actor=actor)
+        with self.assertRaises(ValueError):
+            write(0,reportedAge='-1')
+        first=write(0,reportedAge='28',ageRecordedOn='2000-01-01')['visits'][0]
+        pid=first['pid']
+        next_visit=write(1,pid=pid,parent=first['id'])
+        person=next_visit['patients'][pid]
+        self.assertEqual((person['reportedAge'],person['ageRecordedOn']),('28',datetime.date.today().isoformat()))
+        self.assertFalse(person['dob'])
+        with self.assertRaisesRegex(ValueError,'Explain why'):
+            write(2,pid=pid,reportedAge='29')
+        write(2,pid=pid,reportedAge='0',editReason='Correct age')
+        person=write(3,pid=pid,dob='2023-12-01',editReason='Verified birth date')['patients'][pid]
+        self.assertNotIn('ageRecordedOn',person)
+        self.assertNotIn('reportedAge',person)
+        changes=self.call('audit',self.owner,term='Correct age')['rows'][0]['changes']
+        self.assertIn(dict(field='Reported age',before='28',after='0',context=''),changes)

@@ -142,7 +142,7 @@ function missingDetails(v,includePatient=true){
   const blank=x=>!String(x??'').trim()
   if(includePatient){
     if(blank(p.name))gaps.push(['firstName','Name'])
-    if(blank(p.dob))gaps.push(['dob','Date of birth'])
+    if(blank(p.dob)&&estimatedAge(p)==='')gaps.push(['dob','Date of birth or age'])
     if(blank(p.gender))gaps.push(['gender','Gender'])
     if(blank(p.country))gaps.push(['country','Country'])
   }
@@ -576,8 +576,17 @@ function ageToday(dob,asOf=today()){
   if(!dob||dob>asOf)return ''
   return String(Number(asOf.slice(0,4))-Number(dob.slice(0,4))-(asOf.slice(5)<dob.slice(5)?1:0))
 }
+function estimatedAge(p,asOf=today()){
+  if(!p||p.dob||!p.ageRecordedOn||!p.reportedAge)return ''
+  const years=ageToday(p.ageRecordedOn,asOf)
+  return years===''?'':String(Number(p.reportedAge)+Number(years))
+}
+function ageSummary(p){
+  const estimate=estimatedAge(p)
+  return estimate===''?'':'Estimated age '+estimate+' ('+p.reportedAge+' recorded on '+displayDate(p.ageRecordedOn)+')'
+}
 function demographics(p){
-  return [p.dob?'Born '+displayDate(p.dob):'',p.dob?'Age '+ageToday(p.dob):'',p.gender,p.country,p.email&&'Email: '+p.email,p.phone&&'Phone: '+p.phone].filter(Boolean).map(esc).join(' · ')
+  return [p.dob?'Born '+displayDate(p.dob):'',p.dob?'Age '+ageToday(p.dob):ageSummary(p),p.gender,p.country,p.email&&'Email: '+p.email,p.phone&&'Phone: '+p.phone].filter(Boolean).map(esc).join(' · ')
 }
 const syncing=new Set()
 function calendarLabel(v){
@@ -753,7 +762,7 @@ function historyPage(id){
 function candidates(q,action,except){
   return Object.entries(db.patients).filter(([id,p])=>id!==except&&(matches(q,p)||(except&&mine(id).some(v=>v.number.toLowerCase()===q.trim().toLowerCase())))).map(([id,p])=>{
     let v=mine(id)[0]
-    return '<p>'+btn(action,p.name,id)+' '+esc([p.patientNumber,displayDate(p.dob),p.gender,p.country,v.company,v.employee,v.number].filter(Boolean).join(' · '))+'</p>'
+    return '<p>'+btn(action,p.name,id)+' '+esc([p.patientNumber,displayDate(p.dob)||ageSummary(p),p.gender,p.country,v.company,v.employee,v.number].filter(Boolean).join(' · '))+'</p>'
   }).join('')
 }
 function link(){
@@ -934,7 +943,7 @@ function userManual(selected='',opened=[]){
       '<option value="'+esc(n)+'">'+esc(n)+'</option>').join('')+'</optgroup>':''
   }).join('')
   const topics=[
-    ['Find or register a patient','Search by name, PAT number, MSS number, company or company number. Check similar names against date of birth before creating a file.','For a new patient, choose ＋ New patient. Enter their personal details and select their company. If it is missing, choose ＋ Add new company and enter its name. Saving the visit adds it to the list. Enter the company number for SLS.'],
+    ['Find or register a patient','Search by name, PAT number, MSS number, company or company number. Check similar names against date of birth before creating a file.','Enter a date of birth for an exact age. If unknown, leave it blank and enter age today in whole years. The estimate increases each year on the entry anniversary. A confirmed birth date replaces the estimate.','For a new patient, choose ＋ New patient. Enter their personal details and select their company. If it is missing, choose ＋ Add new company and enter its name. Saving the visit adds it to the list. Enter the company number for SLS.'],
     ['New visits and follow-ups','Open the patient file. Choose New Visit for a different problem. Choose Follow up on the original visit for the same problem. The PAT number identifies the person. A follow-up keeps the original MSS number.','Record the complaint, findings and treatment. Select Medications to enter names and quantities. If another visit is needed, mark follow-up required and select a date. Check the Calendar for planned visits.'],
     ['Search symptoms and diagnoses',
       'Type a symptom in Search symptoms and choose a match. Add details in Chief complaint, for example “Abdominal pain for 2 days, cramping in nature”. Repeat for another symptom or type the whole complaint yourself.',
@@ -1372,7 +1381,7 @@ function form(pid='',eid='',fid='',prefill=null){
   page(head(eid?'Edit visit':fid?'Follow-up':pid?'New Visit':'New patient',btn('cancel','Cancel'))+
     '<form autocomplete="off"><section><h2>Patient details</h2>'+(person?tag(patientRef(person)):'<p>A permanent patient number is assigned when you save.</p>')+(pid?'<p>Name, birth date, gender, country and contact details apply to every visit in this file. Company and SLS company number apply to this visit.</p>':'')+
     grid(f('firstName',null,'text',true),f('lastName'))+
-    grid(field('dob',values.dob,null,'date',false,'Date of birth'),'<label>Age today (years)<input id="age" readonly placeholder="—"></label>',field('gender',['Male','Female'].includes(values.gender)?values.gender:'',['Male','Female'],'select',false,'Gender'))+
+    grid(field('dob',values.dob,null,'date',false,'Date of birth'),'<label><span id="ageLabel">Age today (years)</span><input id="age" type="text" inputmode="numeric" maxlength="3" pattern="[0-9]{1,3}" placeholder="If birth date unknown" aria-describedby="ageHint"><small id="ageHint"></small></label>',field('gender',['Male','Female'].includes(values.gender)?values.gender:'',['Male','Female'],'select',false,'Gender'))+
     grid(field('email',person?person.email:values.email,null,'email',false,'Email address'),field('phone',person?person.phone:values.phone,null,'tel',false,'Phone number'))+
     grid(pick('country'),companyField(values.company,!!eid),'<div id="slsNumber" hidden>'+field('employee',values.employee,null,'text',false,'SLS company number')+'</div>')+
     grid(slot('patient'),slot('romif'))+'<div id="similar"></div></section><section><h2>Visit</h2><p id="number"></p>'+
@@ -1390,10 +1399,25 @@ function form(pid='',eid='',fid='',prefill=null){
   initMedications(values)
   initExamChoices()
   const el=$('form').elements
+  const age=$('#age'),originalAge=estimatedAge(person)
+  age.value=person?originalAge:(prefill?.reportedAge||'')
+  let manualAge=age.value
   function preview(){
+    const exact=!!el.dob.value
+    if(!age.readOnly)manualAge=age.value
+    age.readOnly=exact
+    if(exact)age.value=ageToday(el.dob.value)
+    else if(age.value!==manualAge)age.value=manualAge
+    const ageChanged=!exact&&manualAge!==originalAge
+    $('#ageLabel').textContent=exact?'Age today (years)':'Estimated age today (years)'
+    $('#ageHint').textContent=exact?'Calculated from date of birth.':
+      !manualAge?'Enter whole years if the birth date is unknown.':
+      ageChanged?'Estimate will be dated '+displayDate(today())+'.':
+      'Based on age '+person.reportedAge+' recorded on '+displayDate(person.ageRecordedOn)+'.'
+
     if(person){
       const fullName=[el.firstName.value.trim(),el.lastName.value.trim()].filter(Boolean).join(' ')
-      const changed=eid||fullName!==person.name||personalFields.some(k=>{
+      const changed=eid||ageChanged||fullName!==person.name||personalFields.some(k=>{
         if(k==='gender'&&!el[k].value&&!['Male','Female'].includes(values[k]))return false
         return el[k].value.trim()!==String(values[k]||'')
       })
@@ -1405,7 +1429,6 @@ function form(pid='',eid='',fid='',prefill=null){
     if(guide.lastElementChild.textContent!==instructions)guide.lastElementChild.textContent=instructions
     $('#slsNumber').hidden=el.employee.disabled=!isSLS(el.company.value)
     el.dob.max=el.date.value&&el.date.value<today()?el.date.value:today()
-    $('#age').value=ageToday(el.dob.value)
     const required=el.followRequired.value==='Yes'
     $('#dueEntry').hidden=!required
     $('#outlookHint').hidden=!required&&!initial.followDate
@@ -1442,6 +1465,8 @@ function form(pid='',eid='',fid='',prefill=null){
 }
 function draft(){
   const data=Object.fromEntries(new FormData($('form')))
+  const age=$('#age')
+  if(!data.dob&&age.value!==estimatedAge(db.patients[patient]))data.reportedAge=age.value
   data.newSymptomTerms=$('form').symptomChoices()
   Object.assign(data,$('form').diagnosisChoices())
   data.treatmentChoices=Array.from(document.querySelectorAll('.treatment-options input:checked'),box=>box.value).join('; ')

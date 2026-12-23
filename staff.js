@@ -112,7 +112,7 @@ function auditEdit(row){
   const heading=person?'<p class="audit-patient"><b>'+(row.patientName?'Patient':'Current patient name')+'</b> · '+esc(person)+'</p>':''
   const value=(field,x)=>{
     if(x===''||x==null)return '<em>Blank</em>'
-    const date=['Date of birth','Visit date','Follow-up date'].includes(field)
+    const date=['Date of birth','Age recorded on','Visit date','Follow-up date'].includes(field)
     return esc(date?displayDate(x):x)
   }
   const details=(row.changes||[]).map(c=>

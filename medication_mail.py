@@ -14,7 +14,8 @@ def complete(person, visit):
     """Match the incomplete-record rules in missingDetails in app.js."""
     def filled(record, key):
         return bool(str(record.get(key) or '').strip())
-    return (all(filled(person,k) for k in ('name','dob','gender','country'))
+    return (all(filled(person,k) for k in ('name','gender','country'))
+            and (filled(person,'dob') or (filled(person,'reportedAge') and filled(person,'ageRecordedOn')))
             and all(filled(visit,k) for k in ('company','date','arrival','discharge','kind',
                                              'priority','complaint','diagnosis'))
             and (visit['company'].strip().upper()!='SLS' or filled(visit,'employee'))
