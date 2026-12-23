@@ -145,3 +145,20 @@ class RegisterTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.add(complaint='Flushing',newSymptomTerms=['Flushing'],date='bad')
         self.assertEqual(self.db['symptomTerms'],['Dry mouth'])
+
+    def test_follow_up_links_selected_visit_only(self):
+        root=self.add(complaint='Cough',diagnosis='First assessment')
+        pid=root['pid']
+        other=self.add(pid=pid,complaint='Toothache')
+        second=self.add(pid=pid,parent=root['id'],complaint='Improving',date='2026-12-24')
+        third=self.add(pid=pid,parent=second['id'],complaint='Resolved',date='2026-12-25')
+        self.assertEqual(second['previousVisitId'],root['id'])
+        self.assertEqual(third['previousVisitId'],second['id'])
+        self.assertEqual(third['number'],root['number'])
+        self.assertNotIn('previousVisitId',other)
+        self.assertEqual(third['diagnosis'],'')
+        self.assertEqual(third['complaint'],'Resolved')
+        with self.assertRaises(ValueError):
+            self.add(pid=pid,id=third['id'],date='2026-12-23')
+        with self.assertRaises(ValueError):
+            self.add(pid=pid,id=second['id'],date='2026-12-26')

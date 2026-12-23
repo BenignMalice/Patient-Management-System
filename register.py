@@ -282,6 +282,11 @@ def save(db, a):
         if old.get('attendedVisit'):
             attended=next(x for x in visits if x['id']==old['attendedVisit'])
             require(v['date']<=attended['date'],'Visit cannot be after its recorded follow-up.')
+        if old.get('previousVisitId'):
+            source=next(x for x in visits if x['id']==old['previousVisitId'])
+            require(v['date']>=source['date'],'Follow-up cannot precede the selected visit.')
+        require(all(x['date']>=v['date'] for x in visits if x.get('previousVisitId')==old['id']),
+                'Visit cannot be after its recorded follow-up.')
         if old.get('appointmentId'):
             booked=next(x for x in visits if x['id']==old['appointmentId'])
             require(v['date']>=booked['date'],'Follow-up cannot precede its scheduling visit.')
@@ -299,7 +304,7 @@ def save(db, a):
         if v['follow']:
             parent = next(x for x in visits if x['id']==a['parent'])
             require(v['date']>=parent['date'],'Follow-up cannot precede the selected visit.')
-            v.update(number=parent['number'],episode=parent['episode'])
+            v.update(number=parent['number'],episode=parent['episode'],previousVisitId=parent['id'])
             def pending(x):
                 return x.get('followDate') and not x.get('missed') and not x.get('attendedVisit')
             if a.get('bookingDate'):

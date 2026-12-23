@@ -415,3 +415,7 @@ dialog:has(.lab-review){width:min(1210px,96%)}
 
 .month-grid .closed-day b{color:#294c62;background:#e1ecf2;font-size:21px;line-height:12px}
 .attendance-counts{font-weight:600;color:#47606a}
+
+.previous-visit{padding:12px 14px;margin:8px 0 14px;border-left:3px solid #148478;border-radius:0 8px 8px 0;background:#eff8f6;line-height:1.5;white-space:pre-line;overflow-wrap:anywhere}
+.previous-visit strong{color:#125b55}
+.previous-visit div+div{margin-top:6px}

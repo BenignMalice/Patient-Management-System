@@ -793,14 +793,23 @@ async function resolveMail(id,retry){
   dialog.close()
   updateMailStatus(result)
 }
+function previousVisitSummary(previous){
+  if(!previous)return ''
+  const complaint=previous.complaint?.trim()||'an unrecorded complaint'
+  const diagnosis=previous.diagnosis?.trim()
+  return '<div class="previous-visit"><div><strong>Follow up from '+esc(displayDate(previous.date))+' for </strong>'+esc(complaint)+'</div>'+
+    '<div>'+(diagnosis?'<strong>Diagnosis of </strong>'+esc(diagnosis):'No diagnosis recorded at that visit.')+'</div></div>'
+}
 function historyPage(id){
   if(!repainting)noteView('Opened patient',db.patients[id].patientNumber)
   patient=id
   const p=db.patients[id], vs=mine(id)
+  const byId=new Map(vs.map(v=>[v.id,v]))
   if(db.demo)nameDemoFiles(id)
   page(btn('home','‹ Register','','link')+head(p.name,(vs.some(v=>filesFor(v).length)?btn('emailPicker','Email documents to manager'):'')+(operator.role==='Staff'?'':btn('link','Link another file'))+btn('problem','＋ New Visit','','primary'))+
   `<div class="actions">${tag(patientRef(p))}${p.formerNumbers?.length?'<small>Also searchable by '+esc(p.formerNumbers.join(', '))+'</small>':''}</div><p>${demographics(p)} · ${vs.length} visits · ${new Set(vs.map(v=>v.episode)).size} episodes</p>`+
   vs.map(v=>`<section id="visit-${v.id}"><div class="row"><h3>${esc(displayDate(v.date))} &nbsp; ${esc(v.number)} &nbsp; ${tag(v.follow?'Follow-up':v.kind)} ${v.review?tag('Review source',true):''}</h3><div class="actions">${btn('edit','Edit',v.id)}${btn('follow','Follow up',v.id,'primary')}</div></div>
+  ${previousVisitSummary(byId.get(v.previousVisitId||v.appointmentId))}
   <b>${esc(v.complaint)}</b><p>${esc([v.company,v.employee,v.kind,'P'+v.priority,v.arrival,v.consultant].filter(Boolean).join(' · '))}</p>
   <div id="follow-${v.id}">${followSummary(v)}</div>
   <div data-med-mail="${v.id}">${mailStatus(v)}</div>
@@ -993,7 +1002,7 @@ function userManual(selected='',opened=[]){
   }).join('')
   const topics=[
     ['Find or register a patient','Search by name, PAT number, MSS number, company or company number. Check similar names against date of birth before creating a file.','Enter a date of birth for an exact age. If unknown, leave it blank and enter age today in whole years. The estimate increases each year on the entry anniversary. A confirmed birth date replaces the estimate.','For a new patient, choose ＋ New patient. Enter their personal details and select their company. If it is missing, choose ＋ Add new company and enter its name. Saving the visit adds it to the list. Enter the company number for SLS.'],
-    ['New visits and follow-ups','Open the patient file. Choose New Visit for a different problem. Choose Follow up on the original visit for the same problem. The PAT number identifies the person. A follow-up keeps the original MSS number.','Record the complaint, findings and treatment. Select Medications to enter names and quantities. If another visit is needed, mark follow-up required and select a date. Open Calendar to see each planned return and the differential diagnosis from the visit that scheduled it. If no diagnosis was recorded, check the chief complaint shown below it.','Use Record follow-up to mark the appointment attended when you save the visit. If a patient misses a due appointment, choose Did not attend. Reopen corrects a mistaken absence. Reschedule moves a booking to a new date and retains any missed appointment on the original date. Enter a reason for manual changes.'],
+    ['New visits and follow-ups','Open the patient file. Choose New Visit for a different problem. Choose Follow up on the original visit for the same problem. The PAT number identifies the person. A follow-up keeps the original MSS number.','Record the complaint, findings and treatment. Select Medications to enter names and quantities. If another visit is needed, mark follow-up required and select a date. Open Calendar to see each planned return and the differential diagnosis from the visit that scheduled it. If no diagnosis was recorded, check the chief complaint shown below it.','From the patient file, choose Follow up on the relevant visit, or choose Record follow-up in Calendar. Under Chief complaint, check the previous date, symptoms and diagnosis. Enter the current condition and any new symptoms below, then update the assessment and treatment. Saving marks the linked appointment attended. If a patient misses a due appointment, choose Did not attend. Reopen corrects a mistaken absence. Reschedule moves a booking to a new date and retains any missed appointment on the original date. Enter a reason for manual changes.'],
     ['Search symptoms and diagnoses',
       'Type a symptom in Search symptoms and choose a match. Add details in Chief complaint, for example “Abdominal pain for 2 days, cramping in nature”. Repeat for another symptom or type the whole complaint yourself.',
       'For an unlisted symptom, enter just the name in Search symptoms. Choose Add to symptom list and save the visit to share it with all staff. Choose the visit-only option for private wording. Add timing and detail in Chief complaint.',
@@ -1410,8 +1419,9 @@ function form(pid='',eid='',fid='',prefill=null){
   if(pid)noteView('Opened visit editor',db.patients[pid].patientNumber)
   patient=pid;edit=eid;parent=fid
   const vs=mine(pid), src=vs.find(v=>v.id===(eid||fid))||vs[0]||{}
-  const initial=eid?src:{date:today(),arrival:new Date().toTimeString().slice(0,5),company:src.company,employee:src.employee,kind:fid?src.kind:'Medical',complaint:fid?src.complaint:'',priority:'',admission:'No',surgery:'No',medevac:'No',stock:'No'}
+  const initial=eid?src:{date:today(),arrival:new Date().toTimeString().slice(0,5),company:src.company,employee:src.employee,kind:fid?src.kind:'Medical',complaint:'',priority:'',admission:'No',surgery:'No',medevac:'No',stock:'No'}
   const person=db.patients[pid]
+  const previous=fid?src:eid&&src.follow?vs.find(v=>v.id===(src.previousVisitId||src.appointmentId)):null
   const values={...initial,...prefill,...person}
   if(!isSLS(values.company))values.employee=''
   if(person){values.dob=person.dob||'';values.gender=person.gender||''}
@@ -1425,6 +1435,10 @@ function form(pid='',eid='',fid='',prefill=null){
   const f=(k,o=null,t='text',r=false)=>field(k,values[k],o,t,r)
   const pick=k=>f(k,db.lists[k]||[],db.lists[k]?.length?'select':'list')
   const slot=key=>fileSlot(key,eid?src:null)
+  const complaint=previous?
+    '<h3>Chief complaint</h3>'+previousVisitSummary(previous)+
+    clinicalField(true,field('complaint',values.complaint,null,'area',true,'Current condition and new symptoms')):
+    clinicalField(true,f('complaint',null,'area',true))
   const withFiles=(content,key)=>'<div class="section-field">'+content+slot(key)+'</div>'
   const exam=k=>withFiles(examField(k,values[k]),k)
   page(head(eid?'Edit visit':fid?'Follow-up':pid?'New Visit':'New patient',btn('cancel','Cancel'))+
@@ -1435,7 +1449,7 @@ function form(pid='',eid='',fid='',prefill=null){
     grid(pick('country'),companyField(values.company,!!eid),'<div id="slsNumber" hidden>'+field('employee',values.employee,null,'text',false,'SLS company number')+'</div>')+
     grid(slot('patient'),slot('romif'))+'<div id="similar"></div></section><section><h2>Visit</h2><p id="number"></p>'+
     grid(f('date',null,'date',true),f('arrival'),f('discharge'),f('kind',kinds,'select',true),f('priority',['1','2','3','4']))+
-    grid(withFiles(clinicalField(true,f('complaint',null,'area',true)),'notes'),withFiles(clinicalField(false,f('diagnosis',null,'area')),'report'))+
+    grid(withFiles(complaint,'notes'),withFiles(clinicalField(false,f('diagnosis',null,'area')),'report'))+
     grid(withFiles(treatmentField(values),'treatment'))+
     grid(pick('consultant'),pick('nurse'))+'</section><section><h2>Investigations & disposition</h2>'+
     grid(exam('lab'),exam('imaging'))+grid(...['admission','surgery','medevac','stock'].map(k=>k==='stock'?f(k,['Yes','No','N/A']):withFiles(f(k,['Yes','No','N/A']),k)))+
@@ -1453,6 +1467,7 @@ function form(pid='',eid='',fid='',prefill=null){
     $('#dueEntry input[type=text]').readOnly=true
     $('#dueEntry').insertAdjacentHTML('beforeend','<small>'+ (src.missed?'Did not attend. Reschedule in Calendar.':'Attended. Schedule another return on the follow-up visit.')+'</small>')
   }
+  if(previous)$('form').elements.complaint.placeholder='How is the patient feeling today? Describe changes and any new symptoms.'
   initClinicalFields(values)
   initFiles(prefill?.staged||[])
   initMedications(values)
@@ -2118,7 +2133,7 @@ async function action(a,id){
     case 'reuse':form(id,'','',draft());break
     case 'reuseFollow':{
       const v=db.visits.find(x=>x.id===id),d=draft()
-      form(v.pid,'',id,{...d,kind:v.kind,complaint:d.complaint||v.complaint,company:d.company||v.company});break
+      form(v.pid,'',id,{...d,kind:v.kind,company:d.company||v.company});break
     }
     case 'pick':picker(id);break
     case 'apply':applyProcedures(id);break

@@ -278,6 +278,10 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     assert len(list(cloud.rglob('*.sqlite')))==1
     click('Close')
     click('Follow up')
+    assert 'Follow up from 22/12/2026 for Example' in p.inner_text('form .previous-visit')
+    assert 'Diagnosis of Example diagnosis' in p.inner_text('form .previous-visit')
+    assert not p.input_value('[name=complaint]') and not p.input_value('[name=diagnosis]')
+    fill('complaint','Improving today')
     assert options.locator('input:checked').count()==0
     assert p.input_value('[name=treatment]')==''
     assert p.input_value('[name=employee]')=='00123'
@@ -344,7 +348,8 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     assert 'Medication fridge | 4.5 | Not recorded' in preview
     assert 'Bloods logger | Not recorded | 0' in preview
     assert 'Mohammed' not in preview
-    assert '1) Other' in preview and '1) Example' in preview
+    assert '1) Other' in preview and '1) Improving today' in preview
+    assert 'Example diagnosis' not in preview
     click('Open Outlook draft')
     p.locator('dialog').wait_for(state='hidden')
     assert drafts[1][1]==[] and drafts[1][2]=='MSS SITREP - 23/12/2026'
@@ -440,8 +445,22 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     click('Cancel')
     click('View calendar')
     booking.get_by_role('button',name='Record follow-up').click()
+    assert 'Follow up from '+p.evaluate("displayDate(today())")+' for Headache' in p.inner_text('form .previous-visit')
+    assert 'No diagnosis recorded' in p.inner_text('form .previous-visit')
     fill('date',later)
+    fill('complaint','Pain improving')
+    p.fill('#symptomSearch','Nausea')
+    click('Nausea')
+    fill('diagnosis','Migraine, unspecified [G43.9]')
     click('Save visit')
+    p.wait_for_selector('.documents')
+    assert 'Headache' in p.inner_text('.previous-visit')
+    click('Follow up')
+    summary=p.inner_text('form .previous-visit')
+    assert 'Pain improving; Nausea' in summary and 'Headache' not in summary
+    assert 'Diagnosis of Migraine, unspecified [G43.9]' in summary
+    p.once('dialog',lambda d:d.accept())
+    click('Cancel')
     click('View calendar')
     assert 'Attended' in booking.inner_text()
     assert not booking.locator('[data-act=calFollow]').count()
