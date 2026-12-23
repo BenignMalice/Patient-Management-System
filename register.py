@@ -32,8 +32,17 @@ def require(ok, msg):
 
 fields='date arrival discharge company employee kind priority complaint diagnosis treatment imaging lab consultant nurse admission surgery medevac stock comments'.split()
 
+treatment_options=('Consult','Medications','Wound care','IV','Dressings')
+
 def save(db, a):
     v = {k:str(a.get(k,'')).strip() for k in fields}
+    # Keep structured choices separate from free text and the workbook's column order.
+    if 'treatmentChoices' in a:
+        choices=a['treatmentChoices']
+        require(isinstance(choices,str),'Check treatment selections.')
+        selected=set(choices.split('; ')) if choices else set()
+        require(selected.issubset(treatment_options),'Check treatment selections.')
+        v['treatmentChoices']='; '.join(option for option in treatment_options if option in selected)
     if 'firstName' in a or 'lastName' in a:
         first=a.get('firstName','').strip()
         last=a.get('lastName','').strip()

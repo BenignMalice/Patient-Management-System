@@ -310,3 +310,10 @@ dialog:has(.lab-review){width:min(1210px,96%)}
 .audit-values small{display:block;font-weight:600;margin-bottom:4px;color:#324e62}
 .audit-values em{color:#526273}
 @media(max-width:500px){.audit-values{grid-template-columns:1fr}}
+
+.treatment-group{min-width:0;margin:0;padding:0;border:0}
+.treatment-group legend{padding:0;font-weight:600;font-size:15px}
+.treatment-options{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 14px}
+.treatment-options label{display:flex;align-items:center;min-height:44px;padding:8px 12px;border:1px solid #cad7df;border-radius:9px;cursor:pointer}
+.treatment-options label:has(:checked){background:#e3f5f1;border-color:var(--green);color:#095d56}
+.treatment-options input[type=checkbox]{width:18px;height:18px;flex:none;cursor:pointer}

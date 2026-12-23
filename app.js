@@ -128,6 +128,7 @@ function missingDetails(v,includePatient=true){
   if(blank(v.company))gaps.push(['companyChoice','Company'])
   if(isSLS(v.company)&&blank(v.employee))gaps.push(['employee','SLS company number'])
   for(const key of ['date','arrival','discharge','kind','priority','complaint','diagnosis','treatment']){
+    if(key==='treatment'&&!blank(v.treatmentChoices))continue
     if(blank(v[key]))gaps.push([key,labels[key]])
   }
   if(blank(v.consultant)&&blank(v.nurse))gaps.push(['consultant','Consultant or RN / ALS / ILS'])
@@ -673,7 +674,7 @@ function link(){
   f.oninput=()=>$('#choices').innerHTML=candidates(f.value,'combine',patient)||'<p>No matches. Try another spelling.</p>'
   f.oninput()
 }
-const labels={firstName:'First name',lastName:'Last name',country:'Country',company:'Company',employee:'Company number',date:'Visit date',arrival:'Time in',discharge:'Time discharged',kind:'Visit type',priority:'Priority',complaint:'Chief complaint',diagnosis:'Differential diagnosis',treatment:'Treatment, medications & advice',consultant:'Consultant',nurse:'RN / ALS / ILS',lab:'Laboratory tests',imaging:'Radiology exams',admission:'Admission',surgery:'Surgery',medevac:'Medevac',stock:'Stock captured',comments:'Additional comments'}
+const labels={firstName:'First name',lastName:'Last name',country:'Country',company:'Company',employee:'Company number',date:'Visit date',arrival:'Time in',discharge:'Time discharged',kind:'Visit type',priority:'Priority',complaint:'Chief complaint',diagnosis:'Differential diagnosis',treatmentChoices:'Treatment selections',treatment:'Treatment, medications & advice',consultant:'Consultant',nurse:'RN / ALS / ILS',lab:'Laboratory tests',imaging:'Radiology exams',admission:'Admission',surgery:'Surgery',medevac:'Medevac',stock:'Stock captured',comments:'Additional comments'}
 const kinds=['Medical','Trauma','Dental']
 function field(k,value='',options=null,type='text',required=false,title=labels[k]){
   let attrs=`name="${k}" ${required?'required':''}`
@@ -757,6 +758,14 @@ function readReason(id){
   if(!input||input.disabled)return ''
   try{return checkReason(input.value)}catch(e){input.focus();throw e}
 }
+const treatmentOptions=['Consult','Medications','Wound care','IV','Dressings']
+function treatmentField(values){
+  const selected=(values.treatmentChoices||'').split('; ')
+  return '<fieldset class="treatment-group"><legend>Treatment, medications &amp; advice</legend>'+
+    '<div class="treatment-options">'+treatmentOptions.map(option=>
+      '<label><input type="checkbox" value="'+option+'" '+(selected.includes(option)?'checked':'')+'>'+option+'</label>').join('')+
+    '</div><label>Other treatments, medication details or advice<textarea name="treatment" placeholder="Type any additional treatment, medication or advice here">'+esc(values.treatment)+'</textarea></label></fieldset>'
+}
 function form(pid='',eid='',fid='',prefill=null){
   if(pid)noteView('Opened visit editor',db.patients[pid].patientNumber)
   patient=pid;edit=eid;parent=fid
@@ -786,7 +795,8 @@ function form(pid='',eid='',fid='',prefill=null){
     grid(pick('country'),companyField(values.company),'<div id="slsNumber" hidden>'+field('employee',values.employee,null,'text',false,'SLS company number')+'</div>')+
     grid(slot('patient'),slot('romif'))+'<div id="similar"></div></section><section><h2>Visit</h2><p id="number"></p>'+
     grid(f('date',null,'date',true),f('arrival'),f('discharge'),f('kind',kinds,'select',true),f('priority',['1','2','3','4']))+
-    grid(withFiles(f('complaint',null,'area',true),'notes'),withFiles(f('diagnosis',null,'area'),'report'),withFiles(f('treatment',null,'area'),'treatment'))+
+    grid(withFiles(f('complaint',null,'area',true),'notes'),withFiles(f('diagnosis',null,'area'),'report'))+
+    grid(withFiles(treatmentField(values),'treatment'))+
     grid(pick('consultant'),pick('nurse'))+'</section><section><h2>Investigations & disposition</h2>'+
     grid(exam('lab'),exam('imaging'))+grid(...['admission','surgery','medevac','stock'].map(k=>k==='stock'?f(k,['Yes','No','N/A']):withFiles(f(k,['Yes','No','N/A']),k)))+
     grid(withFiles(f('comments',null,'area'),'other'))+'</section><section><h2>Follow-up</h2>'+
@@ -831,6 +841,7 @@ function form(pid='',eid='',fid='',prefill=null){
   $('form').oninput=e=>{
     preview()
     if(e.target.value.trim())e.target.classList.remove('needs-detail')
+    if(e.target.matches('.treatment-options input:checked'))el.treatment.classList.remove('needs-detail')
     if(el.consultant.value.trim()||el.nurse.value.trim())el.consultant.classList.remove('needs-detail')
   }
   $('form').onchange=preview
@@ -842,6 +853,7 @@ function form(pid='',eid='',fid='',prefill=null){
 }
 function draft(){
   const data=Object.fromEntries(new FormData($('form')))
+  data.treatmentChoices=Array.from(document.querySelectorAll('.treatment-options input:checked'),box=>box.value).join('; ')
   data.staged=$('form').staged
   data.name=[data.firstName.trim(),data.lastName.trim()].filter(Boolean).join(' ')
   return data

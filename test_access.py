@@ -194,3 +194,26 @@ class Access(TestCase):
         self.assertEqual(older['changes'][0]['before'],'Jane')
         self.assertEqual(newer['changes'][1]['after'],'')
         self.assertEqual(self.call('audit',self.owner,term='01/04/1980')['rows'][0]['id'],older['id'])
+
+    def test_treatment_choices_and_free_text(self):
+        actor=self.call('save',self.owner)
+        data=dict(name='Test Example',company='CTG',country='',date='2026-03-02',
+                  complaint='Test',kind='Medical',treatment='IV; additional advice')
+        def write(version):
+            return app.update(self.path,'save',json.dumps(data),str(version),actor=actor)['visits'][0]
+        v=write(0)
+        data.update(id=v['id'],pid=v['pid'],treatmentChoices='Consult; Wound care')
+        with self.assertRaisesRegex(ValueError,'Explain why'):
+            write(1)
+        data.update(editReason='Added treatment categories')
+        revised=write(1)
+        self.assertEqual(revised['treatment'],data['treatment'])
+        self.assertEqual(revised['treatmentChoices'],'Consult; Wound care')
+        data.update(treatmentChoices='IV; Dressings',treatment='Updated advice')
+        write(2)
+        entry=self.call('audit',self.owner,term='Treatment selections')['rows'][0]
+        self.assertEqual([(c['field'],c['before'],c['after']) for c in entry['changes']],[
+            ('Treatment, medications & advice','IV; additional advice','Updated advice'),
+            ('Treatment selections','Consult; Wound care','IV; Dressings')])
+        data.update(treatmentChoices='',treatment='Free text only')
+        self.assertEqual(write(3)['treatmentChoices'],'')

@@ -133,6 +133,10 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     fill('discharge','15:00')
     p.select_option('[name=priority]','3')
     fill('diagnosis','Example diagnosis')
+    options=p.locator('.treatment-options')
+    assert options.locator('label').all_text_contents()==['Consult','Medications','Wound care','IV','Dressings']
+    options.get_by_label('Consult',exact=True).check()
+    options.get_by_label('IV',exact=True).check()
     fill('treatment','Example treatment')
     fill('nurse','Example RN')
     click('Save visit')
@@ -155,6 +159,10 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     click('Previous month')
     click('Edit schedule')
     fill('editReason','Schedule changed')
+    assert p.input_value('[name=treatment]')=='Example treatment'
+    assert options.locator('input:checked').count()==2
+    options.get_by_label('IV',exact=True).uncheck()
+    options.get_by_label('Dressings',exact=True).check()
     fill('followDate','2027-01-03')
     click('Save visit')
     click('View calendar')
@@ -164,6 +172,8 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     click('Next month')
     click('Edit schedule')
     fill('editReason','Schedule changed')
+    assert options.get_by_label('Dressings',exact=True).is_checked()
+    assert not options.get_by_label('IV',exact=True).is_checked()
     p.select_option('[name=followRequired]','No')
     click('Save visit')
     p.get_by_role('button',name='＋ Add document').first.wait_for()
@@ -209,6 +219,8 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     assert len(list(cloud.rglob('*.sqlite')))==1
     click('Close')
     click('Follow up')
+    assert options.locator('input:checked').count()==0
+    assert p.input_value('[name=treatment]')==''
     assert p.input_value('[name=employee]')=='00123'
     assert p.locator('[name=dob]').input_value()=='1990-06-15'
     assert p.locator('[name=gender]').input_value()=='Male'

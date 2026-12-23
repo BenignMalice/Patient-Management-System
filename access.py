@@ -218,6 +218,7 @@ FIELD_NAMES={
     'priority': 'Priority',
     'complaint': 'Chief complaint',
     'diagnosis': 'Differential diagnosis',
+    'treatmentChoices': 'Treatment selections',
     'treatment': 'Treatment, medications & advice',
     'consultant': 'Consultant',
     'nurse': 'RN / ALS / ILS',
@@ -268,7 +269,7 @@ def visit_edit(data,previous,patient,old,new,attached):
         if previous['name']!=patient['name'] and not any(x['field'] in ('First name','Last name') for x in changed):
             changed.append(change('Patient name',previous['name'],patient['name']))
     if data.get('id'):
-        for key in (*fields,'followDate'):
+        for key in (*fields,'treatmentChoices','followDate'):
             if (old.get(key) or '')!=(new.get(key) or ''):
                 if key=='followDate' and bool(old.get(key))!=bool(new.get(key)):
                     changed.append(change('Follow-up required','Yes' if old.get(key) else 'No','Yes' if new.get(key) else 'No'))
