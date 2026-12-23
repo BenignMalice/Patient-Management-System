@@ -343,3 +343,45 @@ class Access(TestCase):
         self.assertNotIn('reportedAge',person)
         changes=self.call('audit',self.owner,term='Correct age')['rows'][0]['changes']
         self.assertIn(dict(field='Reported age',before='28',after='0',context=''),changes)
+
+    def test_follow_up_attendance_and_rescheduling(self):
+        from datetime import date,timedelta
+        staff=self.create('Staff','0482')
+        today=date.today()
+        day=today.isoformat()
+        later=(today+timedelta(days=2)).isoformat()
+        visit=dict(name='Example',company='CTG',country='',date=day,kind='Medical',complaint='Example')
+        def write(version,action='save',**data):
+            actor=self.call(action,staff)
+            return app.update(self.path,action,json.dumps(data),str(version),actor=actor)
+        booking=write(0,**visit,followRequired='Yes',followDate=day)['visits'][0]
+        key=booking['id']
+        visit['pid']=booking['pid']
+        db=write(1,**visit)
+        self.assertNotIn('attendedVisit',db['visits'][0])
+        def update(version,op,reason='Contacted patient',**extra):
+            return write(version,'appointment',op=op,id=key,editReason=reason,**extra)
+        with self.assertRaisesRegex(ValueError,'Explain why'):
+            update(2,'miss','')
+        self.assertTrue(update(2,'miss')['visits'][0]['missed'])
+        self.assertFalse(update(3,'reopen')['visits'][0].get('missed'))
+        update(4,'miss')
+        moved=update(5,'move',date=later)
+        self.assertEqual(len(moved['visits']),2)
+        self.assertEqual(moved['visits'][0]['missedDates'],[day])
+        self.assertEqual(moved['visits'][0]['followDate'],later)
+        self.assertTrue(moved['visits'][0]['calendarPending'])
+        with self.assertRaises(ValueError):
+            update(6,'miss')
+        with self.assertRaises(ValueError):
+            write(6,**visit,parent=key,bookingDate=day)
+        visit['date']=later
+        saved=write(6,**visit,parent=key,bookingDate=later,followRequired='Yes',followDate=later)
+        original,other,follow=saved['visits']
+        self.assertEqual(original['attendedVisit'],follow['id'])
+        self.assertEqual(follow['appointmentId'],key)
+        self.assertNotIn('attendedVisit',follow)
+        self.assertEqual(original['number'],follow['number'])
+        with self.assertRaises(ValueError):
+            update(7,'move',date=day)
+        self.assertEqual(len(self.call('audit',self.owner,term='Follow-up attended')['rows']),1)

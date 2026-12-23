@@ -36,8 +36,8 @@ const today=()=>{let d=new Date();return new Date(+d-d.getTimezoneOffset()*60000
 const displayDate=iso=>iso?iso.slice(0,10).split('-').reverse().join('/'):''
 const displayStamp=iso=>displayDate(iso)+' '+iso.slice(11,16)
 const localStamp=d=>displayDate(new Date(+d-d.getTimezoneOffset()*60000).toISOString())+' '+d.toTimeString().slice(0,5)
-function dateControls(){
-  for(const picker of main.querySelectorAll('input[type=date]')){
+function dateControls(root=main){
+  for(const picker of root.querySelectorAll('input[type=date]')){
     const title=picker.closest('label').textContent.trim()
     const box=document.createElement('span')
     box.className='date-control'
@@ -104,7 +104,7 @@ async function api(action,body=''){
   const data=await resp.json()
   if(!resp.ok)throw Error(data.error||'Session ended. Relaunch the app.')
   if(token && action!=='email' && !action.startsWith('backup-') && action!=='preview' && action!=='ping')db=data
-  if(['load','save','save-files','merge'].includes(action))syncCalendar()
+  if(['load','save','save-files','merge','appointment'].includes(action))syncCalendar()
   return data
 }
 function fail(e){
@@ -216,7 +216,7 @@ function reportCard(day,archive=false){
   return `<div class="row"><h2>${title} ${archive?'<small>'+esc(displayDate(day))+'</small>':''}</h2><div class="actions">
     ${archive?'':btn('reports','Search archive')}${btn('reportEmail','Email SITREP',day,'primary')}</div></div>
     <div class="daily-totals"><span>Total visits <b>${rows.length}</b></span><span>Follow-up visits <b>${followCount(rows)}</b></span>
-    ${archive?'':'<button class="planned" data-act="calDay" data-id="'+esc(day)+'">Scheduled today <b>'+db.visits.filter(v=>v.followDate===day).length+'</b></button>'}</div>
+    ${archive?'':'<button class="planned" data-act="calDay" data-id="'+esc(day)+'">Scheduled today <b>'+db.visits.filter(v=>v.followDate===day&&isScheduled(v)).length+'</b></button>'}</div>
     ${reportGroups(rows).map(reportSection).join('')}
     ${rows.length?'':'<div class="no-visits"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5H5v16h14V5h-3M9 3h6v4H9zM8 11h8m-8 4h5"/></svg>No visits recorded for this date.</div>'}
     ${temperatureSummary(day)}`
@@ -596,6 +596,44 @@ function calendarLabel(v){
   return v.calendarSaved?'Saved to Outlook':''
 }
 let calendarMonth='',selectedDay=''
+function isScheduled(v){
+  return !!v.followDate&&!v.attendedVisit&&!v.missed
+}
+function appointmentActions(v){
+  if(v.pastMiss)return tag('Did not attend',true)+' <small>Rescheduled</small>'
+  if(v.attendedVisit){
+    const actual=db.visits.find(x=>x.id===v.attendedVisit)
+    return tag('Attended')+(actual?' '+btn('calVisit','View follow-up · '+displayDate(actual.date),actual.id,'link'):'')
+  }
+  return (v.missed?tag('Did not attend',true):tag('Scheduled'))+
+    '<div class="actions">'+(v.missed?btn('reopenBooking','Reopen',v.id):
+      btn('calFollow','Record follow-up',v.id,'primary')+(v.followDate<=today()?btn('missBooking','Did not attend',v.id):''))+
+      btn('moveBooking','Reschedule',v.id)+(v.missed?'':btn('calEdit','Edit schedule',v.id,'link'))+'</div>'
+}
+function appointmentDialog(id,op){
+  const v=db.visits.find(x=>x.id===id)
+  const title={move:'Reschedule follow-up',miss:'Did not attend',reopen:'Reopen follow-up'}[op]
+  modal('<h2>'+title+'</h2><p><strong>'+esc(db.patients[v.pid].name)+'</strong> · '+esc(v.number)+'<br>Scheduled for '+displayDate(v.followDate)+'</p>'+
+    (op==='move'?'<label>New follow-up date<input type="date" id="newFollowDate" required min="'+esc(v.date>today()?v.date:today())+'"></label>'+
+      (v.missed?'<p>The missed appointment will remain on the original date.</p>':''):
+      '<p>'+(op==='miss'?'Confirm the patient did not attend. This will not create a visit.':'Return this appointment to Scheduled so you can record the visit.')+'</p>')+
+    reasonInput('bookingReason')+'<div class="actions">'+btn('close','Cancel')+'<button type="button" class="primary" id="confirmBooking">Save change</button></div>')
+  dateControls(dialog)
+  $('#bookingReason').placeholder=op==='move'?'Why is the date changing?':'Reason for this change'
+  $('#confirmBooking').onclick=async e=>{
+    const button=e.currentTarget
+    button.disabled=true
+    try{
+      const date=$('#newFollowDate')?.value
+      if(op==='move'&&(!date||date===v.followDate||date<today()||date<v.date||v.missedDates?.includes(date)))
+        throw Error('Choose a different available date from today onwards, on or after the visit.')
+      const data={op,id,date,editReason:readReason('bookingReason')}
+      await api('appointment',JSON.stringify(data))
+      plannedCalendar(date||v.followDate)
+      notice('Follow-up updated.')
+    }catch(err){fail(err)}finally{button.disabled=false}
+  }
+}
 function calendarDiagnosis(visit){
   const diagnosis=visit.diagnosis?.trim()
   const complaint=visit.complaint?.trim()
@@ -617,9 +655,11 @@ function plannedCalendar(day='',shift=0){
     selectedDay=''
   }
   const monthLabel=format(calendarMonth+'-01',{month:'long',year:'numeric'})
-  const plans=db.visits.filter(v=>v.followDate).sort((a,b)=>
+  const plans=db.visits.flatMap(v=>[
+    ...(v.followDate?[v]:[]),...(v.missedDates||[]).map(followDate=>({...v,followDate,pastMiss:true,missed:true}))
+  ]).sort((a,b)=>
     a.followDate.localeCompare(b.followDate)||db.patients[a.pid].name.localeCompare(db.patients[b.pid].name))
-  const upcoming=plans.find(v=>v.followDate>=now)
+  const upcoming=plans.find(v=>isScheduled(v)&&v.followDate>=now)
   const monthVisits=plans.filter(v=>v.followDate.startsWith(calendarMonth+'-'))
   const byDay=new Map()
   for(const v of monthVisits){
@@ -632,9 +672,9 @@ function plannedCalendar(day='',shift=0){
   for(let i=0;i<(start.getDay()+6)%7;i++)cells.push('<span></span>')
   for(let n=1;n<=end.getDate();n++){
     const iso=calendarMonth+'-'+String(n).padStart(2,'0')
-    const count=byDay.get(iso)?.length||0
+    const entries=byDay.get(iso)||[],count=entries.filter(isScheduled).length
     const label=displayDate(iso)
-    cells.push(`<button data-act="calDay" data-id="${iso}" aria-label="${label}, ${count} planned" aria-pressed="${selectedDay===iso}" ${now===iso?'aria-current="date"':''} class="${count?'booked':''}">${n}${count?'<b>'+count+'</b>':''}</button>`)
+    cells.push(`<button data-act="calDay" data-id="${iso}" aria-label="${label}, ${count} planned" aria-pressed="${selectedDay===iso}" ${now===iso?'aria-current="date"':''} class="${count?'booked':entries.length?'closed-day':''}">${n}${count?'<b>'+count+'</b>':entries.length?'<b>·</b>':''}</button>`)
   }
   const groups=selectedDay?[[selectedDay,byDay.get(selectedDay)||[]]]:[...byDay]
   const agenda=groups.map(([iso,visits])=>`<h3>${format(iso,{weekday:'long'})+' '+displayDate(iso)}${iso===now?' · Today':''}</h3>`+
@@ -643,15 +683,16 @@ function plannedCalendar(day='',shift=0){
     <div>${esc(db.patients[v.pid].patientNumber)} · ${esc(v.number)} · ${esc(v.company)}</div>
     <small>Visit on ${esc(displayDate(v.date))}${v.consultant?' · '+esc(v.consultant):''}</small>
     ${calendarDiagnosis(v)}
-    <div class="actions">${btn('calEdit','Edit schedule',v.id)}${btn('calFollow','Record follow-up',v.id)}</div></article>`).join(''):'<p>No follow-ups planned for this day.</p>')).join('')
+    ${appointmentActions(v)}</article>`).join(''):'<p>No follow-ups planned for this day.</p>')).join('')
   page(head('Follow-up calendar',btn('calDay','Today',now)+(upcoming?btn('calDay','Next scheduled',upcoming.followDate,'primary'):''))+
     `<div class="calendar-layout"><section class="month-panel">
     <div class="row"><button data-act="calPrev" aria-label="Previous month">‹</button><h2>${monthLabel}</h2><button data-act="calNext" aria-label="Next month">›</button></div>
     <div class="month-grid">${cells.join('')}</div>
-    <p>Counts show planned visits. Select a day to see the patients.</p>
+    <p>Numbers show outstanding appointments. A dot marks days with only attended or missed appointments.</p>
     <label>Go to date<input type="date" id="calJump" value="${selectedDay}"></label>
     </section><section class="agenda" aria-live="polite">
-    <div class="row"><h2>${selectedDay?'Day schedule':'Month schedule'}</h2>${selectedDay?btn('calMonth','Show month'):tag(monthVisits.length+' planned')}</div>
+    <div class="row"><h2>${selectedDay?'Day schedule':'Month schedule'}</h2>${selectedDay?btn('calMonth','Show month'):tag(monthVisits.filter(isScheduled).length+' scheduled')}</div>
+    <p class="attendance-counts">${groups.flatMap(([,rows])=>rows).filter(v=>v.attendedVisit&&!v.pastMiss).length} attended · ${groups.flatMap(([,rows])=>rows).filter(v=>v.missed).length} did not attend</p>
     ${agenda||'<p>No follow-ups planned this month.</p>'}
     </section></div><p>Dates come from saved visits, including any pending Outlook updates. To schedule a return, set Follow-up required to Yes on a visit and choose a date.</p>`,'calendar')
   $('#calJump').onchange=e=>{if(e.target.value&&e.target.value.length===10)plannedCalendar(e.target.value)}
@@ -660,7 +701,7 @@ function plannedCalendar(day='',shift=0){
 
 function followSummary(v){
   if(!v.followDate&&!v.calendarPending)return ''
-  const title=v.followDate?'Follow-up due '+displayDate(v.followDate):'Follow-up cancelled'
+  const title=v.followDate?(v.attendedVisit?'Attended · Scheduled for ':v.missed?'Did not attend · ':'Follow-up due ')+displayDate(v.followDate):'Follow-up cancelled'
   return '<div class="actions">'+tag(title)+(v.followDate?btn('calDay','View calendar',v.followDate,'link'):'')+'<small>'+calendarLabel(v)+'</small></div>'
 }
 function calendarBanner(){
@@ -952,7 +993,7 @@ function userManual(selected='',opened=[]){
   }).join('')
   const topics=[
     ['Find or register a patient','Search by name, PAT number, MSS number, company or company number. Check similar names against date of birth before creating a file.','Enter a date of birth for an exact age. If unknown, leave it blank and enter age today in whole years. The estimate increases each year on the entry anniversary. A confirmed birth date replaces the estimate.','For a new patient, choose ＋ New patient. Enter their personal details and select their company. If it is missing, choose ＋ Add new company and enter its name. Saving the visit adds it to the list. Enter the company number for SLS.'],
-    ['New visits and follow-ups','Open the patient file. Choose New Visit for a different problem. Choose Follow up on the original visit for the same problem. The PAT number identifies the person. A follow-up keeps the original MSS number.','Record the complaint, findings and treatment. Select Medications to enter names and quantities. If another visit is needed, mark follow-up required and select a date. Open Calendar to see each planned return and the differential diagnosis from the visit that scheduled it. If no diagnosis was recorded, check the chief complaint shown below it.'],
+    ['New visits and follow-ups','Open the patient file. Choose New Visit for a different problem. Choose Follow up on the original visit for the same problem. The PAT number identifies the person. A follow-up keeps the original MSS number.','Record the complaint, findings and treatment. Select Medications to enter names and quantities. If another visit is needed, mark follow-up required and select a date. Open Calendar to see each planned return and the differential diagnosis from the visit that scheduled it. If no diagnosis was recorded, check the chief complaint shown below it.','Use Record follow-up to mark the appointment attended when you save the visit. If a patient misses a due appointment, choose Did not attend. Reopen corrects a mistaken absence. Reschedule moves a booking to a new date and retains any missed appointment on the original date. Enter a reason for manual changes.'],
     ['Search symptoms and diagnoses',
       'Type a symptom in Search symptoms and choose a match. Add details in Chief complaint, for example “Abdominal pain for 2 days, cramping in nature”. Repeat for another symptom or type the whole complaint yourself.',
       'For an unlisted symptom, enter just the name in Search symptoms. Choose Add to symptom list and save the visit to share it with all staff. Choose the visit-only option for private wording. Add timing and detail in Chief complaint.',
@@ -1402,6 +1443,16 @@ function form(pid='',eid='',fid='',prefill=null){
     grid(field('followRequired',values.followRequired,['No','Yes'],'select',true,'Follow-up required?'),'<div id="dueEntry">'+field('followDate',values.followDate,null,'date',true,'Follow-up date')+'</div>')+
     slot('follow')+'<p id="outlookHint">'+(db.practice?'Practice only. No Outlook appointment will be created.':'Saving adds a private all-day appointment with the patient name and MSS number to the default classic Outlook calendar. Check that the calendar is approved for patient information.')+'</p>'+'</section>'+
     (pid?'<section id="reasonBlock">'+reasonInput('visitReason')+(eid&&!db.practice&&db.medMail?.[eid]?'<p>If you change medications after the summary is sent, the manager will receive the medication changes and this reason by email.</p>':'')+'</section>':'')+'<p id="fileCount" role="status"></p><div class="actions"><button class="primary">Save visit</button>'+btn('cancel','Cancel')+'</div></form>')
+  if(fid&&isScheduled(src)){
+    $('form').dataset.booking=src.followDate
+    $('#number').insertAdjacentHTML('afterend','<p>'+tag('Saving marks the '+displayDate(src.followDate)+' appointment attended')+'</p>')
+  }
+  if(eid&&(src.attendedVisit||src.missed)){
+    $('form').elements.followRequired.disabled=true
+    $('form').elements.followDate.readOnly=true
+    $('#dueEntry input[type=text]').readOnly=true
+    $('#dueEntry').insertAdjacentHTML('beforeend','<small>'+ (src.missed?'Did not attend. Reschedule in Calendar.':'Attended. Schedule another return on the follow-up visit.')+'</small>')
+  }
   initClinicalFields(values)
   initFiles(prefill?.staged||[])
   initMedications(values)
@@ -1475,6 +1526,7 @@ function draft(){
   const data=Object.fromEntries(new FormData($('form')))
   const age=$('#age')
   if(!data.dob&&age.value!==estimatedAge(db.patients[patient]))data.reportedAge=age.value
+  if($('form').dataset.booking)data.bookingDate=$('form').dataset.booking
   data.newSymptomTerms=$('form').symptomChoices()
   Object.assign(data,$('form').diagnosisChoices())
   data.treatmentChoices=Array.from(document.querySelectorAll('.treatment-options input:checked'),box=>box.value).join('; ')
@@ -2004,6 +2056,9 @@ async function action(a,id){
     case 'calNext':plannedCalendar('',1);break
     case 'calDay':plannedCalendar(id);break
     case 'calMonth':selectedDay='';plannedCalendar();break
+    case 'moveBooking':appointmentDialog(id,'move');break
+    case 'missBooking':appointmentDialog(id,'miss');break
+    case 'reopenBooking':appointmentDialog(id,'reopen');break
     case 'calVisit':case 'calEdit':case 'calFollow':{
       const v=db.visits.find(x=>x.id===id)
       if(a==='calVisit'){

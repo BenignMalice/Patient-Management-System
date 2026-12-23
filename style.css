@@ -412,3 +412,6 @@ dialog:has(.lab-review){width:min(1210px,96%)}
 .calendar-diagnosis strong{display:block;font-size:13px;color:#136057;margin-bottom:3px}
 .calendar-diagnosis div{white-space:pre-line;overflow-wrap:anywhere}
 .calendar-diagnosis div+strong{margin-top:8px}
+
+.month-grid .closed-day b{color:#294c62;background:#e1ecf2;font-size:21px;line-height:12px}
+.attendance-counts{font-weight:600;color:#47606a}

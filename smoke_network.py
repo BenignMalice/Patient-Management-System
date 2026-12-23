@@ -8,6 +8,7 @@ from threading import Thread
 from playwright.sync_api import sync_playwright
 app.crypt=lambda data,protect:data
 app.PRACTICE=False
+app.outlook.send=lambda job:"mock-calendar"
 
 with ExitStack() as stack:
     root=Path(stack.enter_context(TemporaryDirectory()))
@@ -337,6 +338,28 @@ with ExitStack() as stack:
         b.once('dialog',lambda d:d.accept())
         click(b,action)
     wait_until(b,"!db.companies.includes('Test Group')")
+    click(b,'Patient register')
+    day=b.evaluate('today()')
+    entry(b,'Calendarxyz',day)
+    b.select_option('[name=followRequired]','Yes')
+    b.fill('[name=followDate]',day)
+    click(b,'Save visit')
+    click(b,'View calendar')
+    click(a,'Calendar')
+    click(a,'Today')
+    click(a,'Did not attend')
+    a.fill('#bookingReason','Missed appointment')
+    a.click('#confirmBooking')
+    wait_until(b,"db.visits.at(-1).missed===true")
+    click(b,'Reopen')
+    b.fill('#bookingReason','Arrived late')
+    b.click('#confirmBooking')
+    wait_until(a,"!db.visits.at(-1).missed")
+    click(a,'Record follow-up')
+    click(a,'Save visit')
+    wait_until(b,"!!db.visits.at(-2).attendedVisit")
+    assert 'Attended' in b.inner_text('.agenda article')
+    assert not b.locator('[data-act=calFollow]').count()
     assert not remote.path.exists()
     assert not errors,errors
     browser.close()

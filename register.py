@@ -161,6 +161,33 @@ def diagnosis_additions(db, data, diagnosis):
             known.add(term.casefold())
     return additions
 
+def appointment_change(db,data):
+    visit=next((v for v in db['visits'] if v['id']==data.get('id')),None)
+    require(visit and visit.get('followDate') and not visit.get('attendedVisit'),
+            'This appointment is no longer open.')
+    before=visit.copy()
+    action=data.get('op')
+    old=visit['followDate']
+    if action=='miss':
+        require(not visit.get('missed') and old<=dt.date.today().isoformat(),
+                'Only an outstanding appointment due today or earlier can be marked missed.')
+        visit['missed']=True
+    elif action=='reopen':
+        require(visit.get('missed'),'Select a missed appointment.')
+        visit.pop('missed')
+    elif action=='move':
+        day=dt.date.fromisoformat(data.get('date','')).isoformat()
+        require(day!=old and day>=visit['date'] and day>=dt.date.today().isoformat(),
+                'Choose a different date from today onwards, on or after the visit.')
+        require(day not in visit.get('missedDates',[]),'That date already has a missed appointment.')
+        if visit.pop('missed',False):
+            visit['missedDates']=[*visit.get('missedDates',[]),old]
+        visit['followDate']=day
+    else:
+        raise ValueError('Unknown appointment action.')
+    db['log'].append(dict(at=dt.datetime.now().isoformat(),before=before,patient=db['patients'][visit['pid']]))
+    return before,visit
+
 def save(db, a):
     v = {k:str(a.get(k,'')).strip() for k in fields}
     symptoms=symptom_additions(db,a,v['complaint'])
@@ -250,6 +277,14 @@ def save(db, a):
     before=None
     if a.get('id'):
         old = next(x for x in visits if x['id']==a['id'])
+        if old.get('attendedVisit') or old.get('missed'):
+            require(old_date==v['followDate'],'Use the calendar to manage completed appointments.')
+        if old.get('attendedVisit'):
+            attended=next(x for x in visits if x['id']==old['attendedVisit'])
+            require(v['date']<=attended['date'],'Visit cannot be after its recorded follow-up.')
+        if old.get('appointmentId'):
+            booked=next(x for x in visits if x['id']==old['appointmentId'])
+            require(v['date']>=booked['date'],'Follow-up cannot precede its scheduling visit.')
         v['medications']=medication_entries(a,old)
         others=[x for x in visits if x is not old and x['episode']==old['episode']]
         if old['date']!=v['date']:
@@ -265,6 +300,17 @@ def save(db, a):
             parent = next(x for x in visits if x['id']==a['parent'])
             require(v['date']>=parent['date'],'Follow-up cannot precede the selected visit.')
             v.update(number=parent['number'],episode=parent['episode'])
+            def pending(x):
+                return x.get('followDate') and not x.get('missed') and not x.get('attendedVisit')
+            if a.get('bookingDate'):
+                require(pending(parent) and a['bookingDate']==parent['followDate'],
+                        'This appointment changed. Reopen the calendar before recording the visit.')
+            same_day=[x for x in visits if pending(x) and x['episode']==parent['episode']
+                      and x['followDate']==v['date']]
+            booking=parent if pending(parent) else same_day[0] if len(same_day)==1 else None
+            if booking:
+                booking['attendedVisit']=v['id']
+                v['appointmentId']=booking['id']
         else:
             v.update(number=allocate(db,v),episode=v['id'])
         db['visits'].append(v)

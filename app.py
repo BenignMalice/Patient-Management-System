@@ -7,7 +7,7 @@ import os, sys, json, sqlite3, secrets, ctypes, time, subprocess
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from contextlib import closing
-from register import empty, save, merge, parse, require, company_edit, company_names, company_key
+from register import empty, save, merge, parse, require, company_edit, company_names, company_key, appointment_change
 
 SLS_GUIDE='After the visit, scan the visit documents and send them to the project manager. The project manager forwards them to the client.\n\nIf the patient needs a referral, prepare a medical report and send it to the client.'
 ROOT=Path(__file__).resolve().parent
@@ -151,6 +151,18 @@ def update(path, action, payload, version,remote=False,actor=None):
                 profile['requirements']=text.strip()
                 access.record(con,crypt,actor,'Updated document requirements',name,
                               fields='Document requirements',changes=[access.change('Document requirements',before,text.strip())])
+            elif action=='appointment':
+                data=json.loads(payload)
+                before,visit=appointment_change(db,data)
+                changes=[]
+                if visit['followDate']!=before['followDate']:
+                    changes.append(access.change('Follow-up date',before['followDate'],visit['followDate']))
+                if bool(before.get('missed'))!=bool(visit.get('missed')):
+                    changes.append(access.change('Attendance','Did not attend' if before.get('missed') else 'Scheduled',
+                                                 'Did not attend' if visit.get('missed') else 'Scheduled'))
+                details=access.explanation(data,changes)
+                if not PRACTICE and data['op']=='move':
+                    outlook.schedule(db)
             elif action=='company':
                 require(actor and actor['role'] in ('Admin','Manager'),'Company changes are restricted.')
                 data=json.loads(payload)
@@ -323,7 +335,7 @@ class Handler(BaseHTTPRequestHandler):
         except access.Denied as e:
             return self.reply(403,json.dumps(dict(error=str(e))).encode())
         except Exception as e:
-            msg=str(e) if type(e)==ValueError and self.path in ('/requirements','/company','/medication-status','/save','/save-files','/merge','/import','/masked','/lists','/preview','/attach','/document','/email','/temperatures','/confirm-labs','/lab-order') else 'Operation failed. Check the register format, Windows account and storage.'
+            msg=str(e) if type(e)==ValueError and self.path in ('/appointment','/requirements','/company','/medication-status','/save','/save-files','/merge','/import','/masked','/lists','/preview','/attach','/document','/email','/temperatures','/confirm-labs','/lab-order') else 'Operation failed. Check the register format, Windows account and storage.'
             return self.reply(400,json.dumps(dict(error=msg)).encode())
         if isinstance(result,bytes):
             return self.reply(200,result,'application/octet-stream')

@@ -305,10 +305,19 @@ def log_change(con,crypt,actor,action,payload,db,details):
         else:
             data=json.loads(payload)
         v=next(v for v in db['visits'] if v['id']==data['id']) if data.get('id') else db['visits'][-1]
+        if not data.get('id') and v.get('appointmentId'):
+            booked=next(x for x in db['visits'] if x['id']==v['appointmentId'])
+            record(con,crypt,actor,'Follow-up attended',reference(booked)+' · Due '+ '/'.join(booked['followDate'].split('-')[::-1]),
+                   patientName=db['patients'][v['pid']]['name'],changes=[change('Attendance','Scheduled','Attended')])
         event='Edited visit' if data.get('id') else 'Recorded follow-up' if v['follow'] else 'Registered patient' if not data.get('pid') else 'Recorded visit'
         target=reference(v)
         if action=='save-files':
             target+=' · Attached '+', '.join(x['category'] for x in meta['files'])
+    elif action=='appointment':
+        data=json.loads(payload)
+        visit=next(x for x in db['visits'] if x['id']==data['id'])
+        event={'move':'Rescheduled follow-up','miss':'Did not attend','reopen':'Reopened follow-up'}[data['op']]
+        target=reference(visit)+' · Due '+'/'.join(visit['followDate'].split('-')[::-1])
     elif action=='attach':
         vid,category=payload.partition(b'\n')[0].decode().split('|')
         event='Attached '+category
