@@ -936,6 +936,10 @@ function userManual(selected='',opened=[]){
   const topics=[
     ['Find or register a patient','Search by name, PAT number, MSS number, company or company number. Check similar names against date of birth before creating a file.','For a new patient, choose ＋ New patient. Enter their personal details and select their company. If it is missing, choose ＋ Add new company and enter its name. Saving the visit adds it to the list. Enter the company number for SLS.'],
     ['New visits and follow-ups','Open the patient file. Choose New Visit for a different problem. Choose Follow up on the original visit for the same problem. The PAT number identifies the person. A follow-up keeps the original MSS number.','Record the complaint, findings and treatment. Select Medications to enter names and quantities. If another visit is needed, mark follow-up required and select a date. Check the Calendar for planned visits.'],
+    ['Search symptoms and diagnoses',
+      'Type a symptom in Search symptoms and choose a match. Add details in Chief complaint, for example “Abdominal pain for 2 days, cramping in nature”. Repeat for another symptom or type the whole complaint yourself.',
+      'In Differential diagnosis, type a name or ICD-10 code. Select the name alone or choose Include to record its code too. Start another line for another diagnosis. This is a limited list. Verify codes against your clinic’s coding standard.',
+      'If a diagnosis is missing, type its name. Checked names become searchable by all staff when the visit is saved. Untick any wording meant only for this visit. Keep patient details in Additional comments.'],
     ['Laboratory and radiology','Select the tests performed or mark None when no tests were done. For radiology, select X-ray or ultrasound before choosing the area.','Upload lab results in the laboratory section. Compare extracted values and units against the original, correct any errors and confirm. Put repeat reports from the same day in order.'],
     ['Upload and send documents','Check the company requirements above. Open the correct visit, choose Add document and select the document type and file. Check that every page is legible and belongs to the patient.','Select the files for the manager. Check the recipient and ROMIF before sending. If the app warns that ROMIF is missing, verify whether you may proceed. Check the Outlook draft before sending. The manual does not send files automatically.'],
     ['Correct a saved record','Open the visit, choose Edit and enter the correction. Explain the reason before saving. The audit records who made the change and the original and revised values.','Check incomplete records on the main page. Use the link to open the visit and fill in the missing details.'],
@@ -1166,6 +1170,158 @@ function treatmentField(values){
       '<label><input type="checkbox" value="'+option+'" '+(selected.includes(option)?'checked':'')+'>'+option+'</label>').join('')+
     '</div><div id="medPanel" hidden><p></p><button type="button"></button></div><label>Other treatments, medication details or advice<textarea name="treatment" placeholder="Type any additional treatment, medication or advice here">'+esc(values.treatment)+'</textarea></label></fieldset>'
 }
+// The searchable catalogue is separate from visit notes and imported records.
+const symptomTerms=[
+  'Abdominal pain','Back pain','Chest pain','Cough','Diarrhoea|diarrhea loose stool','Dizziness','Fever','Headache','Nausea','Shortness of breath|dyspnoea dyspnea breathlessness','Sore throat','Tooth pain|toothache','Vomiting',
+  'Abdominal bloating','Allergic reaction','Ankle pain','Anxiety','Arm pain','Bleeding gums','Blood in stool','Blood in urine|haematuria hematuria','Blurred vision','Burn','Chills','Constipation','Dental swelling','Difficulty swallowing','Ear pain|earache','Eye pain','Eye redness','Facial swelling','Fainting|syncope','Fatigue|tiredness','Flank pain','Foot pain','Gum pain','Hand pain','Hearing loss','Heartburn','Hip pain','Itching|pruritus','Joint pain','Knee pain','Leg pain','Loss of appetite','Loss of consciousness','Low back pain','Mouth ulcer','Muscle pain|myalgia','Nasal congestion','Neck pain','Nosebleed|epistaxis','Numbness','Painful urination|dysuria','Palpitations','Pelvic pain','Rash','Runny nose','Seizure','Shoulder pain','Skin swelling','Sneezing','Tooth sensitivity','Urinary frequency','Vaginal bleeding','Weakness','Weight loss','Wheezing','Wound','Wrist pain'
+].map(s=>s.split('|'))
+// Selected WHO ICD-10 categories and subcategories. Never infer a code from symptoms.
+const diagnosisTerms=[
+  ['Acute nasopharyngitis','J00','common cold'],['Acute upper respiratory infection, unspecified','J06.9','urti uri'],
+  ['Acute pharyngitis, unspecified','J02.9','sore throat'],['Acute tonsillitis, unspecified','J03.9'],
+  ['Acute bronchitis, unspecified','J20.9'],['Pneumonia, unspecified organism','J18.9'],
+  ['Asthma, unspecified','J45.9'],['Allergic rhinitis, unspecified','J30.4'],
+  ['Essential (primary) hypertension','I10','high blood pressure htn'],['Type 2 diabetes mellitus without complications','E11.9','t2dm'],
+  ['Migraine, unspecified','G43.9'],['Tension-type headache','G44.2'],
+  ['Gastritis, unspecified','K29.7'],['Gastro-oesophageal reflux disease without oesophagitis','K21.9','gerd gord'],
+  ['Constipation','K59.0'],['Irritable bowel syndrome without diarrhoea','K58.9','ibs'],
+  ['Urinary tract infection, site not specified','N39.0','uti'],['Acute cystitis','N30.0'],
+  ['Malaria, unspecified','B54'],['Typhoid fever','A01.0'],['Scabies','B86'],
+  ['Dermatitis, unspecified','L30.9'],['Conjunctivitis, unspecified','H10.9'],
+  ['Otitis media, unspecified','H66.9'],['Low back pain','M54.5'],
+  ['Dental caries, unspecified','K02.9'],['Pulpitis','K04.0'],['Periapical abscess without sinus','K04.7','dental abscess'],
+  ['Acute gingivitis','K05.0'],['Chronic gingivitis','K05.1'],['Chronic periodontitis','K05.3'],
+  ['Gastroenteritis'],['Dehydration'],['Muscle strain'],['Ankle sprain'],['Wound infection'],['Viral illness']
+]
+const termKey=s=>s.trim().replace(/\s+/g,' ').toLowerCase()
+function clinicalField(symptom,field){
+  return '<div class="clinical-entry">'+(symptom?
+    '<label>Search symptoms<input id="symptomSearch" type="search" placeholder="e.g. abdominal pain" autocomplete="off"></label><div class="term-list" id="symptomList" hidden></div>'+
+    field+'<small>Select one or more symptoms or type freely. Add duration and details here.</small>':
+    field+'<div class="term-list" id="diagnosisList" hidden></div><small>Search by diagnosis or ICD-10 code. Enter one diagnosis per line. Verify codes before use.</small><div id="rememberTerms"></div>')+'</div>'
+}
+function initClinicalFields(values){
+  const form=$('form'),{complaint,diagnosis}=form.elements
+  const search=$('#symptomSearch'),symptoms=$('#symptomList'),results=$('#diagnosisList')
+  const keyOf=s=>norm(s).replace(/ /g,'')
+  function matches(rows,q){
+    const words=norm(q).split(' ')
+    return rows.filter(row=>{
+      const text=norm(row.join(' '))
+      return words.every(w=>text.includes(w))||keyOf(row[1]||'').includes(keyOf(q))
+    }).sort((a,b)=>Number(norm(b[0]).startsWith(norm(q)))-Number(norm(a[0]).startsWith(norm(q))))
+  }
+  function option(list,label,apply){
+    const b=document.createElement('button')
+    b.type='button'
+    b.textContent=label
+    b.onclick=apply
+    list.append(b)
+  }
+  function navigation(input,list){
+    input.addEventListener('keydown',e=>{
+      if(e.isComposing)return
+      if(e.key==='Escape'&&!list.hidden){list.hidden=true;e.preventDefault()}
+      if(e.key==='ArrowDown'&&!list.hidden&&list.querySelector('button')){
+        e.preventDefault()
+        list.querySelector('button').focus()
+      }
+      if(input===search&&e.key==='Enter'){
+        e.preventDefault()
+        if(!list.hidden&&search.value.trim())list.querySelector('button')?.focus()
+      }
+    })
+    list.onkeydown=e=>{
+      if(e.key==='Escape'){input.focus();list.hidden=true}
+      if(['ArrowDown','ArrowUp'].includes(e.key)){
+        e.preventDefault()
+        const next=e.key==='ArrowDown'?e.target.nextElementSibling:e.target.previousElementSibling
+        if(next)next.focus()
+        else if(e.key==='ArrowUp')input.focus()
+      }
+    }
+    input.closest('.clinical-entry').addEventListener('focusout',()=>{
+      setTimeout(()=>{if(document.activeElement!==input&&!list.contains(document.activeElement))list.hidden=true},0)
+    })
+  }
+  navigation(search,symptoms)
+  navigation(diagnosis,results)
+  search.onfocus=search.oninput=()=>{
+    const q=search.value.trim()
+    search.setCustomValidity(q?'Select a symptom or clear the search before saving.':'')
+    symptoms.replaceChildren()
+    symptoms.hidden=false
+    const add=term=>{
+      complaint.value=(complaint.value.trim()?complaint.value.trim()+'; ':'')+term+' '
+      search.value=''
+      search.setCustomValidity('')
+      symptoms.hidden=true
+      complaint.focus()
+      complaint.setSelectionRange(complaint.value.length,complaint.value.length)
+      complaint.dispatchEvent(new Event('input',{bubbles:true}))
+    }
+    const found=matches(symptomTerms,q)
+    for(const [name] of found)option(symptoms,name,()=>add(name))
+    if(q&&!found.some(([name])=>termKey(name)===termKey(q)))option(symptoms,'Use “'+q+'”',()=>add(q))
+  }
+  const original=edit?db.visits.find(v=>v.id===edit)?.diagnosis||'':''
+  const excluded=new Set(values.privateTerms||[])
+  const privateLines=new Set()
+  const terms=()=>diagnosisTerms.concat((db.diagnosisTerms||[]).map(x=>[x]))
+  function remember(){
+    const area=$('#rememberTerms')
+    area.replaceChildren()
+    const known=new Set(original.split('\n').map(termKey))
+    for(const [name,code] of terms()){
+      known.add(termKey(name))
+      if(code)known.add(termKey(name+' ['+code+']'))
+    }
+    form.newTerms=[]
+    for(const [index,line] of diagnosis.value.split('\n').entries()){
+      const name=line.trim().replace(/\s+/g,' '),key=termKey(name)
+      if(!name||known.has(key))continue
+      known.add(key)
+      if(name.length>120||!/[\p{L}]/u.test(name)||/[<>@]/.test(name)){
+        area.append(document.createTextNode('This line stays in the visit only. '))
+        continue
+      }
+      form.newTerms.push(name)
+      const label=document.createElement('label'),check=document.createElement('input')
+      check.type='checkbox'
+      if(privateLines.has(index))excluded.add(key)
+      check.checked=!excluded.has(key)
+      check.onchange=()=>{
+        if(check.checked){excluded.delete(key);privateLines.delete(index)}
+        else{excluded.add(key);privateLines.add(index)}
+      }
+      label.append(check,document.createTextNode('Remember “'+name+'” for all staff'))
+      area.append(label)
+    }
+    if(form.newTerms.length)area.append('Untick patient-specific text. Use Additional comments for visit notes.')
+  }
+  form.diagnosisChoices=()=>({newDiagnosisTerms:form.newTerms.filter(x=>!excluded.has(termKey(x))),privateTerms:[...excluded]})
+  function suggest(){
+    const text=diagnosis.value,pos=diagnosis.selectionStart
+    const start=text.slice(0,pos).lastIndexOf('\n')+1,stop=text.indexOf('\n',pos)
+    const end=stop<0?text.length:stop,q=text.slice(start,end).trim()
+    const choose=value=>{
+      diagnosis.setRangeText(value,start,end,'end')
+      diagnosis.focus()
+      diagnosis.dispatchEvent(new Event('input',{bubbles:true}))
+      results.hidden=true
+    }
+    results.replaceChildren()
+    for(const [label,code] of matches(terms(),q)){
+      option(results,label,()=>choose(label))
+      if(code)option(results,'Include '+code+' · '+label,()=>choose(label+' ['+code+']'))
+    }
+    results.hidden=!results.childElementCount
+  }
+  diagnosis.placeholder='Search diagnoses or type a new diagnosis'
+  diagnosis.onfocus=diagnosis.onclick=suggest
+  diagnosis.oninput=()=>{remember();suggest()}
+  remember()
+}
 function form(pid='',eid='',fid='',prefill=null){
   if(pid)noteView('Opened visit editor',db.patients[pid].patientNumber)
   patient=pid;edit=eid;parent=fid
@@ -1195,7 +1351,7 @@ function form(pid='',eid='',fid='',prefill=null){
     grid(pick('country'),companyField(values.company,!!eid),'<div id="slsNumber" hidden>'+field('employee',values.employee,null,'text',false,'SLS company number')+'</div>')+
     grid(slot('patient'),slot('romif'))+'<div id="similar"></div></section><section><h2>Visit</h2><p id="number"></p>'+
     grid(f('date',null,'date',true),f('arrival'),f('discharge'),f('kind',kinds,'select',true),f('priority',['1','2','3','4']))+
-    grid(withFiles(f('complaint',null,'area',true),'notes'),withFiles(f('diagnosis',null,'area'),'report'))+
+    grid(withFiles(clinicalField(true,f('complaint',null,'area',true)),'notes'),withFiles(clinicalField(false,f('diagnosis',null,'area')),'report'))+
     grid(withFiles(treatmentField(values),'treatment'))+
     grid(pick('consultant'),pick('nurse'))+'</section><section><h2>Investigations & disposition</h2>'+
     grid(exam('lab'),exam('imaging'))+grid(...['admission','surgery','medevac','stock'].map(k=>k==='stock'?f(k,['Yes','No','N/A']):withFiles(f(k,['Yes','No','N/A']),k)))+
@@ -1203,6 +1359,7 @@ function form(pid='',eid='',fid='',prefill=null){
     grid(field('followRequired',values.followRequired,['No','Yes'],'select',true,'Follow-up required?'),'<div id="dueEntry">'+field('followDate',values.followDate,null,'date',true,'Follow-up date')+'</div>')+
     slot('follow')+'<p id="outlookHint">'+(db.practice?'Practice only. No Outlook appointment will be created.':'Saving adds a private all-day appointment with the patient name and MSS number to the default classic Outlook calendar. Check that the calendar is approved for patient information.')+'</p>'+'</section>'+
     (pid?'<section id="reasonBlock">'+reasonInput('visitReason')+(eid&&!db.practice&&db.medMail?.[eid]?'<p>If you change medications after the summary is sent, the manager will receive the medication changes and this reason by email.</p>':'')+'</section>':'')+'<p id="fileCount" role="status"></p><div class="actions"><button class="primary">Save visit</button>'+btn('cancel','Cancel')+'</div></form>')
+  initClinicalFields(values)
   initFiles(prefill?.staged||[])
   initMedications(values)
   initExamChoices()
@@ -1259,6 +1416,7 @@ function form(pid='',eid='',fid='',prefill=null){
 }
 function draft(){
   const data=Object.fromEntries(new FormData($('form')))
+  Object.assign(data,$('form').diagnosisChoices())
   data.treatmentChoices=Array.from(document.querySelectorAll('.treatment-options input:checked'),box=>box.value).join('; ')
   data.medications=$('form').medications
   data.staged=$('form').staged
@@ -1274,6 +1432,7 @@ function duplicates(){
 async function submitVisit(force=false,skipReminder=false){
   if(!patient&&!force&&duplicates())return
   const v=draft()
+  delete v.privateTerms
   v.editReason=readReason('visitReason')
   v.company=cleanCompany(v.company)
   if(!v.company)throw Error('Enter a company name.')

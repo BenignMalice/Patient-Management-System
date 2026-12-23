@@ -88,6 +88,14 @@ Each section shows its own follow-up count. Expand **Fridge temperatures** for s
 
 The main page shows the computer’s local date (22 December 2026) and a live 24-hour clock. The register opens with patient names hidden. Search by name, company, company number, PAT or MSS number. Company numbers match across all visits, including those with previous employers. Clear the search or return to the register to hide results. Scheduled today opens today’s planned follow-ups in the calendar.
 
+### Symptoms and differential diagnoses
+
+In **Search symptoms**, choose a matching term and add context in **Chief complaint**. For example, select Abdominal pain and add “for 2 days, cramping in nature”. Select another symptom to append it. You can also type the entire complaint directly. The complaint appears in the SITREP, so leave identifiers out.
+
+In **Differential diagnosis**, search by name or ICD-10 code. Select the name alone or choose **Include** to add the displayed code in brackets. The starter list covers selected ICD-10 terms. Check the code and local coding standard before recording it. The app does not infer a diagnosis from symptoms or validate billing codes.
+
+Type one diagnosis per line. A checked **Remember** entry becomes searchable by all staff when the visit saves, including on a paired PC. Untick visit-specific wording and keep patient details in **Additional comments**. Existing visits and imports are not mined for suggestions. The shared list retains previously saved terms if a visit is later edited. In the phone demo, custom terms last for the demo tab session.
+
 ### User manual and document requirements
 
 Choose **User manual** in the navigation bar for step-by-step guidance. Under **Document requirements**, choose a company and select **Edit requirements**. Any signed-in staff member can save these instructions. The audit records the author and the original and updated text. Keep patient information out of shared instructions. On the visit form, select a company and expand **Document requirements** to check saved instructions without leaving the form.

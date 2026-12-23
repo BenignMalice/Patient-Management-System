@@ -376,3 +376,12 @@ dialog:has(.lab-review){width:min(1210px,96%)}
 #manualTopics li+li{margin-top:10px}
 #manualTopics li::marker{color:#106b64;font-weight:700}
 #managerGuide{border-top:4px solid #158279}
+
+.clinical-entry label{display:block}
+.clinical-entry input[type=search]{margin-bottom:10px}
+.term-list{max-height:190px;overflow:auto;border:1px solid #add4cf;border-radius:9px;margin:4px 0 10px;background:#f7fcfc}
+.term-list button{display:block;text-align:left;width:100%;border:none;border-bottom:1px solid #d9e8eb;border-radius:0;color:#12695f;background:transparent;overflow-wrap:anywhere}
+.term-list button:hover,.term-list button:focus{background:#dbf3ef;color:#103f43}
+#rememberTerms{font-size:13px;color:#555f6c;overflow-wrap:anywhere}
+#rememberTerms label{display:flex;gap:8px;align-items:flex-start;padding:8px 0;color:#15584f}
+#rememberTerms input{width:17px;height:17px;flex-shrink:0;margin:0;accent-color:#10796c}

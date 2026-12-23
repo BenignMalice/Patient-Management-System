@@ -126,8 +126,25 @@ def company_edit(db,data):
     db['companies']=sorted(names.values(),key=str.casefold)
     return name
 
+def diagnosis_additions(db, data, diagnosis):
+    """Only share requested terms that appear as whole lines in this visit."""
+    requested=data.get('newDiagnosisTerms',[])
+    require(isinstance(requested,list) and len(requested)<=100,'Check the new diagnoses.')
+    lines={' '.join(line.split()) for line in diagnosis.splitlines()}
+    known={term.casefold() for term in db.get('diagnosisTerms',[])}
+    additions=[]
+    for term in requested:
+        require(isinstance(term,str) and term in lines and 0<len(term)<=120
+                and any(c.isalpha() for c in term) and not any(c in term for c in '<>@')
+                and term.isprintable(),'Check the diagnosis name or untick it to keep it in this visit only.')
+        if term.casefold() not in known:
+            additions.append(term)
+            known.add(term.casefold())
+    return additions
+
 def save(db, a):
     v = {k:str(a.get(k,'')).strip() for k in fields}
+    additions=diagnosis_additions(db,a,v['diagnosis'])
     for key in ('lab','imaging'):
         if v[key].casefold()=='none':
             v[key]='None'
@@ -221,6 +238,8 @@ def save(db, a):
             v.update(number=allocate(db,v),episode=v['id'])
         db['visits'].append(v)
     db['companies']=sorted(companies.values(),key=str.casefold)
+    if additions:
+        db.setdefault('diagnosisTerms',[]).extend(additions)
     db['patients'][pid]=patient
     assign_patient_numbers(db)
     return before,v

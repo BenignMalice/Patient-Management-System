@@ -74,7 +74,7 @@ with ExitStack() as stack:
     b.fill('#topicSearch','zzzznoresult')
     assert b.is_visible('#noTopics')
     b.fill('#topicSearch','')
-    assert b.locator('#manualTopics details:visible').count()==17
+    assert b.locator('#manualTopics details:visible').count()==18
     click(b,'Patient register')
     assert 'Manager' in b.inner_text('#connection')
     entry(b,'Demo','2025-12-15')
@@ -198,7 +198,7 @@ with ExitStack() as stack:
     assert 'Quarterly' not in a.inner_text('main')
     click(a,'User manual')
     assert not a.locator('#managerGuide').count()
-    assert a.locator('#manualTopics details').count()==7
+    assert a.locator('#manualTopics details').count()==8
     a.select_option('#guideCompany','SLS')
     assert 'referral' in a.inner_text('#guideText')
     click(a,'Edit requirements')
@@ -222,9 +222,23 @@ with ExitStack() as stack:
     assert a.input_value('[name=email]')=='example@test.org'
     assert a.input_value('[name=company]')=='Example Office'
     a.fill('[name=firstName]','Fictionalxyz')
-    a.fill('[name=complaint]','Example')
+    a.fill('#symptomSearch','abdom')
+    click(a,'Abdominal pain')
+    a.locator('[name=complaint]').press_sequentially('for 2 days, cramping in nature')
+    a.fill('#symptomSearch','nause')
+    click(a,'Nausea')
+    assert a.input_value('[name=complaint]').strip()=='Abdominal pain for 2 days, cramping in nature; Nausea'
+    a.fill('[name=diagnosis]','J00')
+    click(a,'Include J00 · Acute nasopharyngitis')
+    assert a.input_value('[name=diagnosis]')=='Acute nasopharyngitis [J00]'
+    a.fill('[name=diagnosis]','Acute nasopharyngitis [J00]\nExample syndrome\nVisit specific text')
+    a.locator('#rememberTerms input').last.uncheck()
+    a.fill('[name=diagnosis]','Acute nasopharyngitis [J00]\nExample syndrome\nVisit specific text edited')
+    assert not a.locator('#rememberTerms input').last.is_checked()
     click(a,'Save visit')
     a.wait_for_selector('.documents')
+    assert 'Abdominal pain for 2 days, cramping in nature; Nausea' in a.inner_text('main')
+    assert a.evaluate("db.diagnosisTerms")==['Example syndrome']
     click(a,'Patient register')
     assert not a.locator('#companyAlerts').count()
     click(a,'User manual')
@@ -245,6 +259,11 @@ with ExitStack() as stack:
     b.locator('#companyEditor [data-company-key=email]').first.fill('desk@example.test')
     click(b,'Save company')
     b.wait_for_selector('#companyAlerts',state='detached')
+    click(b,'＋ New patient')
+    b.fill('[name=diagnosis]','example synd')
+    click(b,'Example syndrome')
+    assert b.input_value('[name=diagnosis]')=='Example syndrome'
+    b.once('dialog',lambda d:d.accept())
     click(b,'Companies')
     b.fill('#companyFilter','Test Group')
     b.locator('.directory details:visible:not([open]) summary').click()

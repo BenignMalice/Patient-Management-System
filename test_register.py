@@ -122,3 +122,14 @@ class RegisterTest(unittest.TestCase):
             self.assertEqual(first['visits'],original)
             self.assertEqual(first['lastPatientNumber'],2)
             self.assertEqual(first,app.update(path,'load',b'',None))
+
+    def test_shared_diagnosis_terms(self):
+        visit=self.add(diagnosis='Example  syndrome\nPrivate text',newDiagnosisTerms=['Example syndrome'])
+        self.assertEqual(self.db['diagnosisTerms'],['Example syndrome'])
+        self.add(diagnosis='EXAMPLE SYNDROME',newDiagnosisTerms=['EXAMPLE SYNDROME'])
+        self.add(pid=visit['pid'],id=visit['id'],diagnosis='New term',newDiagnosisTerms=['New term'])
+        self.assertEqual(self.db['diagnosisTerms'],['Example syndrome','New term'])
+        for extra in [dict(complaint='',diagnosis='Rejected'),dict(diagnosis='Different')]:
+            with self.assertRaises(ValueError):
+                self.add(**extra,newDiagnosisTerms=['Rejected'])
+        self.assertNotIn('Rejected',self.db['diagnosisTerms'])
