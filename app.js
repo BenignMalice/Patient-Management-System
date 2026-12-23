@@ -346,7 +346,7 @@ function companyAlerts(){
 function home(){
   page(`<div class="register-title"><h1>Patient register</h1><div class="local-time"><span id="today"></span><time id="clock" aria-label="Local time"></time></div></div>
     <section class="lookup"><div class="search-row"><label><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6"/></svg><input type="search" aria-label="Find a patient" id="search" autocomplete="off" placeholder="Name, company or number" title="Search by name, company, company number, PAT or MSS number"></label>
-    ${btn('new','＋ New patient','','primary')}</div>
+    ${btn('dayList','Daily register')}${btn('new','＋ New patient','','primary')}</div>
     <p id="count" role="status"></p><div id="results"></div></section>`+
   (!db.lists.country&&operator.role!=='Staff'?'<section><h2>Set up your register</h2><p>Import the original workbook before adding visits, or load only the country and staff lists for testing.</p>'+btn('setup','Choose workbook')+'</section>':'')+
   companyAlerts()+'<div id="mailWarnings">'+mailWarnings()+'</div>'+incompleteNotice()+
@@ -366,6 +366,86 @@ function home(){
   $('#search').oninput=results
   $('#search').onchange=()=>{if($('#search').value.trim())noteView('Searched register')}
 }
+// The workbook's B–D cells form a single MSS number. Read from visits so edits
+// and follow-ups appear immediately, even when two rows have the same number.
+const dayColumns=[
+  ['Date',108],['Patient number',176],['Time in',76],['Time discharged',100],
+  ['Name',196],['Country',132],['Company',140],['SLS employee no.',99],
+  ['Visit type',96],['Follow-up?',88],['Priority',72],['Description of chief complaint',266],
+  ['Differential diagnosis',242],['Treatment, medications & advice prescribed',260],
+  ['Radiology exams',210],['Laboratory tests',210],['Consultant',192],['RN / ALS / ILS',182],
+  ['Admission',92],['Surgery',82],['Medevac',86],['Additional comments',240]
+]
+function dayRow(v){
+  const person=db.patients[v.pid]
+  const treatment=[v.treatmentChoices,medicationText(v.medications),v.treatment].filter(Boolean).join('\n')
+  const cells=[displayDate(v.date),v.number,v.arrival,v.discharge,person.name,person.country,
+    companyLabel(v.company),v.employee,v.kind,v.follow?'Yes':'No',v.priority,v.complaint,
+    v.diagnosis,treatment,v.imaging,v.lab,v.consultant,v.nurse,v.admission,v.surgery,v.medevac,v.comments]
+  return '<tr>'+cells.map((value,i)=>i===4?
+    '<td class="day-name">'+btn('dayPatient',value,v.id,'link')+'</td>':'<td>'+esc(value)+'</td>').join('')+'</tr>'
+}
+function dayRegister(day=today(),restore=null){
+  const visits=db.visits.filter(v=>v.date===day).sort((a,b)=>(a.arrival||'99:99').localeCompare(b.arrival||'99:99'))
+  const selectedDate=new Date(day+'T12:00:00Z')
+  function offset(delta){
+    const d=new Date(selectedDate)
+    d.setUTCDate(d.getUTCDate()+delta)
+    return d.getUTCFullYear()<1||d.getUTCFullYear()>9999?day:d.toISOString().slice(0,10)
+  }
+  const people=new Set(visits.map(v=>v.pid)).size
+  const count=(n,label)=>n+' '+label+(n===1?'':'s')
+  const total=[count(people,'patient'),count(visits.length,'visit'),count(visits.filter(v=>v.follow).length,'follow-up')].join(' · ')
+  const latest=db.visits.reduce((last,v)=>v.date>last?v.date:last,'')
+  const headings=dayColumns.map(([label],i)=>'<th scope="col"'+(i===4?' class="day-name"':'')+'>'+esc(label)+'</th>').join('')
+  const widths=dayColumns.map(([,width],i)=>'<col style="width:'+(i===4?'var(--name-width)':width+'px')+'">').join('')
+  const jumps=[['MSS & times',0],['Names',4],['Clinical notes',11],['Tests',14],['Staff',16],['Disposition',18]]
+  page('<div id="dayRegister" data-day="'+esc(day)+'">'+btn('home','‹ Patient register','','link')+
+    '<div class="row"><h1>Daily register</h1><strong>'+total+'</strong></div>'+
+    '<div class="day-controls">'+btn('dayList','‹ Previous day',offset(-1))+
+    '<label>Register date<input type="date" id="dayDate" min="0001-01-01" max="9999-12-31" value="'+esc(day)+'"></label>'+
+    btn('dayList','Next day ›',offset(1))+btn('dayList','Today',today())+'</div>'+
+    (visits.length?'<div class="day-jumps" aria-label="Jump to columns">'+jumps.map(([name,col])=>
+      '<button type="button" data-column="'+col+'">'+name+'</button>').join('')+'</div>'+
+    '<div class="day-scroll" tabindex="0" role="region" aria-label="Visits on '+displayDate(day)+'">'+
+    '<table aria-label="Daily patient register"><colgroup>'+widths+'</colgroup><thead><tr>'+headings+
+    '</tr></thead><tbody>'+visits.map(dayRow).join('')+'</tbody></table></div>'+
+    '<p class="day-hint">Scroll across for more columns. Select a name to open that visit.</p>':
+    '<section><h2>No visits recorded on '+displayDate(day)+'</h2>'+
+    (latest?btn('dayList','View latest visits · '+displayDate(latest),latest,'link'):'')+'</section>')+'</div>')
+  if(!restore?.refresh)noteView('Viewed daily register',displayDate(day))
+  const picker=$('#dayDate')
+  picker.onchange=()=>{
+    if(picker.value&&picker.validity.valid)dayRegister(picker.value)
+    else {picker.value=day;picker.dispatchEvent(new Event('input'))}
+  }
+  const box=$('.day-scroll')
+  if(!box)return
+  function jump(i){
+    // The frozen name cell moves, so use column widths instead of its offset.
+    const cells=box.querySelectorAll('th')
+    const x=Array.from(cells).slice(0,i).reduce((sum,c)=>sum+c.offsetWidth,0)
+    box.scrollLeft=x-(i>4?cells[4].offsetWidth:0)
+  }
+  if(restore)box.scrollTo(restore.left,restore.top)
+  else if(box.clientWidth<680)jump(4)
+  for(const button of main.querySelectorAll('[data-column]')){
+    button.onclick=()=>jump(Number(button.dataset.column))
+  }
+}
+function openDayVisit(id){
+  const visit=db.visits.find(v=>v.id===id)
+  if(!visit)return
+  const box=$('.day-scroll')
+  const position={left:box.scrollLeft,top:box.scrollTop}
+  historyPage(visit.pid)
+  const back=main.querySelector('[data-act=home]')
+  back.removeAttribute('data-act')
+  back.textContent='‹ Daily register · '+displayDate(visit.date)
+  back.onclick=()=>dayRegister(visit.date,position)
+  document.getElementById('visit-'+id)?.scrollIntoView({block:'nearest'})
+}
+
 function results(){
   const q=$('#search').value.trim().toLowerCase()
   if(!q){
@@ -1233,7 +1313,7 @@ function userManual(selected='',opened=[]){
       '<option value="'+esc(n)+'">'+esc(companyLabel(n))+'</option>').join('')+'</optgroup>':''
   }).join('')
   const topics=[
-    ['Find or register a patient','Search by name, PAT number, MSS number, company or company number. Check similar names against date of birth before creating a file.','Enter a date of birth for an exact age. If unknown, leave it blank and enter age today in whole years. The estimate increases each year on the entry anniversary. A confirmed birth date replaces the estimate.','For a new patient, choose ＋ New patient. Enter their personal details and select their company. If it is missing, choose ＋ Add new company and enter its name. Saving the visit adds it to the list. Enter the company number for SLS.'],
+    ['Find or register a patient','Open Daily register to view all visits for one date. Choose another date or use the day arrows. Select Clinical notes or Tests to jump across the sheet. Select a name to open the visit. Follow-ups have their own row.','Search by name, PAT number, MSS number, company or company number. Check similar names against date of birth before creating a file.','Enter a date of birth for an exact age. If unknown, leave it blank and enter age today in whole years. The estimate increases each year on the entry anniversary. A confirmed birth date replaces the estimate.','For a new patient, choose ＋ New patient. Enter their personal details and select their company. If it is missing, choose ＋ Add new company and enter its name. Saving the visit adds it to the list. Enter the company number for SLS.'],
     ['New visits and follow-ups','Open the patient file. Choose New Visit for a different problem. Choose Follow up on the original visit for the same problem. The PAT number identifies the person. A follow-up keeps the original MSS number.','Record the complaint, findings and treatment. Select Medications to enter names and quantities. If another visit is needed, mark follow-up required and select a date. Open Calendar to see each planned return and the differential diagnosis from the visit that scheduled it. If no diagnosis was recorded, check the chief complaint shown below it.','From the patient file, choose Follow up on the relevant visit, or choose Record follow-up in Calendar. Under Chief complaint, check the previous date, symptoms and diagnosis. Enter the current condition and any new symptoms below, then update the assessment and treatment. Use Upload examination notes for this follow-up visit. Saving marks the linked appointment attended. If a patient misses a due appointment, choose Did not attend. Reopen corrects a mistaken absence. Reschedule moves a booking to a new date and retains any missed appointment on the original date. Enter a reason for manual changes.'],
     ['Search symptoms and diagnoses',
       'Type a symptom in Search symptoms and choose a match. Add details in Chief complaint, for example “Abdominal pain for 2 days, cramping in nature”. Select more symptoms to build a list like “Headache, fever and nausea”, or type the whole complaint yourself.',
@@ -2340,6 +2420,8 @@ async function action(a,id){
     case 'reportEmail':previewReport(id);break
     case 'saveReadings':await saveReport(id,false);break
     case 'reportDraft':await saveReport(id,true);break
+    case 'dayList':dayRegister(id||today());break
+    case 'dayPatient':openDayVisit(id);break
     case 'home':home();break
     case 'manual':userManual();break
     case 'companies':companyDirectory();break
@@ -2452,6 +2534,10 @@ function repaint(){
   const q=filter?.value
   const date=$('#reportDate')?.value
   if($('#daily'))home()
+  else if($('#dayRegister')){
+    const box=$('.day-scroll')
+    dayRegister($('#dayRegister').dataset.day,{refresh:true,left:box?.scrollLeft||0,top:box?.scrollTop||0})
+  }
   else if($('#manualTopics'))userManual($('#guideCompany')?.value,[...main.querySelectorAll('#manualTopics details')].flatMap((el,i)=>el.open?[i]:[]))
   else if($('#metrics'))stats()
   else if($('#calJump'))plannedCalendar()

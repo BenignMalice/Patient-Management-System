@@ -127,6 +127,22 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     assert 'Chief complaint' in p.inner_text('.calendar-diagnosis')
     assert 'Example' in p.inner_text('.calendar-diagnosis')
     click('Patient register')
+    click('Daily register')
+    p.fill('#dayDate','2026-12-22')
+    row=p.locator('.day-scroll tbody tr').first
+    assert row.locator('td').count()==22
+    assert row.locator('td').all_inner_texts()[:2]==['22/12/2026','MSS20261222.01RD']
+    assert 'Example' in row.inner_text()
+    click('Clinical notes')
+    assert p.locator('.day-scroll').evaluate('e=>e.scrollLeft>500')
+    row.locator('button').click()
+    click('‹ Daily register · 22/12/2026')
+    assert p.locator('.day-scroll').evaluate('e=>e.scrollLeft>500')
+    click('Next day ›')
+    assert 'No visits recorded on 23/12/2026' in p.inner_text('main')
+    click('‹ Previous day')
+    assert row.is_visible()
+    click('‹ Patient register')
     p.locator('#incomplete summary').click()
     assert '1 incomplete patient file' in p.inner_text('#incomplete')
     assert 'SLS company number' not in p.inner_text('#incomplete')

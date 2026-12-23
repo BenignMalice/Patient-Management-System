@@ -449,3 +449,35 @@ dialog:has(.doc-view){width:min(1100px,97vw);max-height:96dvh;padding:16px}
   .doc-print canvas{display:block;width:100%;height:98vh;object-fit:contain;break-inside:avoid}
   .doc-print canvas+canvas{break-before:page}
 }
+
+/* Daily worksheet */
+main.wrap:has(#dayRegister){width:96%;max-width:1840px;padding-top:14px}
+#dayRegister{--name-width:196px}
+#dayRegister .row{margin:6px 0 12px;gap:6px}
+#dayRegister strong{font-size:15px;color:var(--green)}
+.day-controls,.day-jumps{display:flex;align-items:end;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.day-controls label{width:180px}
+.day-controls button{height:42px}
+.day-jumps{gap:5px}
+.day-jumps button{font-size:13px;padding:7px 11px;background:#e4efef;color:#145d5b;border-color:#c6dfdf}
+.day-jumps button:hover{background:#c8e4e2}
+.day-scroll{overflow:auto;max-height:max(290px,calc(100dvh - 330px));background:white;border:1px solid #263954;position:relative;overscroll-behavior-x:contain}
+.day-scroll table{table-layout:fixed;width:1px;border-collapse:separate;border-spacing:0;font:11pt Calibri,"Segoe UI",sans-serif;color:#111;white-space:pre-wrap}
+.day-scroll th,.day-scroll td{border-right:1px solid #536174;border-bottom:1px solid #536174;text-align:center;padding:8px 5px;overflow-wrap:anywhere;vertical-align:middle;background:white}
+.day-scroll th{position:sticky;top:0;z-index:2;font:inherit;font-weight:bold;color:white;background:#002060}
+.day-scroll .day-name{position:sticky;left:0;z-index:1;box-shadow:2px 0 3px #00206022}
+.day-scroll th.day-name{z-index:3}
+.day-scroll .link{width:100%;text-decoration:underline;text-underline-offset:3px}
+.day-scroll td:nth-child(n+12):nth-child(-n+16),.day-scroll td:last-child{text-align:left}
+.day-scroll tbody tr:is(:hover,:focus-within) td{background:#eaf6fa}
+.day-hint{font-size:14px;margin-top:8px}
+@media(max-width:760px){
+  #dayRegister{--name-width:124px}
+  .day-controls{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
+  .day-controls label{grid-column:1/-1;grid-row:1;width:auto}
+  .day-controls button{padding:5px;font-size:13px}
+  .day-jumps{display:grid;grid-template-columns:repeat(3,1fr)}
+  .day-jumps button{padding:8px 2px;font-size:13px}
+  .day-scroll{max-height:60dvh}
+  .day-scroll table{font-size:14px}
+}

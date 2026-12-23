@@ -74,6 +74,12 @@ Open **Practice.cmd**. A practice banner should appear. Use fictional details on
 
 The main page displays dates with a full month name, for example 05 December 2026. Other pages and emails use DD/MM/YYYY, for example 05/12/2026. Type eight day-first digits or use the calendar button. The system calendar picker follows device settings. Stored dates and the date code within MSS numbers are unchanged. SITREP subjects and bodies use the report date. Medical record email subjects use the date the draft is prepared.
 
+## Daily register
+
+Choose **Daily register** beside **New patient**. The read-only grid opens on today and lists one row per recorded visit in arrival order. Visits without arrival times come last. Counts separate unique patient files, visits and follow-ups. Bookings without a recorded visit stay on the calendar.
+
+Choose a date or move one day at a time. Scroll horizontally or jump to a column group. The headings and patient names stay visible when scrolling through the clinical columns. Select a name to open that visit and use the dated return button to go back. The grid follows the workbook order, combines the MSS number into one cell and omits the retired stock field. Opening a day is recorded in the audit.
+
 ## Daily SITREP
 
 The main page shows today's visits using the local visit date. The total includes follow-ups, with a separate follow-up count. Scheduled appointments only count when an actual visit is saved. Medical and Dental visits are numbered separately from 1 in entry order, including in archived reports and email drafts. Trauma visits count as Medical. This does not change MSS numbers. Each numbered line shows the presenting problem, company and country. An empty field appears as Not recorded.
