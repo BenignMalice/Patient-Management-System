@@ -444,7 +444,15 @@ def aliases(db):
     for p in db['patients'].values():
         key=' '.join(p['name'].casefold().split())
         n=identities.setdefault(key,len(identities))
-        p['name']=f'{first[n%16]} {last[(n//16)%16]} {n+1:03}'
+        # Use compound surnames when all single-surname combinations are taken.
+        group,index=divmod(n,len(first))
+        parts=[]
+        while group>=0:
+            group,part=divmod(group,len(last))
+            parts.append(last[part])
+            group-=1
+        given,surname=first[index],'-'.join(reversed(parts))
+        p.update(name=given+' '+surname,firstName=given,lastName=surname)
     codes={}
     for v in db['visits']:
         if v['employee']:

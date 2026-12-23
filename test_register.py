@@ -1,5 +1,5 @@
 import unittest
-from register import empty, save, merge, company_edit
+from register import empty, save, merge, company_edit, aliases
 
 class RegisterTest(unittest.TestCase):
     def setUp(self):
@@ -46,6 +46,17 @@ class RegisterTest(unittest.TestCase):
         self.assertEqual([v['company'] for v in (prior,dental,medical)],['SLS']*3)
         self.assertEqual(dental['number'],'MSS20261222.02RD')
         self.assertEqual(medical['number'],'MSS20261222.03R')
+
+    def test_aliases_without_numbers(self):
+        people={i:dict(name='Example '+str(i)) for i in range(300)}
+        people[300]=dict(name='Example 8')
+        aliases(dict(patients=people,visits=[]))
+        self.assertEqual(people[8]['name'],'Mateo Alder')
+        self.assertEqual(people[8],people[300])
+        self.assertEqual(len({p['name'] for p in people.values()}),300)
+        for p in people.values():
+            self.assertEqual(p['name'],p['firstName']+' '+p['lastName'])
+            self.assertNotRegex(p['name'],r'\d')
 
     def test_numbers(self):
         for i,(company,kind,suffix) in enumerate([('ABC','Medical',''),('sls','Medical','R'),(' SLS ','Dental','RD'),('DOS','Trauma','E'),('DOS','Dental','ED'),('ABC','Dental','')],1):

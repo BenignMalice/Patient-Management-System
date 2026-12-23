@@ -214,6 +214,10 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     assert p.inner_text('#results')==p.inner_text('#count')==''
     p.fill('#search','Mohammed')
     click('Mohammed Van Holt')
+    p.locator('details summary').filter(has_text='Visit details').first.click()
+    details=p.locator('details[open]').first.inner_text()
+    for line in ['First name — Mohammed','Last name — Van Holt','Country — Kenya']:
+        assert line in details
     click('View calendar')
     assert p.locator('.agenda article').count()==1
     assert 'Mohammed Van Holt' in p.inner_text('.agenda')

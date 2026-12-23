@@ -1089,10 +1089,18 @@ function previousVisitSummary(previous){
   return '<div class="previous-visit"><div><strong>Follow up from '+esc(displayDate(previous.date))+' for </strong>'+sentence(inlineSymptom(complaint))+'</div>'+
     '<div>'+(diagnosis?'<strong>Diagnosis of </strong>'+sentence(diagnosis):'No diagnosis recorded at that visit.')+'</div></div>'
 }
+// Workbook imports may contain just one combined name. Use the same
+// fallback in visit history and the editor, preserving explicit name parts.
+function patientNames(person,pid){
+  if(person.firstName!==undefined)return {firstName:person.firstName,lastName:person.lastName}
+  const [first,...rest]=person.name.trim().split(/\s+/)
+  return {firstName:first,lastName:rest.join(' ')}
+}
 function historyPage(id){
   if(!repainting)noteView('Opened patient',db.patients[id].patientNumber)
   patient=id
   const p=db.patients[id], vs=mine(id)
+  const identity={...patientNames(p,id),country:p.country}
   const byId=new Map(vs.map(v=>[v.id,v]))
   if(db.demo)nameDemoFiles(id)
   page(btn('home','‹ Register','','link')+head(p.name,(vs.some(v=>filesFor(v).length)?btn('emailPicker','Email documents to manager'):'')+(operator.role==='Staff'?'':btn('link','Link another file'))+btn('problem','＋ New Visit','','primary'))+
@@ -1103,7 +1111,7 @@ function historyPage(id){
   <div id="follow-${v.id}">${followSummary(v)}</div>
   <div data-med-mail="${v.id}">${mailStatus(v)}</div>
   ${documentList(v)}
-  <details><summary>Visit details</summary>${Object.keys(labels).map(k=>'\n'+labels[k]+' — '+esc((k==='date'?displayDate(v[k]):k==='company'?companyLabel(v[k]):k==='medications'?medicationText(v[k]):v[k])||'—')).join('')}</details>
+  <details><summary>Visit details</summary>${Object.keys(labels).map(k=>'\n'+labels[k]+' — '+esc((Object.hasOwn(identity,k)?identity[k]:k==='date'?displayDate(v[k]):k==='company'?companyLabel(v[k]):k==='medications'?medicationText(v[k]):v[k])||'—')).join('')}</details>
   ${v.raw?'<details><summary>Excel source · '+esc(v.sheet)+' · row '+v.row+'</summary>'+v.raw.map((x,i)=>'\n'+String.fromCharCode(65+i)+' — '+esc(x)).join('')+'</details>':''}</section>`).join(''))
 }
 function candidates(q,action,except){
@@ -1752,12 +1760,7 @@ function form(pid='',eid='',fid='',prefill=null){
   if(!isSLS(values.company))values.employee=''
   if(person){values.dob=person.dob||'';values.gender=person.gender||''}
   values.followRequired=values.followDate?'Yes':'No'
-  if(person && person.firstName===undefined){
-    // Older files only have one name field. Ignore any new-file draft names.
-    const [first,...rest]=person.name.trim().split(/\s+/)
-    values.firstName=first
-    values.lastName=rest.join(' ')
-  }
+  if(person)Object.assign(values,patientNames(person,pid))
   const f=(k,o=null,t='text',r=false)=>field(k,values[k],o,t,r)
   const pick=k=>f(k,db.lists[k]||[],db.lists[k]?.length?'select':'list')
   const slot=key=>fileSlot(key,eid?src:null)
