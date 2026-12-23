@@ -117,7 +117,7 @@ def company_edit(db,data):
     db['companies']=sorted(names.values(),key=str.casefold)
     return name
 
-def save(db, a, allow_new_company=True):
+def save(db, a):
     v = {k:str(a.get(k,'')).strip() for k in fields}
     for key in ('lab','imaging'):
         if v[key].casefold()=='none':
@@ -143,7 +143,6 @@ def save(db, a, allow_new_company=True):
     require(name and v['company'] and v['complaint'], 'Enter name, company and complaint.')
     companies=company_names(db)
     key=company_key(v['company'])
-    require(key in companies or allow_new_company,'Ask a manager or administrator to add this company.')
     label=' '.join(v['company'].split())
     require(key in companies or (len(label)<=1000 and label.isprintable()),'Check the company name.')
     v['company']=companies.setdefault(key,label.upper() if label.upper() in ('SLS','DOS','CTG') else label)

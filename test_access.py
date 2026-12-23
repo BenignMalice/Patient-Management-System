@@ -257,8 +257,7 @@ class Access(TestCase):
         visit=dict(name='Example',company='Test Group',country='',kind='Medical',date='2026-12-22',complaint='Test')
         with self.assertRaises(ValueError):
             write(staff,op='create',name='Test Group')
-        with self.assertRaises(ValueError):
-            write(staff,'save',**visit)
+        write(staff,'save',**dict(visit,company='Staff Added'))
         contact=dict(name='Office',email='office@example.test',roles=['Manager','Reports','Invoices'])
         write(manager,op='create',name='Test Group',contacts=[contact])
         with self.assertRaises(ValueError):
@@ -266,8 +265,16 @@ class Access(TestCase):
         with self.assertRaises(ValueError):
             write(manager,op='edit',original='Test Group',name='Test Group',email='broken')
         db=write(staff,'save',**visit)
+        self.assertNotIn('contacts',db['companyProfiles']['Test Group'])
+        v=db['visits'][-1]
+        with self.assertRaises(ValueError):
+            write(staff,'requirements',company='Test Group',text='Test',contacts=[])
+        with self.assertRaises(ValueError):
+            write(staff,'requirements',company='Missing',text='Test')
+        write(staff,'requirements',company='Test Group',text='Scan forms')
+        db=write(manager,op='edit',original='Test Group',name='Test Group',contacts=[contact])
+        self.assertEqual(db['companyProfiles']['Test Group']['requirements'],'Scan forms')
         self.assertEqual(db['companyProfiles']['Test Group']['contacts'][0]['roles'],contact['roles'])
-        v=db['visits'][0]
         write(self.owner,op='archive',original='Test Group')
         with self.assertRaises(ValueError):
             write(staff,'save',**visit)
@@ -276,11 +283,15 @@ class Access(TestCase):
         with self.assertRaises(ValueError):
             write(manager,op='edit',original='Test Group',name='Other')
         db=write(staff,'save',**dict(visit,id=v['id'],pid=v['pid'],complaint='Updated',editReason='Correction'))
-        self.assertEqual(db['visits'][0]['number'],v['number'])
+        self.assertEqual(db['visits'][-1]['number'],v['number'])
         write(manager,op='restore',original='Test Group')
         write(staff,'save',**visit)
         audit=self.call('audit',manager,term='Test Group')['rows']
         self.assertIn('Archived company',[r['action'] for r in audit])
+        entry=next(r for r in audit if r['action']=='Updated document requirements')
+        self.assertEqual(entry['role'],'Staff')
+        self.assertEqual(entry['changes'][0]['after'],'Scan forms')
+        self.assertEqual(entry['changes'][0]['before'],'')
         write(manager,op='create',name='Unused')
         db=write(self.owner,op='delete',original='Unused')
         self.assertNotIn('Unused',db['companyProfiles'])

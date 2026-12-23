@@ -9,6 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from contextlib import closing
 from register import empty, save, merge, parse, require, company_edit, company_names, company_key
 
+SLS_GUIDE='After the visit, scan the visit documents and send them to the project manager. The project manager forwards them to the client.\n\nIf the patient needs a referral, prepare a medical report and send it to the client.'
 ROOT=Path(__file__).resolve().parent
 TOKEN=secrets.token_urlsafe(32)
 ACTIVE=time.monotonic()
@@ -121,7 +122,19 @@ def update(path, action, payload, version,remote=False,actor=None):
         details={}
         if action!='load':
             require(version==str(db['version']),'Another window saved changes. Reload before continuing.')
-            if action=='company':
+            if action=='requirements':
+                data=json.loads(payload)
+                require(actor and isinstance(data,dict) and set(data)=={'company','text'},'Check the document requirements.')
+                name=data['company']
+                require(isinstance(name,str) and name and company_names(db).get(company_key(name))==name,'Select an existing company.')
+                text=data['text']
+                require(isinstance(text,str) and len(text)<=6000,'Use up to 6000 characters.')
+                profile=db.setdefault('companyProfiles',{}).setdefault(name,{})
+                before=profile.get('requirements',SLS_GUIDE if name.upper()=='SLS' else '')
+                profile['requirements']=text.strip()
+                access.record(con,crypt,actor,'Updated document requirements',name,
+                              fields='Document requirements',changes=[access.change('Document requirements',before,text.strip())])
+            elif action=='company':
                 require(actor and actor['role'] in ('Admin','Manager'),'Company changes are restricted.')
                 data=json.loads(payload)
                 name=company_edit(db,data)
@@ -176,7 +189,7 @@ def update(path, action, payload, version,remote=False,actor=None):
                 else:
                     previous=db['patients'].get(data.get('pid'))
                     new_company=company_key(data['company']) not in company_names(db)
-                    old,visit=save(db,data,allow_new_company=not actor or actor['role'] in ('Admin','Manager'))
+                    old,visit=save(db,data)
                     if actor and new_company:
                         access.record(con,crypt,actor,'Added company during visit',visit['company'])
                     details=access.visit_edit(data,previous,db['patients'][visit['pid']],old,visit,files)
@@ -204,6 +217,11 @@ def update(path, action, payload, version,remote=False,actor=None):
         db['medMail']=medication_mail.statuses(con) if live else {}
         db['practice']=PRACTICE
         db['changes']=len(db.pop('log'))
+        # Filter only the response, after the full register has been persisted.
+        db['slsGuide']=SLS_GUIDE
+        if actor and actor['role']=='Staff':
+            db['companyProfiles']={name:{k:v for k,v in profile.items() if k in ('archived','requirements')}
+                                   for name,profile in db.get('companyProfiles',{}).items()}
         return db
 
 class Handler(BaseHTTPRequestHandler):
@@ -286,7 +304,7 @@ class Handler(BaseHTTPRequestHandler):
         except access.Denied as e:
             return self.reply(403,json.dumps(dict(error=str(e))).encode())
         except Exception as e:
-            msg=str(e) if type(e)==ValueError and self.path in ('/company','/medication-status','/save','/save-files','/merge','/import','/masked','/lists','/preview','/attach','/document','/email','/temperatures','/confirm-labs','/lab-order') else 'Operation failed. Check the register format, Windows account and storage.'
+            msg=str(e) if type(e)==ValueError and self.path in ('/requirements','/company','/medication-status','/save','/save-files','/merge','/import','/masked','/lists','/preview','/attach','/document','/email','/temperatures','/confirm-labs','/lab-order') else 'Operation failed. Check the register format, Windows account and storage.'
             return self.reply(400,json.dumps(dict(error=msg)).encode())
         if isinstance(result,bytes):
             return self.reply(200,result,'application/octet-stream')

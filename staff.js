@@ -121,7 +121,7 @@ function auditEdit(row){
     '<div><small>Changed to</small><div>'+value(c.field,c.after)+'</div></div></div></div>').join('')
   const legacy=row.changes===undefined?'<small>Original and revised values were not recorded for this entry.</small>':''
   return heading+esc(row.target)+(row.reason?'<p><b>Reason</b> · '+esc(row.reason)+'</p>'+
-    (details||'<p><b>Changed fields</b> · '+esc(row.fields)+'</p>'+legacy):'')
+    (details||'<p><b>Changed fields</b> · '+esc(row.fields)+'</p>'+legacy):details)
 }
 async function activityAudit(before=0,term=''){
   const {rows,more}=await staffCall('audit',{before,term})

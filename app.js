@@ -753,7 +753,7 @@ function companyNames(){
   return companies
 }
 function companyInfo(name,used){
-  if(!name)return ''
+  if(!name||!canManageCompanies())return ''
   const p=profileFor(name),contacts=p.contacts||[]
   const line=(label,text)=>text?'<p><b>'+label+'</b> · '+esc(text)+'</p>':''
   const recipients=role=>contacts.filter(c=>c.roles.includes(role)).map(c=>
@@ -780,9 +780,9 @@ function companyDirectory(focus='',mode='active',query=''){
   }
   const companies=[...groups.values()].sort((a,b)=>a.name.localeCompare(b.name))
   page(head('Companies',canManageCompanies()?btn('addCompany','＋ Add company','','primary'):'')+
-    '<section class="directory">'+grid('<label>Find a company<input id="companyFilter" type="search" autocomplete="off" placeholder="Company or contact"></label>',
+    '<section class="directory">'+grid('<label>Find a company<input id="companyFilter" type="search" autocomplete="off" placeholder="Company'+(canManageCompanies()?' or contact':'')+'"></label>',
     '<label>Status<select id="companyStatus"><option value="active">Active</option><option value="archived">Archived</option><option value="all">All companies</option></select></label>')+
-    '<p>Open a company to view contacts and patient files. Report and invoice recipients are for reference only.</p>'+
+    '<p>Open a company to view patient files. See the User manual for document requirements.</p>'+
     companies.map(({name,people})=>'<details><summary>'+esc(name||'Unassigned')+' '+
       tag(people.size+(people.size===1?' patient':' patients'))+(profileFor(name).archived?tag('Archived',true):'')+'</summary><div></div></details>').join('')+
     '<p id="noCompanies" hidden>No matching companies.</p></section>','companies')
@@ -807,7 +807,7 @@ function companyDirectory(focus='',mode='active',query=''){
   function filter(){
     const q=companyKey(search.value)
     rows.forEach((row,i)=>{
-      const name=companies[i].name,p=profileFor(name)
+      const name=companies[i].name,p=canManageCompanies()?profileFor(name):{archived:profileFor(name).archived}
       const terms=[name||'Unassigned',p.fullName,p.phone,p.email,...(p.contacts||[]).flatMap(c=>[c.name,c.title,c.phone,c.email])]
       row.hidden=(status.value!=='all'&&status.value!==(p.archived?'archived':'active'))||!companyKey(terms.join(' ')).includes(q)
     })
@@ -827,7 +827,7 @@ function companyEditor(name=''){
     grid(contactInput('Company name / register code *','name',name),contactInput('Full company name','fullName',p.fullName))+
     (used?'<small>The register name stays fixed to preserve visit history. You can change the full company name.</small>':'')+
     grid(contactInput('Office phone','phone',p.phone,'tel'),contactInput('Office email','email',p.email,'email'))+
-    area('Billing address','address',1000)+'<h3>Contacts</h3><small>Tick each person’s responsibilities. These details are visible to all staff and do not change automatic emails.</small>'+
+    area('Billing address','address',1000)+'<h3>Contacts</h3><small>Tick each person’s responsibilities. These details are visible to managers and admins and do not change automatic emails.</small>'+
     '<div id="companyContacts"></div><button id="appendContact" type="button">＋ Add contact</button>'+
     area('Report, invoice and other instructions','notes',3000)+
     '<div class="actions">'+btn('close','Cancel')+'<button id="saveCompany" class="primary" type="button">Save company</button></div></div>')
@@ -884,17 +884,69 @@ async function saveCompany(data){
   companyDirectory(data.op==='delete'?'':name,profileFor(name).archived?'archived':'active')
   notice({create:'Company added.',edit:'Company saved.',archive:'Company archived.',restore:'Company restored.',delete:'Company deleted.'}[data.op])
 }
+function requirementsFor(name){
+  return profileFor(name).requirements??(isSLS(name)?db.slsGuide:'')
+}
+function userManual(selected='',opened=[]){
+  const names=[...companyNames().values()].sort((a,b)=>a.localeCompare(b))
+  const groups=[false,true].map(archived=>{
+    const list=names.filter(n=>!!profileFor(n).archived===archived)
+    return list.length?'<optgroup label="'+(archived?'Archived':'Active')+'">'+list.map(n=>
+      '<option value="'+esc(n)+'">'+esc(n)+'</option>').join('')+'</optgroup>':''
+  }).join('')
+  const topics=[
+    ['Find or register a patient','Search by name, PAT number, MSS number, company or company number. Check similar names against date of birth before creating a file.','For a new patient, choose ＋ New patient. Enter their personal details and select their company. If it is missing, choose ＋ Add new company and enter its name. Saving the visit adds it to the list. Enter the company number for SLS.'],
+    ['New visits and follow-ups','Open the patient file. Choose New Visit for a different problem. Choose Follow up on the original visit for the same problem. The PAT number identifies the person. A follow-up keeps the original MSS number.','Record the complaint, findings and treatment. Select Medications to enter names and quantities. If another visit is needed, mark follow-up required and select a date. Check the Calendar for planned visits.'],
+    ['Laboratory and radiology','Select the tests performed or mark None when no tests were done. For radiology, select X-ray or ultrasound before choosing the area.','Upload lab results in the laboratory section. Compare extracted values and units against the original, correct any errors and confirm. Put repeat reports from the same day in order.'],
+    ['Upload and send documents','Check the company requirements above. Open the correct visit, choose Add document and select the document type and file. Check that every page is legible and belongs to the patient.','Select the files for the manager. Check the recipient and ROMIF before sending. If the app warns that ROMIF is missing, verify whether you may proceed. Check the Outlook draft before sending. The manual does not send files automatically.'],
+    ['Correct a saved record','Open the visit, choose Edit and enter the correction. Explain the reason before saving. The audit records who made the change and the original and revised values.','Check incomplete records on the main page. Use the link to open the visit and fill in the missing details.'],
+    ['Daily SITREP and statistics','Open the daily SITREP on the register. Check medical and dental totals and follow-ups. Enter the morning and evening fridge and logger temperatures for medication and bloods. Review the email before sending.','Use the report archive for earlier days. Open Statistics to filter activity by date or company and compare months.'],
+    ['Company records and staff access','Use Companies to find patients by employer. Managers and admins can open company details, maintain contacts, archive or restore companies and delete unused companies. Anyone can edit the document requirements above.','Use your own PIN. Choose Switch staff when handing over the PC or Lock when stepping away. Managers and admins can review activity in the audit.']
+  ]
+  page(head('User manual')+'<section class="manual"><h2>Document requirements</h2>'+
+    (names.length?'<label>Company<select id="guideCompany">'+groups+'</select></label><div id="guideText" class="guide-text"></div><button type="button" id="editGuide">Edit requirements</button>':'<p>Add a company to record its requirements.</p>')+
+    '</section><section id="manualTopics" class="manual"><h2>Using the register</h2>'+
+    topics.map(([title,...steps],i)=>'<details '+(opened.includes(i)?'open':'')+'><summary>'+esc(title)+'</summary>'+steps.map(step=>'<p>'+esc(step)+'</p>').join('')+'</details>').join('')+'</section>','manual')
+  const select=$('#guideCompany')
+  if(!select)return
+  if(names.includes(selected))select.value=selected
+  else if(!selected&&names.includes('SLS')&&!profileFor('SLS').archived)select.value='SLS'
+  function show(){
+    $('#guideText').textContent=requirementsFor(select.value)||'No document requirements recorded. Check with the project manager.'
+  }
+  select.onchange=show
+  show()
+  $('#editGuide').onclick=()=>{
+    const company=select.value
+    modal('<h2>'+esc(company)+'</h2><label>Document requirements<textarea id="guideEdit" rows="9" maxlength="6000"></textarea></label><p>All staff can read and edit these instructions. Leave out patient details. Changes are recorded in the audit.</p><div class="actions">'+btn('close','Cancel')+'<button type="button" id="saveGuide" class="primary">Save requirements</button></div>')
+    const input=$('#guideEdit')
+    input.value=requirementsFor(company)
+    input.focus()
+    $('#saveGuide').onclick=async e=>{
+      const button=e.currentTarget,text=input.value.trim()
+      if(text===requirementsFor(company))return dialog.close()
+      if(!text&&!confirm('Clear document requirements for '+company+'?'))return
+      button.disabled=true
+      try{
+        await api('requirements',JSON.stringify({company,text}))
+        dialog.close()
+        show()
+        notice('Document requirements saved.')
+      }catch(err){fail(err)}finally{button.disabled=false}
+    }
+  }
+}
 function companyField(value='',editing=false){
   const companies=companyNames()
   const known=companies.get(companyKey(value))
   const options=[...companies.values()].filter(x=>!profileFor(x).archived||(editing&&x===known)).sort((a,b)=>a.localeCompare(b))
   return `<div><label>Company *<select id="companyChoice" required>
     <option value="">Select company…</option>
-    ${canManageCompanies()?'<option value=" ">＋ Add new company</option>':''}
+    <option value=" ">＋ Add new company</option>
     ${options.map(x=>`<option value="${esc(x)}" ${known===x?'selected':''}>${esc(x)}${profileFor(x).archived?' (archived)':''}</option>`).join('')}
     </select></label>
     <div id="companyEntry" hidden><label>New company name<input name="company" required value="${esc(known||value)}"></label>
-    <small>Saving this visit adds the company to the list.</small></div></div>`
+    <small>Saving this visit adds the company to the list.</small></div><details id="visitGuide" hidden><summary>Document requirements</summary><div class="guide-text"></div></details></div>`
 }
 const isSLS=company=>company?.trim().toUpperCase()==='SLS'
 
@@ -1063,6 +1115,10 @@ function form(pid='',eid='',fid='',prefill=null){
       })
       $('#reasonBlock').hidden=el.editReason.disabled=!changed
     }
+    const guide=$('#visitGuide')
+    const instructions=requirementsFor(cleanCompany(el.company.value))
+    guide.hidden=!instructions
+    if(guide.lastElementChild.textContent!==instructions)guide.lastElementChild.textContent=instructions
     $('#slsNumber').hidden=el.employee.disabled=!isSLS(el.company.value)
     el.dob.max=el.date.value&&el.date.value<today()?el.date.value:today()
     $('#age').value=ageToday(el.dob.value)
@@ -1391,7 +1447,7 @@ function setup(){
   $('#file').onchange=()=>{workbook=null;$('#preview').innerHTML=''}
 }
 async function action(a,id){
-  const view={home:'Opened register',companies:'Viewed companies',calendar:'Viewed calendar',calDay:'Viewed calendar',
+  const view={home:'Opened register',companies:'Viewed companies',manual:'Viewed user manual',calendar:'Viewed calendar',calDay:'Viewed calendar',
     stats:'Viewed statistics',reports:'Viewed SITREP archive',dayReport:'Viewed SITREP',reportEmail:'Viewed SITREP'}
   if(view[a])noteView(view[a],['dayReport','reportEmail','calDay'].includes(a)?displayDate(id):'')
   if(a==='tab')noteView(id==='Monthly comparison'?'Viewed monthly comparison':'Viewed statistics',id)
@@ -1445,6 +1501,7 @@ async function action(a,id){
     case 'saveReadings':await saveReport(id,false);break
     case 'reportDraft':await saveReport(id,true);break
     case 'home':home();break
+    case 'manual':userManual();break
     case 'companies':companyDirectory();break
     case 'addCompany':companyEditor();break
     case 'editCompany':companyEditor(id);break
@@ -1513,7 +1570,7 @@ document.addEventListener('toggle',e=>{
 document.addEventListener('click',e=>{
   if(e.target.closest('a[download]'))noteView('Downloaded document',db.patients[patient]?.patientNumber)
   const b=e.target.closest('[data-act]')
-  if(b&&$('form')&&['home','companies','stats','calendar','cancel','setup'].includes(b.dataset.act)&&!confirm('Leave this form and discard unsaved changes?'))return
+  if(b&&$('form')&&['home','companies','manual','stats','calendar','cancel','setup'].includes(b.dataset.act)&&!confirm('Leave this form and discard unsaved changes?'))return
   if(b&&db){b.disabled=true;action(b.dataset.act,b.dataset.id).catch(fail).finally(()=>b.disabled=false)}
 })
 setInterval(()=>{if(token&&operator)api('ping').catch(fail)},240000)
@@ -1555,6 +1612,7 @@ function repaint(){
   const q=filter?.value
   const date=$('#reportDate')?.value
   if($('#daily'))home()
+  else if($('#manualTopics'))userManual($('#guideCompany')?.value,[...main.querySelectorAll('#manualTopics details')].flatMap((el,i)=>el.open?[i]:[]))
   else if($('#metrics'))stats()
   else if($('#calJump'))plannedCalendar()
   else if($('#companyFilter')){

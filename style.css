@@ -354,3 +354,13 @@ dialog:has(.lab-review){width:min(1210px,96%)}
 .directory summary{overflow-wrap:anywhere}
 .directory summary .tag{margin-left:6px}
 @media(max-width:540px){dialog:has(#companyEditor){padding:14px}#companyEditor fieldset{padding:10px}.directory summary .tag{float:none}}
+
+.manual h2{margin-top:0}
+.manual details{border-top:1px solid #dae4ea;padding:14px 0}
+.manual summary,#visitGuide summary{color:#106b64;cursor:pointer;font-weight:650}
+.manual p,.guide-text{line-height:1.6;max-width:76ch}
+.guide-text{white-space:pre-wrap;overflow-wrap:anywhere;border-left:3px solid #158279;background:#eff9f7;padding:14px;margin:14px 0}
+#visitGuide{margin-top:10px}
+#guideEdit{min-height:12em}
+@media(max-width:1140px){nav{margin-left:0;gap:4px}nav button{padding-inline:5px}nav svg{display:none}}
+@media(max-width:900px){header .wrap{height:auto;flex-wrap:wrap;padding-top:8px}nav{order:4;flex-basis:100%;flex-wrap:wrap}nav button{height:40px;flex:auto}}
