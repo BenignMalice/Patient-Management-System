@@ -332,3 +332,10 @@ dialog:has(.lab-review){width:min(1210px,96%)}
   .med-amounts label:last-child{grid-column:1/-1}
   .med-picker select{white-space:normal}
 }
+
+.exam-field{display:flex;align-items:flex-start;gap:10px}
+.exam-field button{height:auto;min-width:0;flex:1}
+.exam-field .exam-title{flex-wrap:wrap}
+.exam-none{display:flex;align-items:center;min-height:44px;padding:9px 12px;cursor:pointer;border:1px solid var(--line);border-radius:9px}
+.exam-none:has(:checked){background:#e3f5f1;color:#095d56;border-color:var(--green)}
+.exam-none input[type=checkbox]{height:18px;width:18px;cursor:pointer}

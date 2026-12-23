@@ -898,6 +898,7 @@ function form(pid='',eid='',fid='',prefill=null){
     (pid?'<section id="reasonBlock">'+reasonInput('visitReason')+'</section>':'')+'<p id="fileCount" role="status"></p><div class="actions"><button class="primary">Save visit</button>'+btn('cancel','Cancel')+'</div></form>')
   initFiles(prefill?.staged||[])
   initMedications(values)
+  initExamChoices()
   const el=$('form').elements
   function preview(){
     if(person){
@@ -986,14 +987,37 @@ async function submitVisit(force=false,skipReminder=false){
 const tests=['Full blood count','Blood glucose','HbA1c','Malaria rapid test','Malaria smear','Visa bloods','Urinalysis','Urine dipstick','Urine culture','Pregnancy test','Electrolytes','Renal function','Liver function','CRP','ESR','Troponin','D-dimer','Lipid profile','Blood group','HIV','Hepatitis B','Hepatitis C','Influenza','COVID-19','Stool examination','Blood culture']
 const exams=['Chest','Abdomen','Pelvis','Skull','Facial bones','Cervical spine','Thoracic spine','Lumbar spine','Ribs','Shoulder','Humerus','Elbow','Forearm','Wrist','Hand','Finger','Hip','Femur','Knee','Lower leg','Ankle','Foot','Toe','Peri-apical','Panoramic'].map(x=>'X-ray · '+x).concat(['Abdomen','Pelvis','Renal','Bladder','Obstetric','Thyroid','Breast','Soft tissue','Vascular Doppler','FAST','Musculoskeletal'].map(x=>'Ultrasound · '+x))
 const items=s=>unique(s.split(/[;\n]/).map(x=>x.trim()))
+const noExam=value=>value?.trim().toLowerCase()==='none'
+const examDone=value=>Boolean(value?.trim())&&!noExam(value)
+function setExam(input,value){
+  input.value=value
+  const group=input.parentElement
+  group.querySelector('.exam-none input').checked=noExam(value)
+  group.querySelector('.exam-summary').innerHTML=examSummary(value)
+}
+function initExamChoices(){
+  for(const k of ['lab','imaging']){
+    const input=$('form').elements[k]
+    const box=input.parentElement.querySelector('.exam-none input')
+    box.onchange=()=>{
+      if(box.checked&&examDone(input.value)&&!confirm('Replace the selected '+labels[k].toLowerCase()+' with None?')){
+        box.checked=false
+        return
+      }
+      setExam(input,box.checked?'None':'')
+    }
+  }
+}
 function examField(k,value=''){
   return `<div class="exam-field"><input type="hidden" name="${k}" value="${esc(value)}">
     <button type="button" data-act="pick" data-id="${k}" aria-haspopup="dialog" aria-label="Choose ${labels[k].toLowerCase()}">
       <span class="exam-title">${labels[k]} <span>Choose ›</span></span>
       <span class="exam-summary">${examSummary(value)}</span>
-    </button></div>`
+    </button>
+    <label class="exam-none"><input type="checkbox" aria-label="${labels[k]} — None" ${noExam(value)?'checked':''}>None</label></div>`
 }
 function examSummary(value){
+  if(noExam(value))return '<small>None performed</small>'
   return items(value).map(x=>tag(x)).join(' ')||'<small>Select all that apply</small>'
 }
 function selectedProcedures(){
@@ -1001,7 +1025,8 @@ function selectedProcedures(){
   return [...new Set([...checked,...items($('#otherTests').value)])]
 }
 function picker(k){
-  const checked=items($('form').elements[k].value)
+  const value=$('form').elements[k].value
+  const checked=noExam(value)?[]:items(value)
   const options=k==='lab'?tests:exams
   const extra=checked.filter(x=>!options.includes(x))
   const groups=k==='lab'?[['Laboratory',tests]]:['X-ray','Ultrasound'].map(t=>[t,exams.filter(x=>x.startsWith(t))])
@@ -1053,8 +1078,9 @@ function picker(k){
 }
 function applyProcedures(k){
   const input=$('form').elements[k]
-  input.value=selectedProcedures().join('; ')
-  input.parentElement.querySelector('.exam-summary').innerHTML=examSummary(input.value)
+  const selected=selectedProcedures()
+  if(selected.some(noExam)&&selected.length>1)throw Error('Remove None or clear the selected procedures.')
+  if(selected.length||!noExam(input.value))setExam(input,selected.some(noExam)?'None':selected.join('; '))
   dialog.close()
 }
 let annual=null
@@ -1147,8 +1173,8 @@ function monthComparison(){
     ['Medical follow-ups',vs=>followCount(vs.filter(v=>v.kind!=='Dental'))],
     ['Dental visits',vs=>vs.filter(v=>v.kind==='Dental').length],
     ['Dental follow-ups',vs=>followCount(vs.filter(v=>v.kind==='Dental'))],
-    ['Laboratory visits',vs=>vs.filter(v=>v.lab?.trim()).length],
-    ['Radiology visits',vs=>vs.filter(v=>v.imaging?.trim()).length],
+    ['Laboratory visits',vs=>vs.filter(v=>examDone(v.lab)).length],
+    ['Radiology visits',vs=>vs.filter(v=>examDone(v.imaging)).length],
     ...[['Admissions','admission'],['Surgery','surgery'],['Medevacs','medevac']].map(([label,key])=>
       [label,vs=>vs.filter(v=>/^y(es)?$/i.test(v[key])).length])]
   if(section==='Yearly & custom')return annualComparison(eligible,measures)
@@ -1185,7 +1211,7 @@ function metrics(){
   if(section==='Monthly comparison'||section==='Yearly & custom')return monthComparison()
   let vs=db.visits.filter(v=>Object.entries(filters).every(([k,x])=>!x||(k==='from'?v.date>=x:k==='to'?v.date<=x:k==='country'?db.patients[v.pid].country===x:v[k]===x)))
   const key={Laboratory:'lab',Radiology:'imaging'}[section]
-  if(key)vs=vs.filter(v=>v[key])
+  if(key)vs=vs.filter(v=>examDone(v[key]))
   if(section==='Dental')vs=vs.filter(v=>v.kind==='Dental')
   const count=fn=>vs.filter(fn).length
   const chart=(title,values)=>{
@@ -1202,7 +1228,7 @@ function metrics(){
   (!vs.length?'<section>No visits for these filters.</section>':grid(
     key?chart('Recorded procedures',procedures):chart('Visit type',vs.map(v=>v.kind)),
     chart('Company',vs.map(v=>v.company)),chart('Priority',vs.map(v=>v.priority?'P'+v.priority:'')),
-    '<section><h2>Activity</h2>'+table(['Measure','Visits'],[['Admissions','admission'],['Surgery','surgery'],['Medevac','medevac'],['Stock captured','stock'],['Laboratory','lab'],['Radiology','imaging']].map(([t,k])=>[t,count(v=>['lab','imaging'].includes(k)?v[k]:/^y(es)?$/i.test(v[k]))]))+'</section>')+chart('Visits by month',vs.map(v=>v.date.slice(5,7)+' '+v.date.slice(0,4))))
+    '<section><h2>Activity</h2>'+table(['Measure','Visits'],[['Admissions','admission'],['Surgery','surgery'],['Medevac','medevac'],['Stock captured','stock'],['Laboratory','lab'],['Radiology','imaging']].map(([t,k])=>[t,count(v=>['lab','imaging'].includes(k)?examDone(v[k]):/^y(es)?$/i.test(v[k]))]))+'</section>')+chart('Visits by month',vs.map(v=>v.date.slice(5,7)+' '+v.date.slice(0,4))))
 }
 let workbook
 function setup(){

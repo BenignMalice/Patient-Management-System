@@ -260,10 +260,26 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     assert p.inner_text('h1')=='New Visit'
     fill('date','2026-12-23')
     fill('complaint','Other')
+    lab_none=p.get_by_label('Laboratory tests — None',exact=True)
+    imaging_none=p.get_by_label('Radiology exams — None',exact=True)
+    lab_none.check()
+    assert not imaging_none.is_checked()
+    imaging_none.check()
+    click('Choose laboratory tests')
+    assert p.input_value('#otherTests')==''
+    p.get_by_text('Blood glucose',exact=True).click()
+    click('Apply selections')
+    assert not lab_none.is_checked() and imaging_none.is_checked()
+    p.once('dialog',lambda d:d.accept())
+    lab_none.check()
     p.select_option('#companyChoice','DOS')
     click('Save visit')
     p.get_by_text('MSS20261223.01E',exact=False).first.wait_for()
     click('Edit')
+    assert lab_none.is_checked() and imaging_none.is_checked()
+    imaging_none.uncheck()
+    assert p.input_value('[name=imaging]')=='' and p.input_value('[name=lab]')=='None'
+    imaging_none.check()
     fill('editReason','Corrected comments')
     fill('comments','Corrected')
     click('Save visit')
@@ -327,9 +343,12 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     assert p.locator('#incomplete article:visible').count()==1
     assert 'PAT-000002' in p.inner_text('#incomplete article:visible')
     click('Statistics')
+    assert p.locator('#metrics tr').filter(has_text='Laboratory').locator('td').last.inner_text()=='1'
     click('Laboratory')
+    assert p.inner_text('#metrics .card:first-child b')=='1'
     assert 'Blood glucose' in p.inner_text('main')
     click('Radiology')
+    assert p.inner_text('#metrics .card:first-child b')=='1'
     assert 'X-ray · Chest' in p.inner_text('main')
     click('Dental')
     p.select_option('[name=company]','DOS')

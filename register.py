@@ -58,6 +58,12 @@ def medication_entries(data,old):
 
 def save(db, a):
     v = {k:str(a.get(k,'')).strip() for k in fields}
+    for key in ('lab','imaging'):
+        if v[key].casefold()=='none':
+            v[key]='None'
+        else:
+            require(all(item.strip().casefold()!='none' for item in re.split(r'[;\n]',v[key])),
+                    'None cannot be combined with procedures.')
     # Keep structured choices separate from free text and the workbook's column order.
     if 'treatmentChoices' in a:
         choices=a['treatmentChoices']
@@ -211,7 +217,9 @@ def parse(raw, lists_only=False):
                     v=dict(zip(fields,map(string,[r[0],r[4],r[5],r[8],r[9],r[10],*r[12:25]])))
                     v.update(date=date(r[0]),arrival=clock(r[4]),discharge=clock(r[5]))
                     for k in ('lab','imaging'):
-                        if v[k].casefold() in ('n/a','none','no','nil','-'):
+                        if v[k].casefold()=='none':
+                            v[k]='None'
+                        elif v[k].casefold() in ('n/a','no','nil','-'):
                             v[k]=''
                     follow=string(r[11]).lower() in ('yes','y')
                     p=dict(name=string(r[6]),country=string(r[7]))

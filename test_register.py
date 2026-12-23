@@ -8,6 +8,17 @@ class RegisterTest(unittest.TestCase):
         data=dict(name='Example',company='ABC',country='',kind='Medical',date='2026-12-22',complaint='Example')
         save(self.db,{**data,**kwargs})
         return self.db['visits'][-1]
+    def test_none_investigations(self):
+        visit=self.add(lab='None',imaging='X-ray · Chest')
+        self.assertEqual(visit['lab'],'None')
+        self.assertEqual(visit['imaging'],'X-ray · Chest')
+        visit=self.add(lab='',imaging='none')
+        self.assertEqual(visit['lab'],'')
+        self.assertEqual(visit['imaging'],'None')
+        for field in ('lab','imaging'):
+            with self.assertRaisesRegex(ValueError,'None cannot'):
+                self.add(**{field:'None; Example'})
+
     def test_contacts(self):
         v=self.add(email=' test@example.org ',phone=' +44 0123 ')
         pid=v['pid']

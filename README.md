@@ -22,6 +22,10 @@ Choose unique PINs. Have each person use **Change PIN** privately after handover
 
 **Activity audit** lists the clinic time, display name, role, desk, action and relevant record references. Search by staff, event, PAT or MSS number. Audit starts with this release. Clinical changes and document retrieval are logged on the server. Screen views and search events depend on the connected app reporting them. The register loads all records into the signed-in window. The log cannot prove every read, who was at the keyboard, or whether an Outlook draft was sent. Accounts and activity are included in the encrypted register backups. Restoring an earlier copy also rolls back permissions, PIN changes and audit history. Recheck accounts and access before resuming work.
 
+## Laboratory and radiology
+
+Tick **None** beside Laboratory tests or Radiology exams to record that no procedures were performed in that section. Leave the field blank if unknown. The two selections are independent. Applying a procedure clears None. Selecting None over existing procedures asks for confirmation. None appears in Visit details and the edit audit, and is excluded from procedure and investigation visit counts.
+
 ## Treatment, medications & advice
 
 Tick any combination of **Consult**, **Medications**, **Wound care**, **IV** and **Dressings**. Use the text box for other treatments, medication details or advice, with or without ticking boxes. Existing notes and imported text remain separate from the selections. Both appear in Visit details. A new visit or follow-up starts with empty treatment fields.
