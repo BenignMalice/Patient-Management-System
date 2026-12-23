@@ -173,7 +173,7 @@ def update(path, action, payload, version,remote=False,actor=None):
                 if not PRACTICE:
                     outlook.schedule(db)
                     if live and actor and action!='merge':
-                        medication_mail.schedule(con,crypt,db,actor,visit,old,previous)
+                        medication_mail.schedule(con,crypt,db,actor,visit,old,previous,details)
             else:
                 raise ValueError('Unknown action')
         if actor:

@@ -159,7 +159,7 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     fill('treatment','Example treatment')
     fill('nurse','Example RN')
     click('Save visit')
-    p.get_by_text('Medication email queued for the manager',exact=True).wait_for()
+    p.get_by_text('Medication email queued for the manager',exact=True).wait_for(timeout=10000)
     messages=[]
     app.outlook.send_medication=messages.append
     assert app.medication_mail.dispatch(s.path,app.crypt)
@@ -184,7 +184,7 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     assert 'January 2027' in p.inner_text('.month-panel')
     click('Previous month')
     click('Edit schedule')
-    fill('editReason','Schedule changed')
+    fill('editReason','Revised quantity and schedule')
     assert p.input_value('[name=treatment]')=='Example treatment'
     assert options.locator('input:checked').count()==3
     click('Edit medications')
@@ -197,6 +197,19 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     options.get_by_label('Dressings',exact=True).check()
     fill('followDate','2027-01-03')
     click('Save visit')
+    p.get_by_text('Medication update #1 · queued',exact=True).wait_for(timeout=10000)
+    assert app.medication_mail.dispatch(s.path,app.crypt)
+    assert 'UPDATE #1' in messages[1]['subject']
+    assert 'Prescribed: 10 tablets' in messages[1]['body']
+    assert 'Prescribed: 12 tablets' in messages[1]['body']
+    assert 'Revised quantity and schedule' in messages[1]['body']
+    click('Activity audit')
+    p.fill('#auditQuery','Medication update submitted')
+    p.click('#auditSearch')
+    p.get_by_text('Medication update submitted to Outlook',exact=False).first.wait_for()
+    assert 'Revised quantity and schedule' in p.inner_text('.account-list')
+    assert 'Unlisted example' in p.inner_text('.account-list')
+    click('Close')
     click('View calendar')
     assert 'January 2027' in p.inner_text('.month-panel')
     click('Previous month')

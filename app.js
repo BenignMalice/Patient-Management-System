@@ -652,17 +652,23 @@ function mailStatus(v){
   if(db.practice)return v.medications?.length?'<small>Practice only · No medication email sent.</small>':''
   const state=db.medMail?.[v.id]
   if(!state)return ''
+  if(state.includes('-update-')){
+    const [phase,seq]=state.split('-update-')
+    const progress={queued:'queued',sending:'submitting to Outlook',check:'unconfirmed'}
+    return '<div class="actions">'+tag('Medication update #'+seq+' · '+progress[phase],phase==='check')+
+      (phase==='check'?btn('checkMail','Check Outlook status',v.id):'')+'</div>'
+  }
   if(state==='check')return '<div class="actions">'+tag('Medication email unconfirmed',true)+btn('checkMail','Check Outlook status',v.id)+'</div>'
   const text={
     waiting:'Medication email pending · Complete the record to send',
     queued:'Medication email queued for the manager',
     sending:'Submitting medication email to Outlook…',
-    submitted:'Medication email submitted to Outlook · Later edits are not sent automatically'
+    submitted:'Medication email submitted to Outlook · Medication edits trigger an update'
   }
   return '<p>'+tag(text[state],state==='waiting')+'</p>'
 }
 function mailWarnings(){
-  const visits=db.visits.filter(v=>db.medMail?.[v.id]==='check')
+  const visits=db.visits.filter(v=>db.medMail?.[v.id]?.startsWith('check'))
   if(!visits.length)return ''
   return '<section><h2>Check medication emails</h2><p>Outlook submission could not be confirmed. Check the clinic Outbox and Sent Items before retrying.</p>'+
     visits.map(v=>btn('checkMail',v.number+' · '+displayDate(v.date),v.id)).join(' ')+'</section>'
@@ -679,15 +685,18 @@ function updateMailStatus(states){
 function checkMail(id){
   const v=db.visits.find(v=>v.id===id)
   const p=db.patients[v.pid]
-  modal('<h2>Check medication email</h2><p>'+esc(p.name)+' · '+esc(p.patientNumber)+'<br>'+esc(v.number)+' · '+displayDate(v.date)+'</p>'+
+  const status=db.medMail[id]
+  const seq=status.split('-update-')[1]
+  modal('<h2>Check medication '+(seq?'update #'+esc(seq):'email')+'</h2><p>'+esc(p.name)+' · '+esc(p.patientNumber)+'<br>'+esc(v.number)+' · '+displayDate(v.date)+'</p>'+
     '<p>Look for the email to '+managerEmail+' in the clinic PC’s Outlook Outbox and Sent Items. If present, mark it submitted. Retry only if you verified that Outlook did not send or queue it.</p>'+
-    '<p>Retry uses the latest saved medication list.</p><p style="white-space:pre-wrap">'+esc(medicationText(v.medications))+'</p>'+
+    '<p>Retry resubmits this message. Later medication updates wait until this message is resolved.</p>'+
     '<div class="actions">'+btn('close','Cancel')+btn('confirmMail','Mark submitted',id)+btn('retryMail','Retry email',id)+'</div>')
+  dialog.dataset.mailStatus=status
 }
 async function resolveMail(id,retry){
-  if(!confirm(retry?'Confirmed no message is queued or sent? Submit the current medication list to '+managerEmail+'?':'Confirm that the clinic Outlook account already submitted this message?'))return
+  if(!confirm(retry?'Confirmed no message is queued or sent? Retry this email to '+managerEmail+'?':'Confirm that the clinic Outlook account already submitted this message?'))return
   const res=await staffFetch('/medication-status',{method:'POST',headers:{'X-Session':token,'X-Version':String(db.version)},
-    body:JSON.stringify({visit:id,action:retry?'retry':'confirmed'})})
+    body:JSON.stringify({visit:id,status:dialog.dataset.mailStatus,action:retry?'retry':'confirmed'})})
   const result=await res.json()
   if(!res.ok)throw Error(result.error||'Check the status again.')
   dialog.close()
@@ -819,7 +828,7 @@ function initMedications(values){
   function open(initial=false){
     modal('<div class="med-picker"><h2>Medications</h2><p>Enter the total quantity used, prescribed or both for each medication. Include the unit.</p>'+
       '<datalist id="medUnits">'+['tablets','capsules','mL','mg','g','vials','ampoules','sachets','bottles','tubes'].map(u=>'<option value="'+u+'"></option>').join('')+'</datalist>'+
-      (db.practice?'<p>Practice only · No email will be sent.</p>':'<p>Once this visit is complete, the clinic PC automatically emails the manager at '+managerEmail+'. Later edits do not send another email.</p>')+
+      (db.practice?'<p>Practice only · No email will be sent.</p>':'<p>Once this visit is complete, the clinic PC automatically emails the manager at '+managerEmail+'. Medication changes after submission automatically send the previous and revised lists and your edit reason to the manager.</p>')+
     '<div id="medRows"></div><button type="button" id="medAdd">＋ Add medication</button>'+
       '<div class="actions">'+btn('close','Cancel')+'<button type="button" class="primary" id="medApply">Apply medications</button></div></div>')
     let applied=false
@@ -942,7 +951,7 @@ function form(pid='',eid='',fid='',prefill=null){
     grid(withFiles(f('comments',null,'area'),'other'))+'</section><section><h2>Follow-up</h2>'+
     grid(field('followRequired',values.followRequired,['No','Yes'],'select',true,'Follow-up required?'),'<div id="dueEntry">'+field('followDate',values.followDate,null,'date',true,'Follow-up date')+'</div>')+
     slot('follow')+'<p id="outlookHint">'+(db.practice?'Practice only. No Outlook appointment will be created.':'Saving adds a private all-day appointment with the patient name and MSS number to the default classic Outlook calendar. Check that the calendar is approved for patient information.')+'</p>'+'</section>'+
-    (pid?'<section id="reasonBlock">'+reasonInput('visitReason')+'</section>':'')+'<p id="fileCount" role="status"></p><div class="actions"><button class="primary">Save visit</button>'+btn('cancel','Cancel')+'</div></form>')
+    (pid?'<section id="reasonBlock">'+reasonInput('visitReason')+(eid&&!db.practice&&db.medMail?.[eid]?'<p>If you change medications after the summary is sent, the manager will receive the medication changes and this reason by email.</p>':'')+'</section>':'')+'<p id="fileCount" role="status"></p><div class="actions"><button class="primary">Save visit</button>'+btn('cancel','Cancel')+'</div></form>')
   initFiles(prefill?.staged||[])
   initMedications(values)
   initExamChoices()
