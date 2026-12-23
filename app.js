@@ -1096,22 +1096,61 @@ function patientNames(person,pid){
   const [first,...rest]=person.name.trim().split(/\s+/)
   return {firstName:first,lastName:rest.join(' ')}
 }
+function visitIcon(path){
+  return '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+path+'"/></svg>'
+}
+function visitHeader(v){
+  const dateIcon=visitIcon('M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM7 3v4M17 3v4M3 10h18M8 15h2M14 15h2')
+  const time=(label,value)=>'<span>'+label+' <b>'+esc(value||'Not recorded')+'</b></span>'
+  return '<div class="visit-head"><div class="visit-stamp">'+dateIcon+'<div><h3>'+esc(displayDate(v.date))+'</h3><span>'+esc(v.number)+'</span></div></div>'+
+    '<div class="visit-times">'+time('In',v.arrival)+time('Out',v.discharge)+'</div>'+
+    '<div class="visit-flags">'+(v.kind?tag(v.kind):'')+(v.follow?tag('Follow-up'):'')+
+    (v.priority?'<span class="visit-priority">Priority '+esc(v.priority)+'</span>':'')+(v.review?tag('Review source',true):'')+'</div>'+
+    '<div class="actions">'+btn('edit','Edit',v.id)+btn('follow','Follow up',v.id,'primary')+'</div></div>'
+}
+function visitValue(value){
+  return String(value??'').trim()?esc(value):'<span class="visit-empty">Not recorded</span>'
+}
+function visitSummary(v){
+  const field=key=>'<div><dt>'+labels[key]+'</dt><dd>'+visitValue(v[key])+'</dd></div>'
+  const meta=[companyLabel(v.company),v.employee,v.consultant].filter(Boolean)
+  return '<dl class="visit-focus">'+field('complaint')+field('diagnosis')+'</dl>'+
+    (meta.length?'<p class="visit-meta">'+esc(meta.join(' · '))+'</p>':'')
+}
+function visitDetails(v,identity){
+  const field=(key,value=v[key],title=labels[key])=>'<div data-visit-field="'+key+'"><dt>'+title+'</dt><dd>'+visitValue(value)+'</dd></div>'
+  const group=(title,icon,items,style='')=>'<div class="visit-group"><h4>'+visitIcon(icon)+title+'</h4><dl class="'+style+'">'+items+'</dl></div>'
+  const treatments=[v.treatmentChoices&&field('treatmentChoices'),v.medications?.length?field('medications',medicationText(v.medications)):'',
+    v.treatment&&field('treatment',v.treatment,'Notes')].filter(Boolean).join('')||field('treatment',v.treatment,'Notes')
+  const patientInfo=field('firstName',identity.firstName)+field('lastName',identity.lastName)+field('country',identity.country)+
+    field('company',companyLabel(v.company))+((v.employee||isSLS(v.company))?field('employee'):'')
+  return '<details class="visit-details"><summary>Visit details</summary><div class="visit-grid"><div>'+
+    group('Treatment & advice','M5 6h14a2 2 0 0 1 2 2v11H3V8a2 2 0 0 1 2-2ZM9 6V3h6v3M9 13h6M12 10v6',treatments,'visit-care')+
+    group('Investigations','M9 3h6M10 3v7L4 20q-.5 1 1 1h14q1.5 0 1-1l-6-10V3M8 14h8',field('lab')+field('imaging'),'visit-pair')+
+    (v.comments?'<div class="visit-comment"><span>Additional comments</span>'+esc(v.comments)+'</div>':'')+
+    '</div><div>'+
+    group('Patient information','M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2',patientInfo,'visit-pair')+
+    group('Care team','M5 4v5a5 5 0 0 0 10 0V4M5 4h2M15 4h-2M10 14v2a5 5 0 0 0 10 0v-2M22 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z',field('consultant')+field('nurse'),'visit-pair')+
+    group('Disposition','M9 5H5v16h14V5h-4M9 3h6v4H9ZM8 14l3 3 5-6',field('admission')+field('surgery')+field('medevac'),'visit-outcomes')+
+    '</div></div></details>'
+}
 function historyPage(id){
   if(!repainting)noteView('Opened patient',db.patients[id].patientNumber)
   patient=id
   const p=db.patients[id], vs=mine(id)
+  const episodes=new Set(vs.map(v=>v.episode)).size
   const identity={...patientNames(p,id),country:p.country}
   const byId=new Map(vs.map(v=>[v.id,v]))
   if(db.demo)nameDemoFiles(id)
   page(btn('home','‹ Register','','link')+head(p.name,(vs.some(v=>filesFor(v).length)?btn('emailPicker','Email documents to manager'):'')+(operator.role==='Staff'?'':btn('link','Link another file'))+btn('problem','＋ New Visit','','primary'))+
-  `<div class="actions">${tag(patientRef(p))}${p.formerNumbers?.length?'<small>Also searchable by '+esc(p.formerNumbers.join(', '))+'</small>':''}</div><p>${demographics(p)} · ${vs.length} visits · ${new Set(vs.map(v=>v.episode)).size} episodes</p>`+
-  vs.map(v=>`<section id="visit-${v.id}"><div class="row"><h3>${esc(displayDate(v.date))} &nbsp; ${esc(v.number)} &nbsp; ${tag(v.follow?'Follow-up':v.kind)} ${v.review?tag('Review source',true):''}</h3><div class="actions">${btn('edit','Edit',v.id)}${btn('follow','Follow up',v.id,'primary')}</div></div>
+  `<div class="actions">${tag(patientRef(p))}${p.formerNumbers?.length?'<small>Also searchable by '+esc(p.formerNumbers.join(', '))+'</small>':''}</div><p>${demographics(p)} · ${vs.length} visit${vs.length===1?'':'s'} · ${episodes} episode${episodes===1?'':'s'}</p>`+
+  vs.map(v=>`<section class="visit-card" id="visit-${v.id}">${visitHeader(v)}
   ${previousVisitSummary(byId.get(v.previousVisitId||v.appointmentId))}
-  <b>${esc(v.complaint)}</b><p>${esc([companyLabel(v.company),v.employee,v.kind,'P'+v.priority,v.arrival,v.consultant].filter(Boolean).join(' · '))}</p>
+  ${visitSummary(v)}
   <div id="follow-${v.id}">${followSummary(v)}</div>
   <div data-med-mail="${v.id}">${mailStatus(v)}</div>
+  ${visitDetails(v,identity)}
   ${documentList(v)}
-  <details><summary>Visit details</summary>${Object.keys(labels).map(k=>'\n'+labels[k]+' — '+esc((Object.hasOwn(identity,k)?identity[k]:k==='date'?displayDate(v[k]):k==='company'?companyLabel(v[k]):k==='medications'?medicationText(v[k]):v[k])||'—')).join('')}</details>
   ${v.raw?'<details><summary>Excel source · '+esc(v.sheet)+' · row '+v.row+'</summary>'+v.raw.map((x,i)=>'\n'+String.fromCharCode(65+i)+' — '+esc(x)).join('')+'</details>':''}</section>`).join(''))
 }
 function candidates(q,action,except){
