@@ -793,15 +793,26 @@ async function resolveMail(id,retry){
   dialog.close()
   updateMailStatus(result)
 }
+// Lowercase a sentence-internal initial without changing acronyms such as COVID.
+function inlineSymptom(text){
+  return text.replace(/^\p{Lu}(?=\p{Ll})/u,c=>c.toLowerCase())
+}
+function appendSymptom(complaint,term){
+  const text=complaint.trim()
+  if(!text)return term
+  if(/[.!?]$/.test(text))return text+' '+term
+  const join=/\b(?:and|or|with)$|[,;:]$/i.test(text)?' ':' and '
+  return text+join+inlineSymptom(term)
+}
 function previousVisitSummary(previous){
   if(!previous)return ''
   // Imported complaints may already carry a follow-up label.
   const complaint=previous.complaint?.trim()
     .replace(/^(?:follow[\s‐‑–-]*up\s*[·:–—-]\s*)+/i,'')
-    .replace(/^\p{Lu}(?=\p{Ll})/u,c=>c.toLowerCase())||'an unrecorded complaint'
+    .replace(/\b(and|or|with)[ \t]*;[ \t]*(\p{L}+)/giu,(_,join,word)=>join+' '+inlineSymptom(word))||'an unrecorded complaint'
   const diagnosis=previous.diagnosis?.trim()
   const sentence=text=>esc(/[.!?…]$/u.test(text)?text:text+'.')
-  return '<div class="previous-visit"><div><strong>Follow up from '+esc(displayDate(previous.date))+' for </strong>'+sentence(complaint)+'</div>'+
+  return '<div class="previous-visit"><div><strong>Follow up from '+esc(displayDate(previous.date))+' for </strong>'+sentence(inlineSymptom(complaint))+'</div>'+
     '<div>'+(diagnosis?'<strong>Diagnosis of </strong>'+sentence(diagnosis):'No diagnosis recorded at that visit.')+'</div></div>'
 }
 function historyPage(id){
@@ -1267,6 +1278,15 @@ const diagnosisTerms=[
 ]
 const termKey=s=>s.trim().replace(/\s+/g,' ').toLowerCase()
 const symptomChoices=()=>symptomTerms.concat((db.symptomTerms||[]).map(x=>[x]))
+// Keep compound names intact and also recognise a symptom added after a conjunction.
+function symptomParts(text){
+  const parts=text.split(/[;\n]/)
+  for(const match of text.matchAll(/\b(?:and|with)\s+/gi)){
+    const start=match.index+match[0].length
+    parts.push(text.slice(start,start+121).split(/[;\n]/,1)[0])
+  }
+  return parts
+}
 function clinicalField(symptom,field){
   return '<div class="clinical-entry">'+(symptom?
     '<label>Search symptoms<input id="symptomSearch" type="search" placeholder="e.g. abdominal pain" autocomplete="off"></label><div class="term-list" id="symptomList" hidden></div>'+
@@ -1319,7 +1339,7 @@ function initClinicalFields(values){
   }
   const pending=new Set(values.newSymptomTerms||[])
   form.symptomChoices=()=>{
-    const entries=complaint.value.split(/[;\n]/).map(termKey)
+    const entries=symptomParts(complaint.value).map(termKey)
     return [...pending].filter(label=>{
       const key=termKey(label)
       return entries.some(line=>line===key||(line.startsWith(key)&&/[\s,.:()–—]/.test(line.charAt(key.length))))
@@ -1343,7 +1363,7 @@ function initClinicalFields(values){
     symptoms.replaceChildren()
     symptoms.hidden=false
     const add=term=>{
-      complaint.value=(complaint.value.trim()?complaint.value.trim()+'; ':'')+term+' '
+      complaint.value=appendSymptom(complaint.value,term)+' '
       search.value=''
       search.setCustomValidity('')
       symptoms.hidden=true
@@ -1819,7 +1839,7 @@ function visitTermReader(symptom){
   return visit=>{
     const text=(symptom?visit.complaint:visit.diagnosis)||''
     const found=new Set()
-    for(const part of text.split(/[;\n]/)){
+    for(const part of symptom?symptomParts(text):text.split(/[;\n]/)){
       const line=termKey(part.replace(/^\s*follow[- ]?up\s*[:·–-]\s*/i,''))
       let name=index.get(line)
       if(symptom&&!name){

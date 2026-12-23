@@ -29,6 +29,12 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
         return [...box.firstChild.children].map(line=>line.textContent)
     }''')
     assert summary==['Follow up from 31/12/2024 for cough.','Diagnosis of Respiratory infection.']
+    legacy=p.evaluate('''() => {
+        const box=document.createElement('div')
+        box.innerHTML=previousVisitSummary({date:'2026-12-23',complaint:'Nausea and; Vomiting for 2 days',diagnosis:'Gastroenteritis'})
+        return [...box.firstChild.children].map(line=>line.textContent)
+    }''')
+    assert legacy==['Follow up from 23/12/2026 for nausea and vomiting for 2 days.','Diagnosis of Gastroenteritis.']
     def click(text):
         p.get_by_role('button',name=text,exact=True).first.click()
     def fill(k,v):
@@ -454,16 +460,19 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     assert 'Follow up from '+p.evaluate("displayDate(today())")+' for headache.' in p.inner_text('form .previous-visit')
     assert 'No diagnosis recorded' in p.inner_text('form .previous-visit')
     fill('date',later)
-    fill('complaint','Pain improving')
-    p.fill('#symptomSearch','Nausea')
-    click('Nausea')
+    fill('complaint','Nausea and ')
+    p.fill('#symptomSearch','Vomiting')
+    click('Vomiting')
+    p.locator('[name=complaint]').press_sequentially('for 2 days')
+    assert p.input_value('[name=complaint]')=='Nausea and vomiting for 2 days'
+    assert p.evaluate("Array.from(visitTermReader(true)(draft()))")==['Nausea','Vomiting']
     fill('diagnosis','Migraine, unspecified [G43.9]')
     click('Save visit')
     p.wait_for_selector('.documents')
     assert 'headache.' in p.inner_text('.previous-visit')
     click('Follow up')
     summary=p.inner_text('form .previous-visit')
-    assert 'pain improving; Nausea.' in summary and 'headache' not in summary
+    assert 'nausea and vomiting for 2 days.' in summary and 'headache' not in summary
     assert 'Diagnosis of Migraine, unspecified [G43.9]' in summary
     p.once('dialog',lambda d:d.accept())
     click('Cancel')

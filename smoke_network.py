@@ -232,7 +232,7 @@ with ExitStack() as stack:
     a.locator('[name=complaint]').press_sequentially('for 2 days, cramping in nature')
     a.fill('#symptomSearch','nause')
     click(a,'Nausea')
-    assert a.input_value('[name=complaint]').strip()=='Abdominal pain for 2 days, cramping in nature; Nausea'
+    assert a.input_value('[name=complaint]').strip()=='Abdominal pain for 2 days, cramping in nature and nausea'
     a.fill('#symptomSearch','Dry mouth')
     click(a,'Add “Dry mouth” to symptom list')
     a.locator('[name=complaint]').press_sequentially('since yesterday; Nausea')
@@ -254,7 +254,7 @@ with ExitStack() as stack:
     assert not a.locator('#rememberTerms input').last.is_checked()
     click(a,'Save visit')
     a.wait_for_selector('.documents')
-    assert 'Abdominal pain for 2 days, cramping in nature; Nausea' in a.inner_text('main')
+    assert 'Abdominal pain for 2 days, cramping in nature and nausea' in a.inner_text('main')
     assert 'Estimated age 28' in a.inner_text('main')
     assert a.evaluate("!missingDetails(db.visits.at(-1)).some(([key])=>key==='dob')")
     click(a,'Follow up')
