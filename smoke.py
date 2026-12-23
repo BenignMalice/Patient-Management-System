@@ -159,6 +159,13 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     fill('treatment','Example treatment')
     fill('nurse','Example RN')
     click('Save visit')
+    p.get_by_text('Medication email queued for the manager',exact=True).wait_for()
+    messages=[]
+    app.outlook.send_medication=messages.append
+    assert app.medication_mail.dispatch(s.path,app.crypt)
+    assert 'Mohammed Van Holt' in messages[0]['body'] and 'Unlisted example' in messages[0]['body']
+    p.evaluate('pollRegister()')
+    p.get_by_text('Medication email submitted to Outlook',exact=False).wait_for()
     click('Patient register')
     assert p.locator('#incomplete').count()==0
     assert 'Mohammed' not in p.inner_text('main')

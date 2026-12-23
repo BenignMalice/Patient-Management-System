@@ -57,3 +57,13 @@ def draft(recipient,files,subject,body='Please review the attached documents in 
                        input=json.dumps(job,ensure_ascii=True).encode('ascii'),
                        stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=60,
                        creationflags=subprocess.CREATE_NO_WINDOW,check=True)
+
+
+def send_medication(mail):
+    """Submit a medication summary via the clinic PC's classic Outlook profile."""
+    ps=Path(os.environ['SystemRoot'])/'System32/WindowsPowerShell/v1.0/powershell.exe'
+    subprocess.run([str(ps),'-NoProfile','-NonInteractive','-STA','-File',
+                    str(Path(__file__).with_name('medication.ps1'))],
+                   input=json.dumps(mail,ensure_ascii=True).encode('ascii'),
+                   stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=60,
+                   creationflags=subprocess.CREATE_NO_WINDOW,check=True)

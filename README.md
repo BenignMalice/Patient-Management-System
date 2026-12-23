@@ -36,6 +36,16 @@ Tick **Medications** to open the medication list. Select a listed medication or 
 
 Use **Edit medications** to revise entries before saving. Cancel discards changes in the pop-up. To remove the entire list, untick **Medications** and confirm. Each visit has its own list. Older records with only a medication tick and notes keep their original information. Medication changes on saved visits require an explanation and appear in the restricted audit. Custom names are saved for that visit only.
 
+### Automatic medication email
+
+The live Windows register submits one message to **dms.mia.somalia@mssteam.net** for each newly completed visit with structured medication entries. This includes follow-ups. The subject includes the visit date. The body contains the patient name, permanent PAT number, MSS number, visit date, medication names, quantities used and prescribed, and units. It excludes attachments and other clinical notes. The main register sends automatically, without an Outlook draft prompt. Use **Practice.cmd** for training. Practice and the phone demo never submit messages.
+
+Completion follows the register's missing-details check. Fill in name, date of birth, gender, country, company, SLS number where applicable, visit date, arrival and discharge times, visit type, priority, complaint, diagnosis, treatment and either a consultant or nurse. Incomplete medication visits wait for missing details. Free-text notes alone do not trigger email. Previously completed visits are not bulk emailed on upgrade. After submission, edits do not automatically resend the report. Communicate later corrections directly to the manager.
+
+Use an approved classic Outlook for Windows account on the clinic PC. Verify the default sending profile, recipient and organisational encryption rules **before entering live data**. Outlook's Confidential flag does not encrypt mail. Outlook security settings may require approval or block programmatic sending. The clinic PC processes the queue in the background while the register or host is running, including visits saved on the manager PC. Queued items resume on the next launch.
+
+The visit displays pending or submitted status. Submitted means Outlook accepted the message. Delivery can still fail or wait for a connection. Check for bounces. If the register cannot confirm a submission, **Check medication emails** appears on the main page. Inspect the clinic Outbox and Sent Items before marking it submitted or retrying. Retry uses current saved details. The activity audit logs submission attempts and review actions. A database restore can roll back submission history, so reconcile restored queues with Outlook before restarting the live app.
+
 ## Corrections and reasons
 
 Every role, including Manager and Admin, must enter **Reason for edit** when saving an existing visit. Describe why the change is needed in up to 500 characters. For example, “Incorrect spelling of name on the original form.” Avoid including patient details in the explanation. The same rule covers completing an incomplete record, editing a scheduled follow-up, revising confirmed lab results or an existing report order, and linking patient files.

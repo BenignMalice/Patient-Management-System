@@ -316,7 +316,7 @@ function home(){
     ${btn('new','＋ New patient','','primary')}</div>
     <p id="count" role="status"></p><div id="results"></div></section>`+
   (!db.lists.country&&operator.role!=='Staff'?'<section><h2>Set up your register</h2><p>Import the original workbook before adding visits, or load only the country and staff lists for testing.</p>'+btn('setup','Choose workbook')+'</section>':'')+
-  incompleteNotice()+
+  '<div id="mailWarnings">'+mailWarnings()+'</div>'+incompleteNotice()+
   `<section class="daily" id="daily" data-day="${db.demo?today():db.sitrepThrough}">${reportCard(today())}</section>`)
   updateDashboard()
   const filter=$('#gapFilter')
@@ -648,6 +648,51 @@ async function syncCalendar(){
   }
 }
 
+function mailStatus(v){
+  if(db.practice)return v.medications?.length?'<small>Practice only · No medication email sent.</small>':''
+  const state=db.medMail?.[v.id]
+  if(!state)return ''
+  if(state==='check')return '<div class="actions">'+tag('Medication email unconfirmed',true)+btn('checkMail','Check Outlook status',v.id)+'</div>'
+  const text={
+    waiting:'Medication email pending · Complete the record to send',
+    queued:'Medication email queued for the manager',
+    sending:'Submitting medication email to Outlook…',
+    submitted:'Medication email submitted to Outlook · Later edits are not sent automatically'
+  }
+  return '<p>'+tag(text[state],state==='waiting')+'</p>'
+}
+function mailWarnings(){
+  const visits=db.visits.filter(v=>db.medMail?.[v.id]==='check')
+  if(!visits.length)return ''
+  return '<section><h2>Check medication emails</h2><p>Outlook submission could not be confirmed. Check the clinic Outbox and Sent Items before retrying.</p>'+
+    visits.map(v=>btn('checkMail',v.number+' · '+displayDate(v.date),v.id)).join(' ')+'</section>'
+}
+function updateMailStatus(states){
+  if(!states||JSON.stringify(db.medMail)===JSON.stringify(states))return
+  db.medMail=states
+  if($('#mailWarnings'))$('#mailWarnings').innerHTML=mailWarnings()
+  for(const el of main.querySelectorAll('[data-med-mail]')){
+    const v=db.visits.find(v=>v.id===el.dataset.medMail)
+    if(v)el.innerHTML=mailStatus(v)
+  }
+}
+function checkMail(id){
+  const v=db.visits.find(v=>v.id===id)
+  const p=db.patients[v.pid]
+  modal('<h2>Check medication email</h2><p>'+esc(p.name)+' · '+esc(p.patientNumber)+'<br>'+esc(v.number)+' · '+displayDate(v.date)+'</p>'+
+    '<p>Look for the email to '+managerEmail+' in the clinic PC’s Outlook Outbox and Sent Items. If present, mark it submitted. Retry only if you verified that Outlook did not send or queue it.</p>'+
+    '<p>Retry uses the latest saved medication list.</p><p style="white-space:pre-wrap">'+esc(medicationText(v.medications))+'</p>'+
+    '<div class="actions">'+btn('close','Cancel')+btn('confirmMail','Mark submitted',id)+btn('retryMail','Retry email',id)+'</div>')
+}
+async function resolveMail(id,retry){
+  if(!confirm(retry?'Confirmed no message is queued or sent? Submit the current medication list to '+managerEmail+'?':'Confirm that the clinic Outlook account already submitted this message?'))return
+  const res=await staffFetch('/medication-status',{method:'POST',headers:{'X-Session':token,'X-Version':String(db.version)},
+    body:JSON.stringify({visit:id,action:retry?'retry':'confirmed'})})
+  const result=await res.json()
+  if(!res.ok)throw Error(result.error||'Check the status again.')
+  dialog.close()
+  updateMailStatus(result)
+}
 function historyPage(id){
   if(!repainting)noteView('Opened patient',db.patients[id].patientNumber)
   patient=id
@@ -658,6 +703,7 @@ function historyPage(id){
   vs.map(v=>`<section id="visit-${v.id}"><div class="row"><h3>${esc(displayDate(v.date))} &nbsp; ${esc(v.number)} &nbsp; ${tag(v.follow?'Follow-up':v.kind)} ${v.review?tag('Review source',true):''}</h3><div class="actions">${btn('edit','Edit',v.id)}${btn('follow','Follow up',v.id,'primary')}</div></div>
   <b>${esc(v.complaint)}</b><p>${esc([v.company,v.employee,v.kind,'P'+v.priority,v.arrival,v.consultant].filter(Boolean).join(' · '))}</p>
   <div id="follow-${v.id}">${followSummary(v)}</div>
+  <div data-med-mail="${v.id}">${mailStatus(v)}</div>
   ${documentList(v)}
   <details><summary>Visit details</summary>${Object.keys(labels).map(k=>'\n'+labels[k]+' — '+esc((k==='date'?displayDate(v[k]):k==='medications'?medicationText(v[k]):v[k])||'—')).join('')}</details>
   ${v.raw?'<details><summary>Excel source · '+esc(v.sheet)+' · row '+v.row+'</summary>'+v.raw.map((x,i)=>'\n'+String.fromCharCode(65+i)+' — '+esc(x)).join('')+'</details>':''}</section>`).join(''))
@@ -773,7 +819,8 @@ function initMedications(values){
   function open(initial=false){
     modal('<div class="med-picker"><h2>Medications</h2><p>Enter the total quantity used, prescribed or both for each medication. Include the unit.</p>'+
       '<datalist id="medUnits">'+['tablets','capsules','mL','mg','g','vials','ampoules','sachets','bottles','tubes'].map(u=>'<option value="'+u+'"></option>').join('')+'</datalist>'+
-      '<div id="medRows"></div><button type="button" id="medAdd">＋ Add medication</button>'+
+      (db.practice?'<p>Practice only · No email will be sent.</p>':'<p>Once this visit is complete, the clinic PC automatically emails the manager at '+managerEmail+'. Later edits do not send another email.</p>')+
+    '<div id="medRows"></div><button type="button" id="medAdd">＋ Add medication</button>'+
       '<div class="actions">'+btn('close','Cancel')+'<button type="button" class="primary" id="medApply">Apply medications</button></div></div>')
     let applied=false
     dialog.addEventListener('close',()=>{
@@ -1264,6 +1311,8 @@ async function action(a,id){
     case 'labOrder':orderLabs(id);break
     case 'extractLab':await reviewLab(id);break
     case 'viewDoc':await viewDoc(id);break
+    case 'checkMail':checkMail(id);break
+    case 'confirmMail':case 'retryMail':await resolveMail(id,a==='retryMail');break
     case 'sync':await syncCalendar();break
     case 'calendar':plannedCalendar();break
     case 'calPrev':plannedCalendar('',-1);break
@@ -1423,6 +1472,7 @@ async function pollRegister(){
   try{
     const revision=await liveRequest('revision')
     if(db!==old||!token)return
+    if(revision.version===old.version)updateMailStatus(revision.medMail)
     if(revision.version!==old.version||old.sitrepThrough!==today()&&$('#daily')){
       if(dialog.open||syncing.size||window.saving){
         linkState('Updates pending. Finish or close this task to refresh.',true)

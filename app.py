@@ -1,6 +1,6 @@
 import datetime, base64, network, http.client
 import threading
-import access
+import access, medication_mail
 import backups, documents, outlook, sitrep
 from register import aliases, assign_patient_numbers
 import os, sys, json, sqlite3, secrets, ctypes, time, subprocess
@@ -98,12 +98,17 @@ def update(path, action, payload, version,remote=False,actor=None):
     with closing(sqlite3.connect(path)) as con, con:
         con.execute('CREATE TABLE IF NOT EXISTS register(id INTEGER PRIMARY KEY, content BLOB)')
         con.execute('CREATE TABLE IF NOT EXISTS revision(id INTEGER PRIMARY KEY, version INTEGER)')
+        live=not PRACTICE and path.name=='register.sqlite'
+        if live:medication_mail.setup(con)
         if action=='revision':
             row=con.execute('SELECT version FROM revision WHERE id=1').fetchone()
-            return dict(version=row[0] if row else -1)
+            return dict(version=row[0] if row else -1,medMail=medication_mail.statuses(con) if live else {})
         con.execute('BEGIN IMMEDIATE')
         row=con.execute('SELECT content FROM register WHERE id=1').fetchone()
         db=json.loads(crypt(row[0],False)) if row else empty()
+        if action=='medication-status':
+            require(live and actor and str(db['version'])==version,'Reload the register before checking this email.')
+            return medication_mail.resolve(con,crypt,db,actor,json.loads(payload))
         # Upgrade older encrypted registers inside the existing write transaction.
         upgraded=assign_patient_numbers(db)
         if action=='document':
@@ -167,6 +172,8 @@ def update(path, action, payload, version,remote=False,actor=None):
                         documents.store(con,db,visit_id,category,bytes(content),crypt)
                 if not PRACTICE:
                     outlook.schedule(db)
+                    if live and actor and action!='merge':
+                        medication_mail.schedule(con,crypt,db,actor,visit,old,previous)
             else:
                 raise ValueError('Unknown action')
         if actor:
@@ -180,6 +187,7 @@ def update(path, action, payload, version,remote=False,actor=None):
             db['version']+=1
             con.execute('INSERT OR REPLACE INTO register VALUES(1,?)',(crypt(json.dumps(db).encode(),True),))
         con.execute('INSERT OR REPLACE INTO revision VALUES(1,?)',(db['version'],))
+        db['medMail']=medication_mail.statuses(con) if live else {}
         db['practice']=PRACTICE
         db['changes']=len(db.pop('log'))
         return db
@@ -264,7 +272,7 @@ class Handler(BaseHTTPRequestHandler):
         except access.Denied as e:
             return self.reply(403,json.dumps(dict(error=str(e))).encode())
         except Exception as e:
-            msg=str(e) if type(e)==ValueError and self.path in ('/save','/save-files','/merge','/import','/masked','/lists','/preview','/attach','/document','/email','/temperatures','/confirm-labs','/lab-order') else 'Operation failed. Check the register format, Windows account and storage.'
+            msg=str(e) if type(e)==ValueError and self.path in ('/medication-status','/save','/save-files','/merge','/import','/masked','/lists','/preview','/attach','/document','/email','/temperatures','/confirm-labs','/lab-order') else 'Operation failed. Check the register format, Windows account and storage.'
             return self.reply(400,json.dumps(dict(error=msg)).encode())
         if isinstance(result,bytes):
             return self.reply(200,result,'application/octet-stream')
@@ -313,6 +321,7 @@ def run():
             if s.manager.request('/ping',b'',None)[0]!=200:raise ValueError('Cannot reach the clinic host.')
             print('Connected to clinic. Close this console to end manager access.')
         if not PRACTICE and not manager:
+            threading.Thread(target=medication_mail.monitor,args=(s.path,crypt),daemon=True).start()
             threading.Thread(target=backups.monitor,args=(s.path,),daemon=True).start()
         subprocess.Popen([str(edge),'--app='+s.origin+'/#'+TOKEN,'--no-first-run','--disable-sync','--disable-extensions','--user-data-dir='+str(folder/'Browser')])
         while host or time.monotonic()-ACTIVE<1200:
