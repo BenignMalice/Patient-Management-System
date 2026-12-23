@@ -92,9 +92,19 @@ The main page shows the computer’s local date (22 December 2026) and a live 24
 
 In **Search symptoms**, choose a matching term and add context in **Chief complaint**. For example, select Abdominal pain and add “for 2 days, cramping in nature”. Select another symptom to append it. You can also type the entire complaint directly. The complaint appears in the SITREP, so leave identifiers out.
 
+If a symptom is missing, enter only its name in **Search symptoms** and choose **Add … to symptom list**. Save the visit to make it available to all staff on the register. Use the visit-only option to keep wording out of the shared list. Review pending additions before saving. Removing a symptom from sharing leaves the complaint intact. Existing shared terms remain available after corrections. The phone demo keeps custom terms in its tab session.
+
 In **Differential diagnosis**, search by name or ICD-10 code. Select the name alone or choose **Include** to add the displayed code in brackets. The starter list covers selected ICD-10 terms. Check the code and local coding standard before recording it. The app does not infer a diagnosis from symptoms or validate billing codes.
 
 Type one diagnosis per line. A checked **Remember** entry becomes searchable by all staff when the visit saves, including on a paired PC. Untick visit-specific wording and keep patient details in **Additional comments**. Existing visits and imports are not mined for suggestions. The shared list retains previously saved terms if a visit is later edited. In the phone demo, custom terms last for the demo tab session.
+
+### Statistics for medication planning
+
+Open **Statistics → Symptoms** or **Statistics → Diagnoses**. Set the date range, company or other filters. Each term counts once per visit. A visit with multiple terms appears in several rows. Review the unmatched count before comparing periods. This includes missing data and older records without a recognised match.
+
+Symptoms match the longest known name at the start of each semicolon-separated or new-line entry, so duration and descriptions remain part of the complaint. Diagnoses match full names and recognised ICD-10 entries. These are text matches, including provisional diagnoses. Review clinical records for ambiguous or negated wording. The lists change as new names are added, so historical matches can change.
+
+Choose a row to see monthly counts and medication quantities on those visits. Choose **All filtered visits** for unduplicated overall quantities, including visits without a recognised term. Only structured medication entries count. The register groups medicine names by recorded unit and shows used and prescribed quantities separately. A dash indicates no recorded amount. Avoid adding the two columns or summing across terms. A medication may relate to another condition on the same visit. Check formulation, strength, stock on hand and outstanding orders before planning purchases.
 
 ### User manual and document requirements
 

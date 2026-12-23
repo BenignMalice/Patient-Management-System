@@ -126,6 +126,25 @@ def company_edit(db,data):
     db['companies']=sorted(names.values(),key=str.casefold)
     return name
 
+def symptom_additions(db,data,complaint):
+    """Share only explicitly requested labels still present in the recorded complaint."""
+    requested=data.get('newSymptomTerms',[])
+    require(isinstance(requested,list) and len(requested)<=100,'Check the new symptoms.')
+    known={label.casefold() for label in db.get('symptomTerms',[])}
+    segments=[' '.join(part.split()).casefold() for part in re.split(r'[;\n]',complaint)]
+    additions=[]
+    for label in requested:
+        require(isinstance(label,str) and 0<len(label)<=120 and label==' '.join(label.split())
+                and label.isprintable() and any(c.isalpha() for c in label)
+                and not any(c in label for c in '<>@;'),'Check the symptom name.')
+        key=label.casefold()
+        require(any(line==key or (line.startswith(key) and line[len(key)] in ' ,.:()–—')
+                    for line in segments),'Keep the selected symptom in the complaint or remove it from the list.')
+        if key not in known:
+            additions.append(label)
+            known.add(key)
+    return additions
+
 def diagnosis_additions(db, data, diagnosis):
     """Only share requested terms that appear as whole lines in this visit."""
     requested=data.get('newDiagnosisTerms',[])
@@ -144,6 +163,7 @@ def diagnosis_additions(db, data, diagnosis):
 
 def save(db, a):
     v = {k:str(a.get(k,'')).strip() for k in fields}
+    symptoms=symptom_additions(db,a,v['complaint'])
     additions=diagnosis_additions(db,a,v['diagnosis'])
     for key in ('lab','imaging'):
         if v[key].casefold()=='none':
@@ -238,6 +258,8 @@ def save(db, a):
             v.update(number=allocate(db,v),episode=v['id'])
         db['visits'].append(v)
     db['companies']=sorted(companies.values(),key=str.casefold)
+    if symptoms:
+        db.setdefault('symptomTerms',[]).extend(symptoms)
     if additions:
         db.setdefault('diagnosisTerms',[]).extend(additions)
     db['patients'][pid]=patient

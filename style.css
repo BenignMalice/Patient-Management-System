@@ -385,3 +385,13 @@ dialog:has(.lab-review){width:min(1210px,96%)}
 #rememberTerms{font-size:13px;color:#555f6c;overflow-wrap:anywhere}
 #rememberTerms label{display:flex;gap:8px;align-items:flex-start;padding:8px 0;color:#15584f}
 #rememberTerms input{width:17px;height:17px;flex-shrink:0;margin:0;accent-color:#10796c}
+
+#pendingSymptoms:not(:empty){margin-top:8px;padding:10px;color:#14554d;background:#edf8f5;font-size:14px;border-radius:8px;overflow-wrap:anywhere}
+#pendingSymptoms button{display:block;color:#12695f;margin:6px 0;font-size:14px;white-space:normal}
+.term-scroll{overflow:auto;margin-bottom:16px}
+.term-report td:first-child,.term-report .link,.term-report h2{white-space:normal;overflow-wrap:anywhere}
+.term-report td:first-child{min-width:135px}
+.term-report .link{text-align:left;padding:4px 0}
+.term-report .bar{margin:4px 0;height:4px}
+.term-report p{line-height:1.5}
+#termDetail{scroll-margin:12px}

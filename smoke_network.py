@@ -228,6 +228,18 @@ with ExitStack() as stack:
     a.fill('#symptomSearch','nause')
     click(a,'Nausea')
     assert a.input_value('[name=complaint]').strip()=='Abdominal pain for 2 days, cramping in nature; Nausea'
+    a.fill('#symptomSearch','Dry mouth')
+    click(a,'Add “Dry mouth” to symptom list')
+    a.locator('[name=complaint]').press_sequentially('since yesterday; Nausea')
+    a.fill('#symptomSearch','Example only')
+    click(a,'Use “Example only” for this visit only')
+    a.locator('.treatment-options').get_by_label('Medications',exact=True).check()
+    med=a.locator('#medRows fieldset').first
+    med.locator('select').select_option(label='Paracetamol')
+    med.locator('.unit').fill('tablets')
+    med.locator('.used').fill('2')
+    med.locator('.prescribed').fill('8')
+    click(a,'Apply medications')
     a.fill('[name=diagnosis]','J00')
     click(a,'Include J00 · Acute nasopharyngitis')
     assert a.input_value('[name=diagnosis]')=='Acute nasopharyngitis [J00]'
@@ -238,6 +250,7 @@ with ExitStack() as stack:
     click(a,'Save visit')
     a.wait_for_selector('.documents')
     assert 'Abdominal pain for 2 days, cramping in nature; Nausea' in a.inner_text('main')
+    assert a.evaluate('db.symptomTerms')==['Dry mouth']
     assert a.evaluate("db.diagnosisTerms")==['Example syndrome']
     click(a,'Patient register')
     assert not a.locator('#companyAlerts').count()
@@ -259,7 +272,25 @@ with ExitStack() as stack:
     b.locator('#companyEditor [data-company-key=email]').first.fill('desk@example.test')
     click(b,'Save company')
     b.wait_for_selector('#companyAlerts',state='detached')
+    click(b,'Statistics')
+    click(b,'Clear filters')
+    click(b,'Symptoms')
+    b.select_option('[name=company]','Example Office')
+    assert b.locator('[data-term]').count()==3
+    assert 'since yesterday' not in b.inner_text('#metrics')
+    assert b.locator('tr').filter(has_text='Nausea').locator('td').all_inner_texts()==['Nausea','1','1','0','1']
+    click(b,'Dry mouth')
+    assert b.locator('#termDetail tr').last.locator('td').all_inner_texts()==['Paracetamol','tablets','2','8']
+    click(b,'Diagnoses')
+    assert b.locator('[data-term]').count()==2
+    assert 'Visit specific text' not in b.inner_text('#metrics')
+    click(b,'Acute nasopharyngitis')
+    assert 'Paracetamol' in b.inner_text('#termDetail')
+    click(b,'Patient register')
     click(b,'＋ New patient')
+    b.fill('#symptomSearch','dry mo')
+    click(b,'Dry mouth')
+    assert b.input_value('[name=complaint]').strip()=='Dry mouth'
     b.fill('[name=diagnosis]','example synd')
     click(b,'Example syndrome')
     assert b.input_value('[name=diagnosis]')=='Example syndrome'

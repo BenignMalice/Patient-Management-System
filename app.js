@@ -938,12 +938,13 @@ function userManual(selected='',opened=[]){
     ['New visits and follow-ups','Open the patient file. Choose New Visit for a different problem. Choose Follow up on the original visit for the same problem. The PAT number identifies the person. A follow-up keeps the original MSS number.','Record the complaint, findings and treatment. Select Medications to enter names and quantities. If another visit is needed, mark follow-up required and select a date. Check the Calendar for planned visits.'],
     ['Search symptoms and diagnoses',
       'Type a symptom in Search symptoms and choose a match. Add details in Chief complaint, for example “Abdominal pain for 2 days, cramping in nature”. Repeat for another symptom or type the whole complaint yourself.',
+      'For an unlisted symptom, enter just the name in Search symptoms. Choose Add to symptom list and save the visit to share it with all staff. Choose the visit-only option for private wording. Add timing and detail in Chief complaint.',
       'In Differential diagnosis, type a name or ICD-10 code. Select the name alone or choose Include to record its code too. Start another line for another diagnosis. This is a limited list. Verify codes against your clinic’s coding standard.',
       'If a diagnosis is missing, type its name. Checked names become searchable by all staff when the visit is saved. Untick any wording meant only for this visit. Keep patient details in Additional comments.'],
     ['Laboratory and radiology','Select the tests performed or mark None when no tests were done. For radiology, select X-ray or ultrasound before choosing the area.','Upload lab results in the laboratory section. Compare extracted values and units against the original, correct any errors and confirm. Put repeat reports from the same day in order.'],
     ['Upload and send documents','Check the company requirements above. Open the correct visit, choose Add document and select the document type and file. Check that every page is legible and belongs to the patient.','Select the files for the manager. Check the recipient and ROMIF before sending. If the app warns that ROMIF is missing, verify whether you may proceed. Check the Outlook draft before sending. The manual does not send files automatically.'],
     ['Correct a saved record','Open the visit, choose Edit and enter the correction. Explain the reason before saving. The audit records who made the change and the original and revised values.','Check incomplete records on the main page. Use the link to open the visit and fill in the missing details.'],
-    ['Daily SITREP and statistics','Open the daily SITREP on the register. Check medical and dental totals and follow-ups. Enter the morning and evening fridge and logger temperatures for medication and bloods. Review the email before sending.','Use the report archive for earlier days. Open Statistics to filter activity by date or company and compare months.'],
+    ['Daily SITREP and statistics','Open the daily SITREP on the register. Check medical and dental totals and follow-ups. Enter the morning and evening fridge and logger temperatures for medication and bloods. Review the email before sending.','Use the report archive for earlier days. Open Statistics to filter activity by date or company and compare months.','In Statistics, open Symptoms or Diagnoses. Choose a term to review monthly visits and recorded medication quantities. Each visit counts once per term. Avoid adding totals across terms or combining prescribed and used amounts. Check unmatched visits and stock on hand before ordering.'],
     ['Company records and staff access','Use Companies to find patients by employer. Managers and admins can open company details, maintain contacts, archive or restore companies and delete unused companies. Anyone can edit the document requirements above.','Use your own PIN. Choose Switch staff when handing over the PC or Lock when stepping away. Managers and admins can review activity in the audit.']
   ]
   const management=canManageCompanies()?[
@@ -1173,7 +1174,7 @@ function treatmentField(values){
 // The searchable catalogue is separate from visit notes and imported records.
 const symptomTerms=[
   'Abdominal pain','Back pain','Chest pain','Cough','Diarrhoea|diarrhea loose stool','Dizziness','Fever','Headache','Nausea','Shortness of breath|dyspnoea dyspnea breathlessness','Sore throat','Tooth pain|toothache','Vomiting',
-  'Abdominal bloating','Allergic reaction','Ankle pain','Anxiety','Arm pain','Bleeding gums','Blood in stool','Blood in urine|haematuria hematuria','Blurred vision','Burn','Chills','Constipation','Dental swelling','Difficulty swallowing','Ear pain|earache','Eye pain','Eye redness','Facial swelling','Fainting|syncope','Fatigue|tiredness','Flank pain','Foot pain','Gum pain','Hand pain','Hearing loss','Heartburn','Hip pain','Itching|pruritus','Joint pain','Knee pain','Leg pain','Loss of appetite','Loss of consciousness','Low back pain','Mouth ulcer','Muscle pain|myalgia','Nasal congestion','Neck pain','Nosebleed|epistaxis','Numbness','Painful urination|dysuria','Palpitations','Pelvic pain','Rash','Runny nose','Seizure','Shoulder pain','Skin swelling','Sneezing','Tooth sensitivity','Urinary frequency','Vaginal bleeding','Weakness','Weight loss','Wheezing','Wound','Wrist pain'
+  'Abdominal bloating','Allergic reaction','Ankle pain','Anxiety','Arm pain','Bleeding gums','Blood in stool','Blood in urine|haematuria hematuria','Blurred vision','Burn','Chills','Constipation','Dental swelling','Difficulty swallowing','Ear pain|earache','Eye pain','Eye redness','Facial swelling','Fainting|syncope','Fatigue|tiredness','Flank pain','Foot pain','Gum pain','Hand pain','Hearing loss','Heartburn','Hip pain','Itching|pruritus','Joint pain','Knee pain','Leg pain','Loss of appetite','Loss of consciousness','Low back pain','Mouth ulcer','Muscle pain|myalgia','Nasal congestion','Neck pain','Nosebleed|epistaxis','Numbness','Painful urination|dysuria','Palpitations','Pelvic pain','Rash','Runny nose','Seizure','Shoulder pain','Skin swelling','Sneezing','Tooth sensitivity','Urinary frequency','Vaginal bleeding','Weakness','Weight loss','Wheezing','Wound','Wrist pain','Hand injury','Gum discomfort'
 ].map(s=>s.split('|'))
 // Selected WHO ICD-10 categories and subcategories. Never infer a code from symptoms.
 const diagnosisTerms=[
@@ -1191,13 +1192,14 @@ const diagnosisTerms=[
   ['Otitis media, unspecified','H66.9'],['Low back pain','M54.5'],
   ['Dental caries, unspecified','K02.9'],['Pulpitis','K04.0'],['Periapical abscess without sinus','K04.7','dental abscess'],
   ['Acute gingivitis','K05.0'],['Chronic gingivitis','K05.1'],['Chronic periodontitis','K05.3'],
-  ['Gastroenteritis'],['Dehydration'],['Muscle strain'],['Ankle sprain'],['Wound infection'],['Viral illness']
+  ['Gastroenteritis'],['Dehydration'],['Muscle strain'],['Ankle sprain'],['Wound infection'],['Viral illness'],['Respiratory infection'],['Tension headache'],['Dental caries'],['Soft tissue injury'],['Gingivitis'],['Sprain'],['Hypertension'],['Gastritis'],['Asthma'],['Migraine'],['Pneumonia'],['Malaria'],['Diabetes mellitus']
 ]
 const termKey=s=>s.trim().replace(/\s+/g,' ').toLowerCase()
+const symptomChoices=()=>symptomTerms.concat((db.symptomTerms||[]).map(x=>[x]))
 function clinicalField(symptom,field){
   return '<div class="clinical-entry">'+(symptom?
     '<label>Search symptoms<input id="symptomSearch" type="search" placeholder="e.g. abdominal pain" autocomplete="off"></label><div class="term-list" id="symptomList" hidden></div>'+
-    field+'<small>Select one or more symptoms or type freely. Add duration and details here.</small>':
+    field+'<small>Add only symptom names to the shared list. Enter duration and patient details in Chief complaint.</small><div id="pendingSymptoms"></div>':
     field+'<div class="term-list" id="diagnosisList" hidden></div><small>Search by diagnosis or ICD-10 code. Enter one diagnosis per line. Verify codes before use.</small><div id="rememberTerms"></div>')+'</div>'
 }
 function initClinicalFields(values){
@@ -1244,6 +1246,24 @@ function initClinicalFields(values){
       setTimeout(()=>{if(document.activeElement!==input&&!list.contains(document.activeElement))list.hidden=true},0)
     })
   }
+  const pending=new Set(values.newSymptomTerms||[])
+  form.symptomChoices=()=>{
+    const entries=complaint.value.split(/[;\n]/).map(termKey)
+    return [...pending].filter(label=>{
+      const key=termKey(label)
+      return entries.some(line=>line===key||(line.startsWith(key)&&/[\s,.:()–—]/.test(line.charAt(key.length))))
+    })
+  }
+  function reviewSymptoms(){
+    const panel=$('#pendingSymptoms')
+    panel.replaceChildren()
+    for(const label of form.symptomChoices()){
+      option(panel,'Remove “'+label+'” from sharing',()=>{pending.delete(label);reviewSymptoms()})
+    }
+    if(panel.childElementCount)panel.prepend('Saving this visit adds these symptoms for all staff. ')
+  }
+  complaint.addEventListener('input',reviewSymptoms)
+  reviewSymptoms()
   navigation(search,symptoms)
   navigation(diagnosis,results)
   search.onfocus=search.oninput=()=>{
@@ -1260,9 +1280,15 @@ function initClinicalFields(values){
       complaint.setSelectionRange(complaint.value.length,complaint.value.length)
       complaint.dispatchEvent(new Event('input',{bubbles:true}))
     }
-    const found=matches(symptomTerms,q)
+    const name=q.replace(/\s+/g,' ')
+    const available=symptomChoices().concat([...pending].map(x=>[x]))
+    const found=matches(available,q)
+    const isNew=name&&!found.some(([label])=>termKey(label)===termKey(name))
+    if(isNew&&name.length<=120&&/\p{L}/u.test(name)&&!/[;<>@]/.test(name)){
+      option(symptoms,'Add “'+name+'” to symptom list',()=>{pending.add(name);add(name)})
+    }
     for(const [name] of found)option(symptoms,name,()=>add(name))
-    if(q&&!found.some(([name])=>termKey(name)===termKey(q)))option(symptoms,'Use “'+q+'”',()=>add(q))
+    if(isNew)option(symptoms,'Use “'+q+'” for this visit only',()=>add(q))
   }
   const original=edit?db.visits.find(v=>v.id===edit)?.diagnosis||'':''
   const excluded=new Set(values.privateTerms||[])
@@ -1416,6 +1442,7 @@ function form(pid='',eid='',fid='',prefill=null){
 }
 function draft(){
   const data=Object.fromEntries(new FormData($('form')))
+  data.newSymptomTerms=$('form').symptomChoices()
   Object.assign(data,$('form').diagnosisChoices())
   data.treatmentChoices=Array.from(document.querySelectorAll('.treatment-options input:checked'),box=>box.value).join('; ')
   data.medications=$('form').medications
@@ -1670,16 +1697,127 @@ function monthComparison(){
   }
 }
 
+// Count recognised labels, never display patient narratives as statistics headings.
+function visitTermReader(symptom){
+  const index=new Map()
+  if(symptom){
+    for(const [name] of symptomChoices())index.set(termKey(name),name)
+  }else{
+    for(const [name,code] of diagnosisTerms){
+      index.set(termKey(name),name)
+      if(code){
+        index.set(termKey(code),name)
+        index.set(termKey(name+' ['+code+']'),name)
+      }
+    }
+    for(const name of db.diagnosisTerms||[])if(!index.has(termKey(name)))index.set(termKey(name),name)
+  }
+  return visit=>{
+    const text=(symptom?visit.complaint:visit.diagnosis)||''
+    const found=new Set()
+    for(const part of text.split(/[;\n]/)){
+      const line=termKey(part.replace(/^\s*follow[- ]?up\s*[:·–-]\s*/i,''))
+      let name=index.get(line)
+      if(symptom&&!name){
+        // Prefer the longest matching label before duration or other details.
+        for(const match of line.matchAll(/[\s,.:()–—]/g)){
+          const prefix=index.get(line.slice(0,match.index))
+          if(prefix)name=prefix
+          if(match.index>120)break
+        }
+      }
+      if(name)found.add(name)
+    }
+    return found
+  }
+}
+// Quantity inputs allow up to 16 characters. Use exact decimal sums, grouped by unit.
+function medicationSummary(visits){
+  const totals=new Map()
+  let recorded=0
+  const scale=10n**16n
+  function quantity(value){
+    const [whole,frac='']=(value||'0').split('.')
+    return BigInt(whole)*scale+BigInt(frac.padEnd(16,'0'))
+  }
+  function display(n){
+    if(!n)return '—'
+    const decimals=String(n%scale).padStart(16,'0').replace(/0+$/,'')
+    return String(n/scale)+(decimals?'.'+decimals:'')
+  }
+  for(const visit of visits){
+    if(visit.medications?.length)recorded++
+    for(const row of visit.medications||[]){
+      const key=JSON.stringify([termKey(row.name),row.unit])
+      if(!totals.has(key))totals.set(key,{name:row.name,unit:row.unit,used:0n,prescribed:0n})
+      const total=totals.get(key)
+      total.used+=quantity(row.used)
+      total.prescribed+=quantity(row.prescribed)
+    }
+  }
+  const rows=[...totals.values()].sort((a,b)=>a.name.localeCompare(b.name)||a.unit.localeCompare(b.unit))
+  return '<h3>Medication quantities</h3><p>'+recorded+' of '+visits.length+' visits have medication entries. Quantities cover the whole visit. A medicine may relate to a different condition. Used and prescribed amounts can overlap.</p>'+
+    (rows.length?'<div class="term-scroll">'+table(['Medication','Unit','Used','Prescribed'],rows.map(r=>[esc(r.name),esc(r.unit),display(r.used),display(r.prescribed)]))+'</div>':'<p>No structured medication quantities recorded.</p>')
+}
+function clinicalStatistics(visits){
+  const symptom=section==='Symptoms',read=visitTermReader(symptom)
+  const groups=new Map()
+  let matched=0
+  for(const visit of visits){
+    const names=read(visit)
+    if(names.size)matched++
+    for(const name of names){
+      if(!groups.has(name))groups.set(name,[])
+      groups.get(name).push(visit)
+    }
+  }
+  const ranked=[...groups].sort(([a,x],[b,y])=>y.length-x.length||a.localeCompare(b))
+  const cards={'Filtered visits':visits.length,'With a match':matched,'Without a match':visits.length-matched,['Distinct '+section.toLowerCase()]:groups.size}
+  $('#metrics').innerHTML=grid(...Object.entries(cards).map(([k,n])=>'<div class="card"><small>'+k+'</small><b>'+n+'</b></div>'))+
+    '<section class="term-report"><h2>'+section+' by visit</h2><p>Each term counts once per visit. Visits can appear under several terms. '+
+    (symptom?'Matches symptom names at the start of each entry, including those followed by details.':'Matches listed diagnoses and recognised ICD-10 codes. Differential diagnoses may be provisional.')+
+    ' Unmatched free text and missing entries are excluded from the rankings.</p>'+
+    (ranked.length?'<p>Choose a term to see monthly counts and medication quantities.</p><div class="term-scroll">'+
+      table([symptom?'Symptom':'Diagnosis','Visits','New visits','Follow-ups','Patient files'],ranked.map(([name,rows],i)=>{
+        const follow=followCount(rows)
+        return ['<button class="link" type="button" data-term="'+i+'">'+esc(name)+'</button><div class="bar" style="width:'+100*rows.length/ranked[0][1].length+'%"></div>',
+          rows.length,rows.length-follow,follow,new Set(rows.map(v=>v.pid)).size]
+      }))+'</div>':'<p>No matching terms for these filters.</p>')+'</section>'+
+    '<section class="term-report" id="termDetail" tabindex="-1"></section>'
+  function show(index){
+    const [title,rows]=index===undefined?['All filtered visits',visits]:ranked[index]
+    const months=new Map()
+    for(const v of rows){
+      const key=v.date.slice(0,7)
+      if(!months.has(key))months.set(key,[])
+      months.get(key).push(v)
+    }
+    const detail=$('#termDetail')
+    detail.innerHTML='<div class="row"><h2>'+esc(title)+'</h2>'+(index===undefined?'':'<button type="button" id="allTerms">All filtered visits</button>')+'</div>'+
+      (rows.length?'<div class="term-scroll">'+table(['Month','Visits','New visits','Follow-ups'],[...months].sort(([a],[b])=>b.localeCompare(a)).map(([m,list])=>{
+        const follow=followCount(list)
+        return [esc(monthName(m)),list.length,list.length-follow,follow]
+      }))+'</div>':'')+medicationSummary(rows)
+    if(index!==undefined){
+      $('#allTerms').onclick=()=>show()
+      detail.focus()
+      detail.scrollIntoView({block:'start'})
+    }
+  }
+  for(const button of main.querySelectorAll('[data-term]'))button.onclick=()=>show(Number(button.dataset.term))
+  show()
+}
 function stats(){
   const controls=['from','to','company','kind','country','consultant','nurse','priority']
   if(section==='Monthly comparison'||section==='Yearly & custom')controls.splice(0,2)
-  page(head('Statistics',btn('clear','Clear filters'))+'<section>'+grid(...controls.map(k=>field(k,filters[k],['from','to'].includes(k)?null:unique(db.visits.map(v=>k==='country'?db.patients[v.pid].country:v[k])),['from','to'].includes(k)?'date':'select',false,labels[k]||({from:'From',to:'Through'})[k])))+'</section><div class="row"><div class="actions">'+['Overview','Monthly comparison','Yearly & custom','Dental','Laboratory','Radiology'].map(s=>btn('tab',s,s,section===s?'primary':'')).join('')+'</div></div><div id="metrics"></div>','stats')
+  page(head('Statistics',btn('clear','Clear filters'))+'<section>'+grid(...controls.map(k=>field(k,filters[k],['from','to'].includes(k)?null:unique(db.visits.map(v=>k==='country'?db.patients[v.pid].country:v[k])),['from','to'].includes(k)?'date':'select',false,labels[k]||({from:'From',to:'Through'})[k])))+'</section><div class="row"><div class="actions">'+['Overview','Symptoms','Diagnoses','Monthly comparison','Yearly & custom','Dental','Laboratory','Radiology'].map(s=>btn('tab',s,s,section===s?'primary':'')).join('')+'</div></div><div id="metrics"></div>','stats')
   main.onchange=e=>{if($('#metrics')){filters[e.target.name]=e.target.value;metrics()}}
   metrics()
 }
 function metrics(){
   if(section==='Monthly comparison'||section==='Yearly & custom')return monthComparison()
   let vs=db.visits.filter(v=>Object.entries(filters).every(([k,x])=>!x||(k==='from'?v.date>=x:k==='to'?v.date<=x:k==='country'?db.patients[v.pid].country===x:v[k]===x)))
+  if(section==='Symptoms'||section==='Diagnoses')return clinicalStatistics(vs)
   const key={Laboratory:'lab',Radiology:'imaging'}[section]
   if(key)vs=vs.filter(v=>examDone(v[key]))
   if(section==='Dental')vs=vs.filter(v=>v.kind==='Dental')
