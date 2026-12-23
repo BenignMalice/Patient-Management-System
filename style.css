@@ -555,3 +555,10 @@ main.wrap:has(#dayRegister){width:96%;max-width:1840px;padding-top:14px}
   .visit-card .lab-summary table{background:var(--paper)}
   .visit-card .lab-summary th{color:var(--ink);background:var(--tint)}
 }
+
+.day-scroll .day-file{display:flex;align-items:center;gap:6px;min-height:36px;font-size:14px;line-height:1.3}
+.day-file::before{content:'';flex:none;width:10px;height:13px;border:1.5px solid currentColor;border-radius:2px;background:linear-gradient(currentColor,currentColor) center 45%/6px 1px no-repeat,linear-gradient(currentColor,currentColor) center 70%/6px 1px no-repeat}
+.day-file+.day-file{border-top:1px solid var(--line);border-radius:0}
+.day-files:empty::before{content:'No files';color:#617881;font-size:13px}
+.doc-view .row>div{overflow-wrap:anywhere;min-width:0}
+@media(max-width:760px){.day-jumps button:last-child{grid-column:1/-1}}

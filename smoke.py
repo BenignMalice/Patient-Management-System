@@ -130,12 +130,19 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     click('Daily register')
     p.fill('#dayDate','2026-12-22')
     row=p.locator('.day-scroll tbody tr').first
-    assert row.locator('td').count()==22
+    assert row.locator('td').count()==23
     assert row.locator('td').all_inner_texts()[:2]==['22/12/2026','MSS20261222.01RD']
     assert 'Example' in row.inner_text()
     click('Clinical notes')
     assert p.locator('.day-scroll').evaluate('e=>e.scrollLeft>500')
-    row.locator('button').click()
+    click('Documents')
+    assert row.locator('.day-files button').count()==2
+    row.locator('.day-files').get_by_role('button',name='ROMIF').click()
+    assert 'Mohammed Van Holt' in p.inner_text('.doc-view')
+    assert '22/12/2026' in p.inner_text('.doc-view')
+    click('Close')
+    assert row.locator('td').nth(15).locator('button').inner_text()=='Laboratory report'
+    row.locator('[data-act=dayPatient]').click()
     click('‹ Daily register · 22/12/2026')
     assert p.locator('.day-scroll').evaluate('e=>e.scrollLeft>500')
     click('Next day ›')

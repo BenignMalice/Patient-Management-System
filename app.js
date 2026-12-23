@@ -374,16 +374,40 @@ const dayColumns=[
   ['Visit type',96],['Follow-up?',88],['Priority',72],['Description of chief complaint',266],
   ['Differential diagnosis',242],['Treatment, medications & advice prescribed',260],
   ['Radiology exams',210],['Laboratory tests',210],['Consultant',192],['RN / ALS / ILS',182],
-  ['Admission',92],['Surgery',82],['Medevac',86],['Additional comments',240]
+  ['Admission',92],['Surgery',82],['Medevac',86],['Additional comments',240],['Documents',222]
 ]
+// Scope links to the visit, since follow-ups reuse the original MSS number.
+function dayDocuments(v){
+  const files=orderedDocuments(v)
+  const labs=files.some(isLab)?dailyLabs(v.pid,v.date):null
+  const columns={all:[],lab:[],imaging:[]}
+  const seen=new Map()
+  for(const f of files){
+    const index=(seen.get(f.category)||0)+1
+    seen.set(f.category,index)
+    let label=isLab(f)?'Laboratory report':f.category
+    if(isLab(f)&&labs.files.length>1){
+      label+=labs.confirmed?' '+labs.ranks.get(f.id)+' of '+labs.files.length:' (file '+index+', order unconfirmed)'
+    }else if(files.filter(item=>item.category===f.category).length>1)label+=' '+index
+    const link=btn('dayDocument',label,v.id+':'+f.id,'link day-file')
+    columns.all.push(link)
+    if(isLab(f))columns.lab.push(link)
+    if(f.category==='Radiology report')columns.imaging.push(link)
+  }
+  return columns
+}
 function dayRow(v){
+  const docs=dayDocuments(v)
   const person=db.patients[v.pid]
   const treatment=[v.treatmentChoices,medicationText(v.medications),v.treatment].filter(Boolean).join('\n')
   const cells=[displayDate(v.date),v.number,v.arrival,v.discharge,person.name,person.country,
     companyLabel(v.company),v.employee,v.kind,v.follow?'Yes':'No',v.priority,v.complaint,
     v.diagnosis,treatment,v.imaging,v.lab,v.consultant,v.nurse,v.admission,v.surgery,v.medevac,v.comments]
-  return '<tr>'+cells.map((value,i)=>i===4?
-    '<td class="day-name">'+btn('dayPatient',value,v.id,'link')+'</td>':'<td>'+esc(value)+'</td>').join('')+'</tr>'
+  return '<tr>'+cells.map((value,i)=>{
+    if(i===4)return '<td class="day-name">'+btn('dayPatient',value,v.id,'link')+'</td>'
+    const reports=i===14?docs.imaging:i===15?docs.lab:[]
+    return '<td>'+esc(value)+reports.join('')+'</td>'
+  }).join('')+'<td class="day-files">'+docs.all.join('')+'</td></tr>'
 }
 function dayRegister(day=today(),restore=null){
   const visits=db.visits.filter(v=>v.date===day).sort((a,b)=>(a.arrival||'99:99').localeCompare(b.arrival||'99:99'))
@@ -399,7 +423,7 @@ function dayRegister(day=today(),restore=null){
   const latest=db.visits.reduce((last,v)=>v.date>last?v.date:last,'')
   const headings=dayColumns.map(([label],i)=>'<th scope="col"'+(i===4?' class="day-name"':'')+'>'+esc(label)+'</th>').join('')
   const widths=dayColumns.map(([,width],i)=>'<col style="width:'+(i===4?'var(--name-width)':width+'px')+'">').join('')
-  const jumps=[['MSS & times',0],['Names',4],['Clinical notes',11],['Tests',14],['Staff',16],['Disposition',18]]
+  const jumps=[['MSS & times',0],['Names',4],['Clinical notes',11],['Tests',14],['Staff',16],['Disposition',18],['Documents',22]]
   page('<div id="dayRegister" data-day="'+esc(day)+'">'+btn('home','‹ Patient register','','link')+
     '<div class="row"><h1>Daily register</h1><strong>'+total+'</strong></div>'+
     '<div class="day-controls">'+btn('dayList','‹ Previous day',offset(-1))+
@@ -410,7 +434,7 @@ function dayRegister(day=today(),restore=null){
     '<div class="day-scroll" tabindex="0" role="region" aria-label="Visits on '+displayDate(day)+'">'+
     '<table aria-label="Daily patient register"><colgroup>'+widths+'</colgroup><thead><tr>'+headings+
     '</tr></thead><tbody>'+visits.map(dayRow).join('')+'</tbody></table></div>'+
-    '<p class="day-hint">Scroll across for more columns. Select a name to open that visit.</p>':
+    '<p class="day-hint">Scroll across for more columns. Select a name to open the visit or a document link to view the file.</p>':
     '<section><h2>No visits recorded on '+displayDate(day)+'</h2>'+
     (latest?btn('dayList','View latest visits · '+displayDate(latest),latest,'link'):'')+'</section>')+'</div>')
   if(!restore?.refresh)noteView('Viewed daily register',displayDate(day))
@@ -637,16 +661,23 @@ function releaseDoc(){
 }
 // An upload can reopen the same dialog for review before the previous close event arrives.
 dialog.addEventListener('close',()=>{if(!dialog.open)releaseDoc()})
-async function viewDoc(id){
-  const files=db.demo?[...localFiles.values()].flat():mine(patient).flatMap(v=>v.documents||[])
-  const f=files.find(x=>x.id===id)
+async function viewDoc(id,visitId=''){
+  const day=visitId?$('#dayRegister'):null
+  const visit=visitId?db.visits.find(v=>v.id===visitId&&v.date===day?.dataset.day):
+    mine(patient).find(v=>filesFor(v).some(f=>f.id===id))
+  const f=visit&&filesFor(visit).find(file=>file.id===id)
+  if(!f)throw Error('This document is no longer available. Reopen the register and try again.')
+  const owner=db.patients[visit.pid]
+  const session=token
+  if(db.demo)nameDemoFiles(visit.pid)
   let data=f.file
   if(!data){
     const response=await staffFetch('/document',{method:'POST',headers:{'X-Session':token},body:id})
     if(!response.ok)throw Error('Could not open document.')
     data=await response.blob()
   }
-  if(!db)return
+  if(!db||token!==session||(day&&!day.isConnected))return
+  if(db.demo)noteView('Opened '+f.category,owner.patientNumber+' · '+visit.number)
   releaseDoc()
   docUrl=URL.createObjectURL(new Blob([data],{type:docTypes[f.ext]}))
   const pdf=f.ext==='pdf'
@@ -659,13 +690,19 @@ async function viewDoc(id){
     '<div class="doc-tools" id="docPages" hidden><button id="prevDoc">Previous</button><output id="pageValue"></output><button id="nextDoc">Next</button><button id="printPage">Print page</button></div>'+
     '<div class="doc-window" tabindex="0" aria-label="Scrollable document"><div class="doc-sheet"></div></div><p id="docStatus" role="status">Opening document…</p>':
     '<p>Download this document to view and print it in a compatible app.</p>'
-  modal('<div class="doc-view"><div class="row"><h2>'+esc(f.category)+'</h2>'+btn('close','Close')+'</div>'+preview+
+  const context=[owner.name,visit.number,displayDate(visit.date)]
+  if(day&&isLab(f)){
+    const {files,ranks,confirmed}=dailyLabs(visit.pid,visit.date)
+    if(files.length>1)context.push(confirmed?'Report '+ranks.get(id)+' of '+files.length:'Order unconfirmed')
+  }
+  modal('<div class="doc-view"><div class="row"><div><h2>'+esc(f.category)+'</h2><small>'+esc(context.join(' · '))+'</small></div>'+btn('close','Close')+'</div>'+preview+
     '<div class="doc-footer"><a download="'+esc(f.filename)+'" href="'+docUrl+'">Download file</a><small>Keep printed and downloaded copies secure.</small></div></div>')
   dialog.scrollTop=0
-  if(supported)await documentViewer(data,pdf)
+  dialog.querySelector('a[download]').onclick=()=>noteView('Downloaded document',owner.patientNumber)
+  if(supported)await documentViewer(data,pdf,owner.patientNumber)
 }
 
-async function documentViewer(data,isPdf){
+async function documentViewer(data,isPdf,patientNumber){
   const panel=$('.doc-view'),box=$('.doc-window'),sheet=$('.doc-sheet'),status=$('#docStatus')
   const active=()=>panel.isConnected&&dialog.open&&docUrl===url
   const url=docUrl
@@ -777,7 +814,7 @@ async function documentViewer(data,isPdf){
       }
       document.body.append(printRoot)
       status.textContent=''
-      noteView('Requested document print',db.patients[patient]?.patientNumber)
+      noteView('Requested document print',patientNumber)
       window.print()
     }catch(err){
       if(active())status.textContent=err.message==='large'?'For PDFs over 30 pages, use Print page or download the original to print all pages.':'Unable to print. Download the original and print from a compatible viewer.'
@@ -1360,7 +1397,7 @@ function userManual(selected='',opened=[]){
       '<option value="'+esc(n)+'">'+esc(companyLabel(n))+'</option>').join('')+'</optgroup>':''
   }).join('')
   const topics=[
-    ['Find or register a patient','Open Daily register to view all visits for one date. Choose another date or use the day arrows. Select Clinical notes or Tests to jump across the sheet. Select a name to open the visit. Follow-ups have their own row.','Search by name, PAT number, MSS number, company or company number. Check similar names against date of birth before creating a file.','Enter a date of birth for an exact age. If unknown, leave it blank and enter age today in whole years. The estimate increases each year on the entry anniversary. A confirmed birth date replaces the estimate.','For a new patient, choose ＋ New patient. Enter their personal details and select their company. If it is missing, choose ＋ Add new company and enter its name. Saving the visit adds it to the list. Enter the company number for SLS.'],
+    ['Find or register a patient','Open Daily register to view all visits for one date. Choose another date or use the day arrows. Select Clinical notes or Tests to jump across the sheet. Select a name to open the visit. Use Documents for all files attached to that visit, or open reports directly under Tests. Close the viewer to return to the same row. Follow-ups have their own row.','Search by name, PAT number, MSS number, company or company number. Check similar names against date of birth before creating a file.','Enter a date of birth for an exact age. If unknown, leave it blank and enter age today in whole years. The estimate increases each year on the entry anniversary. A confirmed birth date replaces the estimate.','For a new patient, choose ＋ New patient. Enter their personal details and select their company. If it is missing, choose ＋ Add new company and enter its name. Saving the visit adds it to the list. Enter the company number for SLS.'],
     ['New visits and follow-ups','For each medication, enter the strength on the label including the unit, for example 500 mg or 250 mg/5 mL. Enter the number of tablets or volume separately. Use one row per strength.','Open the patient file. Choose New Visit for a different problem. Choose Follow up on the original visit for the same problem. The PAT number identifies the person. A follow-up keeps the original MSS number.','Record the complaint, findings and treatment. Select Medications to enter names and quantities. If another visit is needed, mark follow-up required and select a date. Open Calendar to see each planned return and the differential diagnosis from the visit that scheduled it. If no diagnosis was recorded, check the chief complaint shown below it.','From the patient file, choose Follow up on the relevant visit, or choose Record follow-up in Calendar. Under Chief complaint, check the previous date, symptoms and diagnosis. Enter the current condition and any new symptoms below, then update the assessment and treatment. Use Upload examination notes for this follow-up visit. Saving marks the linked appointment attended. If a patient misses a due appointment, choose Did not attend. Reopen corrects a mistaken absence. Reschedule moves a booking to a new date and retains any missed appointment on the original date. Enter a reason for manual changes.'],
     ['Search symptoms and diagnoses',
       'Type a symptom in Search symptoms and choose a match. Add details in Chief complaint, for example “Abdominal pain for 2 days, cramping in nature”. Select more symptoms to build a list like “Headache, fever and nausea”, or type the whole complaint yourself.',
@@ -2474,6 +2511,11 @@ async function action(a,id){
     case 'reportDraft':await saveReport(id,true);break
     case 'dayList':dayRegister(id||today());break
     case 'dayPatient':openDayVisit(id);break
+    case 'dayDocument':{
+      const [visitId,fileId]=id.split(':')
+      await viewDoc(fileId,visitId)
+      break
+    }
     case 'home':home();break
     case 'manual':userManual();break
     case 'companies':companyDirectory();break
@@ -2542,7 +2584,6 @@ document.addEventListener('toggle',e=>{
   }
 },true)
 document.addEventListener('click',e=>{
-  if(e.target.closest('a[download]'))noteView('Downloaded document',db.patients[patient]?.patientNumber)
   const b=e.target.closest('[data-act]')
   if(b&&$('form')&&['home','companies','manual','stats','calendar','cancel','setup'].includes(b.dataset.act)&&!confirm('Leave this form and discard unsaved changes?'))return
   if(b&&db){b.disabled=true;action(b.dataset.act,b.dataset.id).catch(fail).finally(()=>b.disabled=false)}
