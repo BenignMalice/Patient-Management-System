@@ -166,12 +166,20 @@ def update(path, action, payload, version,remote=False,actor=None):
             elif action=='company':
                 require(actor and actor['role'] in ('Admin','Manager'),'Company changes are restricted.')
                 data=json.loads(payload)
+                old_profile=db.get('companyProfiles',{}).get(data.get('original'),{})
                 name=company_edit(db,data)
                 event={'create':'Added company','edit':'Edited company','delete':'Deleted company',
                        'archive':'Archived company','restore':'Restored company'}[data['op']]
                 original=data.get('original')
                 target=original+' → '+name if original and original!=name else name
-                access.record(con,crypt,actor,event,target)
+                profile=db['companyProfiles'].get(name,{})
+                changes=[]
+                if data['op']=='edit':
+                    for key,label in [('displayName','Company name'),('fullName','Full company name')]:
+                        before=old_profile.get(key) or (original if key=='displayName' else '')
+                        after=profile.get(key) or (name if key=='displayName' else '')
+                        if before!=after:changes.append(access.change(label,before,after))
+                access.record(con,crypt,actor,event,target,changes=changes)
             elif action in ('preview','import','masked','lists'):
                 data=parse(payload,action=='lists')
                 if action=='preview':
@@ -217,9 +225,9 @@ def update(path, action, payload, version,remote=False,actor=None):
                     merge(db,data)
                 else:
                     previous=db['patients'].get(data.get('pid'))
-                    new_company=company_key(data['company']) not in company_names(db)
+                    existing_companies=company_names(db)
                     old,visit=save(db,data)
-                    if actor and new_company:
+                    if actor and company_key(visit['company']) not in existing_companies:
                         if actor['role']=='Staff':
                             db.setdefault('companyProfiles',{}).setdefault(visit['company'],{})['addedByStaff']=actor['name']
                         access.record(con,crypt,actor,'Added company during visit',visit['company'])
@@ -251,7 +259,7 @@ def update(path, action, payload, version,remote=False,actor=None):
         # Filter only the response, after the full register has been persisted.
         db['slsGuide']=SLS_GUIDE
         if actor and actor['role']=='Staff':
-            db['companyProfiles']={name:{k:v for k,v in profile.items() if k in ('archived','requirements')}
+            db['companyProfiles']={name:{k:v for k,v in profile.items() if k in ('archived','requirements','displayName','fullName')}
                                    for name,profile in db.get('companyProfiles',{}).items()}
         return db
 

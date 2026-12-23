@@ -278,6 +278,13 @@ class Access(TestCase):
         db=write(manager,op='edit',original='Test Group',name='Test Group',contacts=[contact])
         self.assertEqual(db['companyProfiles']['Test Group']['requirements'],'Scan forms')
         self.assertEqual(db['companyProfiles']['Test Group']['contacts'][0]['roles'],contact['roles'])
+        write(manager,op='edit',original='Test Group',name='Test Group',displayName='New Group',
+              fullName='New Group Limited',email='private@example.test',contacts=[contact])
+        public=app.update(self.path,'load',b'',None,actor=self.call('load',staff))
+        self.assertEqual(public['companyProfiles']['Test Group'],dict(requirements='Scan forms',
+                         displayName='New Group',fullName='New Group Limited'))
+        with self.assertRaises(ValueError):
+            write(manager,op='create',name='New Group Limited')
         write(self.owner,op='archive',original='Test Group')
         with self.assertRaises(ValueError):
             write(staff,'save',**visit)

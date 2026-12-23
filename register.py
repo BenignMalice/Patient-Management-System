@@ -103,7 +103,16 @@ def company_edit(db,data):
         if name.upper() in ('SLS','DOS','CTG'):name=name.upper()
         contacts=data.get('contacts',[])
         require(isinstance(contacts,list) and len(contacts)<=100,'Enter up to 100 contacts.')
-        profile.update(fullName=text(data,'fullName'),phone=text(data,'phone'),email=text(data,'email'),
+        display=capitalise_words(' '.join(text(data,'displayName',1000).split()))
+        full=text(data,'fullName')
+        aliases={company_key(label) for label in (name,display,full) if label}
+        for other in names.values():
+            if other==current:continue
+            other_profile=profiles.get(other,{})
+            require(not any(company_key(label) in aliases for label in
+                    (other,other_profile.get('displayName'),other_profile.get('fullName')) if label),
+                    'That company already exists. Check archived companies too.')
+        profile.update(displayName=display,fullName=full,phone=text(data,'phone'),email=text(data,'email'),
                        address=text(data,'address',1000),notes=text(data,'notes',3000),contacts=[])
         for person in contacts:
             require(isinstance(person,dict),'Check the company contact.')
@@ -225,6 +234,11 @@ def save(db, a):
     require(name and v['company'] and v['complaint'], 'Enter name, company and complaint.')
     companies=company_names(db)
     key=company_key(v['company'])
+    if key not in companies:
+        for code,profile in db.get('companyProfiles',{}).items():
+            if any(company_key(profile.get(field,''))==key for field in ('displayName','fullName')):
+                key=company_key(code)
+                break
     label=capitalise_words(' '.join(v['company'].split()))
     require(key in companies or (len(label)<=1000 and label.isprintable()),'Check the company name.')
     v['company']=companies.setdefault(key,label.upper() if label.upper() in ('SLS','DOS','CTG') else label)

@@ -1,5 +1,5 @@
 import unittest
-from register import empty, save, merge
+from register import empty, save, merge, company_edit
 
 class RegisterTest(unittest.TestCase):
     def setUp(self):
@@ -37,6 +37,16 @@ class RegisterTest(unittest.TestCase):
         self.add(pid=pid,id=v['id'],phone='00123',email='')
         self.assertEqual(self.db['patients'][pid]['phone'],'00123')
         self.assertEqual(self.db['patients'][pid]['email'],'')
+    def test_renamed_company_keeps_numbering(self):
+        prior=self.add(company='SLS')
+        company_edit(self.db,dict(op='edit',original='SLS',name='SLS',displayName='Sample',
+                                  fullName='Sample Logistics Services'))
+        dental=self.add(company='sample logistics services',kind='Dental')
+        medical=self.add(company='Sample')
+        self.assertEqual([v['company'] for v in (prior,dental,medical)],['SLS']*3)
+        self.assertEqual(dental['number'],'MSS20261222.02RD')
+        self.assertEqual(medical['number'],'MSS20261222.03R')
+
     def test_numbers(self):
         for i,(company,kind,suffix) in enumerate([('ABC','Medical',''),('sls','Medical','R'),(' SLS ','Dental','RD'),('DOS','Trauma','E'),('DOS','Dental','ED'),('ABC','Dental','')],1):
             v=self.add(company=company,kind=kind)

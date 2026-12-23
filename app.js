@@ -166,7 +166,7 @@ function incompleteNotice(){
   const count=new Set(issues.map(i=>i.v.pid)).size
   return `<details id="incomplete"><summary>${count} incomplete patient ${count===1?'file':'files'} · Review details</summary><label class="gap-filter">Filter incomplete records<input id="gapFilter" type="search" placeholder="Name, number or missing detail" autocomplete="off"></label><p id="noGaps" hidden>No matching incomplete records.</p><div class="gap-list">${issues.map(({v,gaps})=>{
     const p=db.patients[v.pid]
-    return `<article><div><b>${esc(p.name)} · ${esc(p.patientNumber)}</b><br><small>${esc(dashboardDate(v.date))} · ${esc(v.number)} · ${esc(v.company)}</small><p>Missing — ${esc(gaps.map(g=>g[1]).join(', '))}</p></div>${btn('completeVisit','Complete record',v.id)}</article>`
+    return `<article><div><b>${esc(p.name)} · ${esc(p.patientNumber)}</b><br><small>${esc(dashboardDate(v.date))} · ${esc(v.number)} · ${esc(companyLabel(v.company))}</small><p>Missing — ${esc(gaps.map(g=>g[1]).join(', '))}</p></div>${btn('completeVisit','Complete record',v.id)}</article>`
   }).join('')}</div></details>`
 }
 function completeVisit(id){
@@ -340,7 +340,7 @@ function companyAlerts(){
   if(!pending.length)return ''
   return '<section id="companyAlerts" role="status"><h2>'+pending.length+
     (pending.length===1?' new company needs contact details':' new companies need contact details')+'</h2>'+
-    pending.map(([name,p])=>'<article><div><b>'+esc(name)+'</b><br><small>Added by '+esc(p.addedByStaff)+'</small></div>'+
+    pending.map(([name,p])=>'<article><div><b>'+esc(companyLabel(name))+'</b><br><small>Added by '+esc(p.addedByStaff)+'</small></div>'+
       btn('editCompany','Complete company details',name)+'</article>').join('')+'</section>'
 }
 function home(){
@@ -382,10 +382,10 @@ function results(){
   for(const [id,vs] of groups){
     const p=db.patients[id]
     const hit=vs.find(v=>String(v.employee??'').trim().toLowerCase()===q)
-      ||vs.find(v=>[v.company,v.number,v.employee].some(x=>String(x??'').toLowerCase().includes(q)))
+      ||vs.find(v=>[v.company,companyLabel(v.company),v.number,v.employee].some(x=>String(x??'').toLowerCase().includes(q)))
     if(!hit&&!matches(q,p))continue
     const v=hit||vs[0]
-    rows.push([btn('patient',p.name,id)+'<br>'+tag(p.patientNumber),esc(v.company)+(v.employee?'<br><small>Company no. '+esc(v.employee)+'</small>':''),esc(v.number),esc(dashboardDate(v.date)),vs.length,vs.some(x=>x.review)?tag('Review',true):tag(v.kind)])
+    rows.push([btn('patient',p.name,id)+'<br>'+tag(p.patientNumber),esc(companyLabel(v.company))+(v.employee?'<br><small>Company no. '+esc(v.employee)+'</small>':''),esc(v.number),esc(dashboardDate(v.date)),vs.length,vs.some(x=>x.review)?tag('Review',true):tag(v.kind)])
   }
   $('#count').textContent=rows.length?rows.length+' patient '+(rows.length===1?'file':'files')+' · Select a name to view all visits':''
   $('#results').innerHTML=rows.length?table(['Name / patient no.','Company','MSS number','Visit date','Visits','Status'],rows):'<p>No matching files.</p>'
@@ -862,7 +862,7 @@ function plannedCalendar(day='',shift=0){
   const agenda=groups.map(([iso,visits])=>`<h3>${format(iso,{weekday:'long'})+' '+displayDate(iso)}${iso===now?' · Today':''}</h3>`+
     (visits.length?visits.map(v=>`<article>
     ${btn('calVisit',db.patients[v.pid].name,v.id,'link')} ${tag(v.kind)}
-    <div>${esc(db.patients[v.pid].patientNumber)} · ${esc(v.number)} · ${esc(v.company)}</div>
+    <div>${esc(db.patients[v.pid].patientNumber)} · ${esc(v.number)} · ${esc(companyLabel(v.company))}</div>
     <small>Visit on ${esc(displayDate(v.date))}${v.consultant?' · '+esc(v.consultant):''}</small>
     ${calendarDiagnosis(v)}
     ${appointmentActions(v)}</article>`).join(''):'<p>No follow-ups planned for this day.</p>')).join('')
@@ -1019,17 +1019,17 @@ function historyPage(id){
   `<div class="actions">${tag(patientRef(p))}${p.formerNumbers?.length?'<small>Also searchable by '+esc(p.formerNumbers.join(', '))+'</small>':''}</div><p>${demographics(p)} · ${vs.length} visits · ${new Set(vs.map(v=>v.episode)).size} episodes</p>`+
   vs.map(v=>`<section id="visit-${v.id}"><div class="row"><h3>${esc(displayDate(v.date))} &nbsp; ${esc(v.number)} &nbsp; ${tag(v.follow?'Follow-up':v.kind)} ${v.review?tag('Review source',true):''}</h3><div class="actions">${btn('edit','Edit',v.id)}${btn('follow','Follow up',v.id,'primary')}</div></div>
   ${previousVisitSummary(byId.get(v.previousVisitId||v.appointmentId))}
-  <b>${esc(v.complaint)}</b><p>${esc([v.company,v.employee,v.kind,'P'+v.priority,v.arrival,v.consultant].filter(Boolean).join(' · '))}</p>
+  <b>${esc(v.complaint)}</b><p>${esc([companyLabel(v.company),v.employee,v.kind,'P'+v.priority,v.arrival,v.consultant].filter(Boolean).join(' · '))}</p>
   <div id="follow-${v.id}">${followSummary(v)}</div>
   <div data-med-mail="${v.id}">${mailStatus(v)}</div>
   ${documentList(v)}
-  <details><summary>Visit details</summary>${Object.keys(labels).map(k=>'\n'+labels[k]+' — '+esc((k==='date'?displayDate(v[k]):k==='medications'?medicationText(v[k]):v[k])||'—')).join('')}</details>
+  <details><summary>Visit details</summary>${Object.keys(labels).map(k=>'\n'+labels[k]+' — '+esc((k==='date'?displayDate(v[k]):k==='company'?companyLabel(v[k]):k==='medications'?medicationText(v[k]):v[k])||'—')).join('')}</details>
   ${v.raw?'<details><summary>Excel source · '+esc(v.sheet)+' · row '+v.row+'</summary>'+v.raw.map((x,i)=>'\n'+String.fromCharCode(65+i)+' — '+esc(x)).join('')+'</details>':''}</section>`).join(''))
 }
 function candidates(q,action,except){
   return Object.entries(db.patients).filter(([id,p])=>id!==except&&(matches(q,p)||(except&&mine(id).some(v=>v.number.toLowerCase()===q.trim().toLowerCase())))).map(([id,p])=>{
     let v=mine(id)[0]
-    return '<p>'+btn(action,p.name,id)+' '+esc([p.patientNumber,displayDate(p.dob)||ageSummary(p),p.gender,p.country,v.company,v.employee,v.number].filter(Boolean).join(' · '))+'</p>'
+    return '<p>'+btn(action,p.name,id)+' '+esc([p.patientNumber,displayDate(p.dob)||ageSummary(p),p.gender,p.country,companyLabel(v.company),v.employee,v.number].filter(Boolean).join(' · '))+'</p>'
   }).join('')
 }
 function link(){
@@ -1042,7 +1042,7 @@ const labels={firstName:'First name',lastName:'Last name',country:'Country',comp
 const kinds=['Medical','Trauma','Dental']
 function field(k,value='',options=null,type='text',required=false,title=labels[k]){
   let attrs=`name="${k}" ${required?'required':''}`
-  const opts=items=>items.map(x=>`<option value="${esc(x)}" ${x===value?'selected':''}>${esc(x)}</option>`).join('')
+  const opts=items=>items.map(x=>`<option value="${esc(x)}" ${x===value?'selected':''}>${esc(k==='company'?companyLabel(x):x)}</option>`).join('')
   let input=type==='area'?`<textarea ${attrs}>${esc(value)}</textarea>`:
     options&&type!=='list'?`<select ${attrs}><option value="">Select…</option>${opts([...new Set([...options,...(value?[value]:[])])])}</select>`:
     `<input ${attrs} type="${type==='list'?'text':type}" value="${esc(value)}" ${options?'list="list'+k+'"':''}>`+(options?`<datalist id="list${k}">${opts(options)}</datalist>`:'')
@@ -1052,6 +1052,23 @@ const cleanCompany=s=>s.trim().replace(/\s+/g,' ')
 const companyKey=s=>cleanCompany(s).toLowerCase()
 const canManageCompanies=()=>['Admin','Manager'].includes(operator.role)
 const profileFor=name=>Object.hasOwn(db.companyProfiles||{},name)?db.companyProfiles[name]:{}
+// The stored code links visits and drives MSS suffixes. Only the label changes.
+function companyLabel(code){
+  if(!code)return ''
+  const {displayName,fullName}=profileFor(code)
+  const primary=displayName||fullName||code
+  const secondary=displayName?fullName:code
+  const labels=[primary]
+  for(const part of [secondary,...(['SLS','DOS','CTG'].includes(code)?[code]:[])]){
+    if(part&&!labels.some(x=>companyKey(x)===companyKey(part)))labels.push(part)
+  }
+  return labels.join(' · ')
+}
+const byCompanyLabel=(a,b)=>companyLabel(a).localeCompare(companyLabel(b))
+function companyAliases(code){
+  const p=profileFor(code)
+  return [code,p.displayName,p.fullName].filter(Boolean).map(companyKey)
+}
 const contactRoles=['Manager','Reports','Invoices']
 function companyNames(){
   const companies=new Map()
@@ -1087,12 +1104,12 @@ function companyDirectory(focus='',mode='active',query=''){
     if(!people.has(visit.pid))people.set(visit.pid,{id:visit.pid,last:visit.date,count:0})
     people.get(visit.pid).count++
   }
-  const companies=[...groups.values()].sort((a,b)=>a.name.localeCompare(b.name))
+  const companies=[...groups.values()].sort((a,b)=>byCompanyLabel(a.name,b.name))
   page(head('Companies',canManageCompanies()?btn('addCompany','＋ Add company','','primary'):'')+
     '<section class="directory">'+grid('<label>Find a company<input id="companyFilter" type="search" autocomplete="off" placeholder="Company'+(canManageCompanies()?' or contact':'')+'"></label>',
     '<label>Status<select id="companyStatus"><option value="active">Active</option><option value="archived">Archived</option><option value="all">All companies</option></select></label>')+
     '<p>Open a company to view patient files. See the User manual for document requirements.</p>'+
-    companies.map(({name,people})=>'<details><summary>'+esc(name||'Unassigned')+' '+
+    companies.map(({name,people})=>'<details><summary>'+esc(companyLabel(name)||'Unassigned')+' '+
       tag(people.size+(people.size===1?' patient':' patients'))+(profileFor(name).archived?tag('Archived',true):'')+'</summary><div></div></details>').join('')+
     '<p id="noCompanies" hidden>No matching companies.</p></section>','companies')
   const rows=main.querySelectorAll('.directory details')
@@ -1117,7 +1134,7 @@ function companyDirectory(focus='',mode='active',query=''){
     const q=companyKey(search.value)
     rows.forEach((row,i)=>{
       const name=companies[i].name,p=canManageCompanies()?profileFor(name):{archived:profileFor(name).archived}
-      const terms=[name||'Unassigned',p.fullName,p.phone,p.email,...(p.contacts||[]).flatMap(c=>[c.name,c.title,c.phone,c.email])]
+      const terms=[name||'Unassigned',companyLabel(name),p.phone,p.email,...(p.contacts||[]).flatMap(c=>[c.name,c.title,c.phone,c.email])]
       row.hidden=(status.value!=='all'&&status.value!==(p.archived?'archived':'active'))||!companyKey(terms.join(' ')).includes(q)
     })
     $('#noCompanies').hidden=!!main.querySelector('.directory details:not([hidden])')
@@ -1130,11 +1147,11 @@ function contactInput(label,key,value='',type='text'){
 }
 function companyEditor(name=''){
   if(!canManageCompanies())return
-  const p=profileFor(name),used=name&&db.visits.some(v=>companyKey(v.company)===companyKey(name))
+  const p=profileFor(name)
   const area=(label,key,max)=>'<label>'+label+'<textarea data-company-key="'+key+'" maxlength="'+max+'">'+esc(p[key])+'</textarea></label>'
   modal('<div id="companyEditor"><h2>'+(name?'Edit company':'Add company')+'</h2>'+
-    grid(contactInput('Company name / register code *','name',name),contactInput('Full company name','fullName',p.fullName))+
-    (used?'<small>The register name stays fixed to preserve visit history. You can change the full company name.</small>':'')+
+    grid(contactInput('Company name *','name',p.displayName||name),contactInput('Full company name','fullName',p.fullName))+
+    '<small>Staff see both names when selecting a company.'+(name?' Register code '+esc(name)+' stays linked to all visits and MSS numbers.':'')+'</small>'+
     (companyNeedsContact(p)?'<p>Save an office or contact phone number or email to clear the new company alert.</p>':'')+
     grid(contactInput('Office phone','phone',p.phone,'tel'),contactInput('Office email','email',p.email,'email'))+
     area('Billing address','address',1000)+'<h3>Contacts</h3><small>Tick each person’s responsibilities. These details are visible to managers and admins and do not change automatic emails.</small>'+
@@ -1144,7 +1161,7 @@ function companyEditor(name=''){
   dialog.scrollTop=0
   const editor=$('#companyEditor'),code=editor.querySelector('[data-company-key=name]')
   code.required=true
-  code.readOnly=!!used
+  code.maxLength=1000
   function add(c={}){
     const block=document.createElement('fieldset')
     block.innerHTML='<legend>Contact</legend>'+grid(contactInput('Contact name','name',c.name),contactInput('Job title','title',c.title),
@@ -1179,6 +1196,12 @@ function companyEditor(name=''){
       data.name=cleanCompany(data.name)
       if(!data.name)throw Error('Enter a company name.')
       if(['SLS','DOS','CTG'].includes(data.name.toUpperCase()))data.name=data.name.toUpperCase()
+      const aliases=[data.name,data.fullName].filter(Boolean).map(companyKey)
+      for(const other of companyNames().values()){
+        if(other!==name&&companyAliases(other).some(key=>aliases.includes(key)))throw Error('That company already exists. Check archived companies too.')
+      }
+      data.displayName=name&&data.name!==name?data.name:''
+      if(name)data.name=name
       await saveCompany({...data,contacts,original:name,op:name?'edit':'create'})
     }catch(err){fail(err)}finally{save.disabled=false}
   }
@@ -1203,11 +1226,11 @@ function requirementsFor(name){
   return profileFor(name).requirements??(isSLS(name)?db.slsGuide:'')
 }
 function userManual(selected='',opened=[]){
-  const names=[...companyNames().values()].sort((a,b)=>a.localeCompare(b))
+  const names=[...companyNames().values()].sort(byCompanyLabel)
   const groups=[false,true].map(archived=>{
     const list=names.filter(n=>!!profileFor(n).archived===archived)
     return list.length?'<optgroup label="'+(archived?'Archived':'Active')+'">'+list.map(n=>
-      '<option value="'+esc(n)+'">'+esc(n)+'</option>').join('')+'</optgroup>':''
+      '<option value="'+esc(n)+'">'+esc(companyLabel(n))+'</option>').join('')+'</optgroup>':''
   }).join('')
   const topics=[
     ['Find or register a patient','Search by name, PAT number, MSS number, company or company number. Check similar names against date of birth before creating a file.','Enter a date of birth for an exact age. If unknown, leave it blank and enter age today in whole years. The estimate increases each year on the entry anniversary. A confirmed birth date replaces the estimate.','For a new patient, choose ＋ New patient. Enter their personal details and select their company. If it is missing, choose ＋ Add new company and enter its name. Saving the visit adds it to the list. Enter the company number for SLS.'],
@@ -1230,7 +1253,7 @@ function userManual(selected='',opened=[]){
       'Choose Email SITREP, review the date, readings and recipient, then send the draft in Outlook. Use Search archive to check an earlier day. Hand over unresolved items and choose Switch staff.'],
     ['Complete a new company profile',
       'Choose Complete company details on the register alert. Save an office or contact phone number or email to clear the alert. Saving only a name or document instructions leaves it open.',
-      'In Companies, expand the company and choose Edit company. Check the full name and billing address. Use ＋ Add contact for each person and tick Manager, Reports or Invoices as applicable. Choose Save company.',
+      'In Companies, expand the company and choose Edit company. Edit Company name or Full company name. Staff see both names in the patient form. The original register code keeps past visits and numbering linked. Check the billing address. Use ＋ Add contact for each person and tick Manager, Reports or Invoices as applicable. Choose Save company.',
       'These roles identify recipients for reference. They do not change automatic email addresses. To retire a company with visits, choose Archive. To reactivate it, filter by Archived and choose Restore. Only unused companies can be deleted.'],
     ['Check document requirements and referrals',
       'Select the company at the top of this manual. Verify its current instructions and authorised recipients before sharing records. Any staff member can edit requirements. Review changes in Activity audit.',
@@ -1300,7 +1323,7 @@ function userManual(selected='',opened=[]){
   show()
   $('#editGuide').onclick=()=>{
     const company=select.value
-    modal('<h2>'+esc(company)+'</h2><label>Document requirements<textarea id="guideEdit" rows="9" maxlength="6000"></textarea></label><p>All staff can read and edit these instructions. Leave out patient details. Changes are recorded in the audit.</p><div class="actions">'+btn('close','Cancel')+'<button type="button" id="saveGuide" class="primary">Save requirements</button></div>')
+    modal('<h2>'+esc(companyLabel(company))+'</h2><label>Document requirements<textarea id="guideEdit" rows="9" maxlength="6000"></textarea></label><p>All staff can read and edit these instructions. Leave out patient details. Changes are recorded in the audit.</p><div class="actions">'+btn('close','Cancel')+'<button type="button" id="saveGuide" class="primary">Save requirements</button></div>')
     const input=$('#guideEdit')
     input.value=requirementsFor(company)
     input.focus()
@@ -1318,15 +1341,19 @@ function userManual(selected='',opened=[]){
     }
   }
 }
-function companyField(value='',editing=false){
+function companyOptions(value='',editing=false){
   const companies=companyNames()
   const known=companies.get(companyKey(value))
-  const options=[...companies.values()].filter(x=>!profileFor(x).archived||(editing&&x===known)).sort((a,b)=>a.localeCompare(b))
-  return `<div><label>Company *<select id="companyChoice" required>
+  const options=[...companies.values()].filter(x=>!profileFor(x).archived||(editing&&x===known)).sort(byCompanyLabel)
+  return `
     <option value="">Select company…</option>
     <option value=" ">＋ Add new company</option>
-    ${options.map(x=>`<option value="${esc(x)}" ${known===x?'selected':''}>${esc(x)}${profileFor(x).archived?' (archived)':''}</option>`).join('')}
-    </select></label>
+    ${options.map(x=>`<option value="${esc(x)}" ${known===x?'selected':''}>${esc(companyLabel(x))}${profileFor(x).archived?' (archived)':''}</option>`).join('')}
+    `
+}
+function companyField(value='',editing=false){
+  const known=companyNames().get(companyKey(value))
+  return `<div><label>Company *<select id="companyChoice" required>${companyOptions(value,editing)}</select></label>
     <div id="companyEntry" hidden><label>New company name<input name="company" required value="${esc(known||value)}"></label>
     <small>Saving this visit adds the company to the list.</small></div><details id="visitGuide" hidden><summary>Document requirements</summary><div class="guide-text"></div></details></div>`
 }
@@ -1782,8 +1809,10 @@ async function submitVisit(force=false,skipReminder=false){
   v.editReason=readReason('visitReason')
   v.company=cleanCompany(v.company)
   if(!v.company)throw Error('Enter a company name.')
-  const known=[...$('#companyChoice').options].slice(1).find(o=>o.value.toLowerCase()===v.company.toLowerCase())
-  if(known)v.company=known.value
+  const typedKey=companyKey(v.company)
+  const companies=companyNames()
+  const known=companies.get(typedKey)||[...companies.values()].find(code=>companyAliases(code).includes(typedKey))
+  if(known)v.company=known
   if(isSLS(v.company)&&!v.employee?.trim()&&!skipReminder){
     modal('<h2>Missing SLS company number</h2><p>Please enter the patient’s SLS company number. If it is unavailable, you can save now and add it later by editing the visit.</p><div class="actions">'+btn('enterNumber','Enter company number','','primary')+btn('skipNumber','Save without number',force?'separate':'')+'</div>')
     return
@@ -2245,7 +2274,7 @@ function metrics(){
   '<p>Counts use visit date. Unlinked files may represent the same person. '+(key?'Each semicolon-separated item counts once per visit. Legacy free text may group multiple procedures.':'')+'</p>'+
   (!vs.length?'<section>No visits for these filters.</section>':grid(
     key?chart('Recorded procedures',procedures):chart('Visit type',vs.map(v=>v.kind)),
-    chart('Company',vs.map(v=>v.company)),chart('Priority',vs.map(v=>v.priority?'P'+v.priority:'')),
+    chart('Company',vs.map(v=>companyLabel(v.company))),chart('Priority',vs.map(v=>v.priority?'P'+v.priority:'')),
     '<section><h2>Activity</h2>'+table(['Measure','Visits'],[['Admissions','admission'],['Surgery','surgery'],['Medevac','medevac'],['Stock captured','stock'],['Laboratory','lab'],['Radiology','imaging']].map(([t,k])=>[t,count(v=>['lab','imaging'].includes(k)?examDone(v[k]):/^y(es)?$/i.test(v[k]))]))+'</section>')+chart('Visits by month',vs.map(v=>v.date.slice(5,7)+' '+v.date.slice(0,4))))
 }
 let workbook
@@ -2467,6 +2496,12 @@ async function pollRegister(){
           return
         }
         db=fresh
+        const choice=$('#companyChoice')
+        if(choice){
+          const selected=choice.value
+          choice.innerHTML=companyOptions(selected,!!edit)
+          choice.value=selected
+        }
         $('form').onchange()
       }else if(document.activeElement.matches('input,textarea,select')){
         linkState('Updates pending. Leave the field to refresh.',true)
