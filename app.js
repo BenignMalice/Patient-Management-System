@@ -596,6 +596,13 @@ function calendarLabel(v){
   return v.calendarSaved?'Saved to Outlook':''
 }
 let calendarMonth='',selectedDay=''
+function calendarDiagnosis(visit){
+  const diagnosis=visit.diagnosis?.trim()
+  const complaint=visit.complaint?.trim()
+  return '<div class="calendar-diagnosis"><strong>Previous visit · Differential diagnosis</strong>'+
+    '<div>'+esc(diagnosis||'Not recorded')+'</div>'+
+    (!diagnosis&&complaint?'<strong>Chief complaint</strong><div>'+esc(complaint)+'</div>':'')+'</div>'
+}
 function plannedCalendar(day='',shift=0){
   const now=today()
   if(day){calendarMonth=day.slice(0,7);selectedDay=day}
@@ -635,6 +642,7 @@ function plannedCalendar(day='',shift=0){
     ${btn('calVisit',db.patients[v.pid].name,v.id,'link')} ${tag(v.kind)}
     <div>${esc(db.patients[v.pid].patientNumber)} · ${esc(v.number)} · ${esc(v.company)}</div>
     <small>Visit on ${esc(displayDate(v.date))}${v.consultant?' · '+esc(v.consultant):''}</small>
+    ${calendarDiagnosis(v)}
     <div class="actions">${btn('calEdit','Edit schedule',v.id)}${btn('calFollow','Record follow-up',v.id)}</div></article>`).join(''):'<p>No follow-ups planned for this day.</p>')).join('')
   page(head('Follow-up calendar',btn('calDay','Today',now)+(upcoming?btn('calDay','Next scheduled',upcoming.followDate,'primary'):''))+
     `<div class="calendar-layout"><section class="month-panel">
@@ -944,7 +952,7 @@ function userManual(selected='',opened=[]){
   }).join('')
   const topics=[
     ['Find or register a patient','Search by name, PAT number, MSS number, company or company number. Check similar names against date of birth before creating a file.','Enter a date of birth for an exact age. If unknown, leave it blank and enter age today in whole years. The estimate increases each year on the entry anniversary. A confirmed birth date replaces the estimate.','For a new patient, choose ＋ New patient. Enter their personal details and select their company. If it is missing, choose ＋ Add new company and enter its name. Saving the visit adds it to the list. Enter the company number for SLS.'],
-    ['New visits and follow-ups','Open the patient file. Choose New Visit for a different problem. Choose Follow up on the original visit for the same problem. The PAT number identifies the person. A follow-up keeps the original MSS number.','Record the complaint, findings and treatment. Select Medications to enter names and quantities. If another visit is needed, mark follow-up required and select a date. Check the Calendar for planned visits.'],
+    ['New visits and follow-ups','Open the patient file. Choose New Visit for a different problem. Choose Follow up on the original visit for the same problem. The PAT number identifies the person. A follow-up keeps the original MSS number.','Record the complaint, findings and treatment. Select Medications to enter names and quantities. If another visit is needed, mark follow-up required and select a date. Open Calendar to see each planned return and the differential diagnosis from the visit that scheduled it. If no diagnosis was recorded, check the chief complaint shown below it.'],
     ['Search symptoms and diagnoses',
       'Type a symptom in Search symptoms and choose a match. Add details in Chief complaint, for example “Abdominal pain for 2 days, cramping in nature”. Repeat for another symptom or type the whole complaint yourself.',
       'For an unlisted symptom, enter just the name in Search symptoms. Choose Add to symptom list and save the visit to share it with all staff. Choose the visit-only option for private wording. Add timing and detail in Chief complaint.',

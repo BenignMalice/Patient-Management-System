@@ -154,7 +154,7 @@ An unchanged follow-up keeps the original reference date. Correcting the age sta
 
 Choose **Follow-up required? → Yes**, select a date on or after the visit and save. This schedules a return without creating another visit or assigning an MSS number. Use the existing **Follow up** button to record actual attendance.
 
-Open **Calendar** to see how many follow-ups are planned for each day and the month’s schedule. Choose a day to see the patient names, MSS numbers, companies and original visits. Use **Today**, **Next scheduled**, the month arrows or **Go to date** to navigate. Select **Show month** to return to the full monthly schedule.
+Open **Calendar** to see how many follow-ups are planned for each day and the month’s schedule. Choose a day to see the patient names, MSS numbers, companies and original visits. Both the day and month schedules show the differential diagnosis from the visit that scheduled each return, including any saved codes. If the diagnosis is missing, the schedule shows the chief complaint separately. This information stays in the app and is not added to Outlook appointments. Use **Today**, **Next scheduled**, the month arrows or **Go to date** to navigate. Select **Show month** to return to the full monthly schedule.
 
 Select a name to open the corresponding visit. **Edit schedule** opens the original visit to change the date or set Follow-up required to No. **Record follow-up** opens a return visit with the original MSS number. The calendar shows planned dates, including past dates, independently of attendance. Recording attendance does not erase the planned date. The calendar uses saved register data even while Outlook is unavailable.
 

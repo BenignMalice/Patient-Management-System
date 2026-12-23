@@ -407,3 +407,8 @@ dialog:has(.lab-review){width:min(1210px,96%)}
 .med-record td:not(:first-child),.med-record th:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
 .med-record tr:last-child td{font-weight:650}
 .med-record td:first-child,.med-record th{white-space:normal}
+
+.calendar-diagnosis{margin:8px 0 12px;padding:10px 12px;border-left:3px solid #168478;background:#eff8f6;border-radius:0 8px 8px 0;line-height:1.45}
+.calendar-diagnosis strong{display:block;font-size:13px;color:#136057;margin-bottom:3px}
+.calendar-diagnosis div{white-space:pre-line;overflow-wrap:anywhere}
+.calendar-diagnosis div+strong{margin-top:8px}
