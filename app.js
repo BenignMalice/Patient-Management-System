@@ -659,7 +659,7 @@ function historyPage(id){
   <b>${esc(v.complaint)}</b><p>${esc([v.company,v.employee,v.kind,'P'+v.priority,v.arrival,v.consultant].filter(Boolean).join(' · '))}</p>
   <div id="follow-${v.id}">${followSummary(v)}</div>
   ${documentList(v)}
-  <details><summary>Visit details</summary>${Object.keys(labels).map(k=>'\n'+labels[k]+' — '+esc((k==='date'?displayDate(v[k]):v[k])||'—')).join('')}</details>
+  <details><summary>Visit details</summary>${Object.keys(labels).map(k=>'\n'+labels[k]+' — '+esc((k==='date'?displayDate(v[k]):k==='medications'?medicationText(v[k]):v[k])||'—')).join('')}</details>
   ${v.raw?'<details><summary>Excel source · '+esc(v.sheet)+' · row '+v.row+'</summary>'+v.raw.map((x,i)=>'\n'+String.fromCharCode(65+i)+' — '+esc(x)).join('')+'</details>':''}</section>`).join(''))
 }
 function candidates(q,action,except){
@@ -674,7 +674,7 @@ function link(){
   f.oninput=()=>$('#choices').innerHTML=candidates(f.value,'combine',patient)||'<p>No matches. Try another spelling.</p>'
   f.oninput()
 }
-const labels={firstName:'First name',lastName:'Last name',country:'Country',company:'Company',employee:'Company number',date:'Visit date',arrival:'Time in',discharge:'Time discharged',kind:'Visit type',priority:'Priority',complaint:'Chief complaint',diagnosis:'Differential diagnosis',treatmentChoices:'Treatment selections',treatment:'Treatment, medications & advice',consultant:'Consultant',nurse:'RN / ALS / ILS',lab:'Laboratory tests',imaging:'Radiology exams',admission:'Admission',surgery:'Surgery',medevac:'Medevac',stock:'Stock captured',comments:'Additional comments'}
+const labels={firstName:'First name',lastName:'Last name',country:'Country',company:'Company',employee:'Company number',date:'Visit date',arrival:'Time in',discharge:'Time discharged',kind:'Visit type',priority:'Priority',complaint:'Chief complaint',diagnosis:'Differential diagnosis',treatmentChoices:'Treatment selections',medications:'Medications',treatment:'Treatment, medications & advice',consultant:'Consultant',nurse:'RN / ALS / ILS',lab:'Laboratory tests',imaging:'Radiology exams',admission:'Admission',surgery:'Surgery',medevac:'Medevac',stock:'Stock captured',comments:'Additional comments'}
 const kinds=['Medical','Trauma','Dental']
 function field(k,value='',options=null,type='text',required=false,title=labels[k]){
   let attrs=`name="${k}" ${required?'required':''}`
@@ -758,13 +758,106 @@ function readReason(id){
   if(!input||input.disabled)return ''
   try{return checkReason(input.value)}catch(e){input.focus();throw e}
 }
+const medicationOptions=['Paracetamol','Ibuprofen','Esomeprazole','Amoxicillin/Clavulanic Acid (Augmentin)','Metronidazole']
+function medicationText(rows=[]){
+  return rows.map(r=>r.name+' — '+[r.used&&'Used: '+r.used+' '+r.unit,r.prescribed&&'Prescribed: '+r.prescribed+' '+r.unit].filter(Boolean).join(' · ')).join('\n')
+}
+function initMedications(values){
+  const form=$('form'),box=$('.treatment-options [value="Medications"]'),panel=$('#medPanel')
+  form.medications=values.medications||[]
+  function refresh(){
+    panel.hidden=!box.checked
+    panel.querySelector('p').textContent=medicationText(form.medications)||'No medication details recorded.'
+    panel.querySelector('button').textContent=form.medications.length?'Edit medications':'Add medications'
+  }
+  function open(initial=false){
+    modal('<div class="med-picker"><h2>Medications</h2><p>Enter the total quantity used, prescribed or both for each medication. Include the unit.</p>'+
+      '<datalist id="medUnits">'+['tablets','capsules','mL','mg','g','vials','ampoules','sachets','bottles','tubes'].map(u=>'<option value="'+u+'"></option>').join('')+'</datalist>'+
+      '<div id="medRows"></div><button type="button" id="medAdd">＋ Add medication</button>'+
+      '<div class="actions">'+btn('close','Cancel')+'<button type="button" class="primary" id="medApply">Apply medications</button></div></div>')
+    let applied=false
+    dialog.addEventListener('close',()=>{
+      if(initial&&!applied){box.checked=false;refresh()}
+    },{once:true})
+    const list=$('#medRows')
+    function add(r={}){
+      const row=document.createElement('fieldset')
+      const custom=r.name&&!medicationOptions.includes(r.name)
+      row.innerHTML='<legend>Medication</legend><select aria-label="Medication" required><option value="">Select medication</option>'+
+        medicationOptions.map(m=>'<option>'+esc(m)+'</option>').join('')+'<option value="other">Other (type name)</option></select>'+
+        '<label class="custom-med">Medication name<input maxlength="120" autocomplete="off"></label>'+
+        '<div class="med-amounts">'+['Used','Prescribed'].map(k=>'<label>'+k+'<input class="'+k.toLowerCase()+'" type="text" inputmode="decimal" maxlength="16" placeholder="Qty"></label>').join('')+
+        '<label>Unit<input class="unit" list="medUnits" maxlength="32" placeholder="e.g. tablets" required></label></div>'+
+        '<button type="button" class="link">Remove</button>'
+      list.append(row)
+      const select=row.querySelector('select'),other=row.querySelector('.custom-med')
+      select.value=custom?'other':r.name||''
+      other.querySelector('input').value=custom?r.name:''
+      function toggle(){
+        other.hidden=select.value!=='other'
+        other.querySelector('input').disabled=other.hidden
+      }
+      toggle()
+      select.onchange=()=>{toggle();if(!other.hidden)other.querySelector('input').focus()}
+      for(const key of ['used','prescribed','unit'])row.querySelector('.'+key).value=r[key]||''
+      row.querySelector('button').onclick=()=>{row.remove();if(!list.children.length)add()}
+      return select
+    }
+    if(form.medications.length)form.medications.forEach(add)
+    else add()
+    $('#medAdd').onclick=()=>add().focus()
+    $('#medApply').onclick=()=>{
+      const rows=[]
+      function error(el,message){
+        el.focus()
+        el.setCustomValidity(message)
+        el.reportValidity()
+        el.setCustomValidity('')
+      }
+      for(const row of list.children){
+        const select=row.querySelector('select')
+        const name=select.value==='other'?row.querySelector('.custom-med input'):select
+        if(!name.value.trim())return error(name,'Select or enter a medication.')
+        const item={name:name.value.trim()}
+        for(const key of ['used','prescribed']){
+          const input=row.querySelector('.'+key)
+          const value=input.value.trim().replace(',','.')
+          if(value&&(!/^\d+(\.\d+)?$/.test(value)||Number(value)<=0))return error(input,'Enter a positive quantity.')
+          item[key]=value
+        }
+        if(!item.used&&!item.prescribed)return error(row.querySelector('.used'),'Enter a quantity used or prescribed.')
+        const unit=row.querySelector('.unit')
+        if(!unit.value.trim())return error(unit,'Enter a unit for the quantity.')
+        item.unit=unit.value.trim()
+        rows.push(item)
+      }
+      applied=true
+      form.medications=rows
+      box.checked=true
+      refresh()
+      dialog.close()
+    }
+    dialog.scrollTop=0
+  }
+  box.onchange=()=>{
+    if(box.checked){
+      open(true)
+    }else{
+      if(form.medications.length&&!confirm('Remove the medication entries from this visit draft?'))box.checked=true
+      else form.medications=[]
+      refresh()
+    }
+  }
+  panel.querySelector('button').onclick=()=>open()
+  refresh()
+}
 const treatmentOptions=['Consult','Medications','Wound care','IV','Dressings']
 function treatmentField(values){
   const selected=(values.treatmentChoices||'').split('; ')
   return '<fieldset class="treatment-group"><legend>Treatment, medications &amp; advice</legend>'+
     '<div class="treatment-options">'+treatmentOptions.map(option=>
       '<label><input type="checkbox" value="'+option+'" '+(selected.includes(option)?'checked':'')+'>'+option+'</label>').join('')+
-    '</div><label>Other treatments, medication details or advice<textarea name="treatment" placeholder="Type any additional treatment, medication or advice here">'+esc(values.treatment)+'</textarea></label></fieldset>'
+    '</div><div id="medPanel" hidden><p></p><button type="button"></button></div><label>Other treatments, medication details or advice<textarea name="treatment" placeholder="Type any additional treatment, medication or advice here">'+esc(values.treatment)+'</textarea></label></fieldset>'
 }
 function form(pid='',eid='',fid='',prefill=null){
   if(pid)noteView('Opened visit editor',db.patients[pid].patientNumber)
@@ -804,6 +897,7 @@ function form(pid='',eid='',fid='',prefill=null){
     slot('follow')+'<p id="outlookHint">'+(db.practice?'Practice only. No Outlook appointment will be created.':'Saving adds a private all-day appointment with the patient name and MSS number to the default classic Outlook calendar. Check that the calendar is approved for patient information.')+'</p>'+'</section>'+
     (pid?'<section id="reasonBlock">'+reasonInput('visitReason')+'</section>':'')+'<p id="fileCount" role="status"></p><div class="actions"><button class="primary">Save visit</button>'+btn('cancel','Cancel')+'</div></form>')
   initFiles(prefill?.staged||[])
+  initMedications(values)
   const el=$('form').elements
   function preview(){
     if(person){
@@ -854,6 +948,7 @@ function form(pid='',eid='',fid='',prefill=null){
 function draft(){
   const data=Object.fromEntries(new FormData($('form')))
   data.treatmentChoices=Array.from(document.querySelectorAll('.treatment-options input:checked'),box=>box.value).join('; ')
+  data.medications=$('form').medications
   data.staged=$('form').staged
   data.name=[data.firstName.trim(),data.lastName.trim()].filter(Boolean).join(' ')
   return data

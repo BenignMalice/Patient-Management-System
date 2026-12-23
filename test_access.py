@@ -217,3 +217,30 @@ class Access(TestCase):
             ('Treatment selections','Consult; Wound care','IV; Dressings')])
         data.update(treatmentChoices='',treatment='Free text only')
         self.assertEqual(write(3)['treatmentChoices'],'')
+
+    def test_medication_amounts_and_audit(self):
+        actor=self.call('save',self.owner)
+        data=dict(name='Test Example',company='CTG',country='',date='2026-03-02',
+                  complaint='Test',kind='Medical',treatmentChoices='Medications')
+        def write(version,rows):
+            return app.update(self.path,'save',json.dumps(dict(data,medications=rows)),str(version),actor=actor)['visits'][0]
+        med=dict(name='Other medication',unit='mL',used='1.5',prescribed='')
+        for rows in ([],[dict(med,used='')],[dict(med,used='-1')],[dict(med,used='0')],
+                     [dict(med,name='')],[dict(med,unit='')],[dict(med,prescribed='NaN')]):
+            with self.assertRaises(ValueError):
+                write(0,rows)
+        visit=write(0,[med])
+        self.assertEqual(visit['medications'],[med])
+        data.update(id=visit['id'],pid=visit['pid'])
+        with self.assertRaisesRegex(ValueError,'Explain why'):
+            write(1,[dict(med,prescribed='10')])
+        data.update(editReason='Corrected quantity')
+        write(1,[dict(med,prescribed='10')])
+        entry=self.call('audit',self.owner,term='Corrected quantity')['rows'][0]
+        self.assertEqual(entry['fields'],'Medications')
+        self.assertEqual(entry['changes'][0]['before'],'Other medication — Used: 1.5 mL')
+        self.assertIn('Prescribed: 10 mL',entry['changes'][0]['after'])
+        data.update(treatmentChoices='')
+        with self.assertRaises(ValueError):
+            write(2,[med])
+        self.assertEqual(write(2,[])['medications'],[])

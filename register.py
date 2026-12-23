@@ -34,6 +34,28 @@ fields='date arrival discharge company employee kind priority complaint diagnosi
 
 treatment_options=('Consult','Medications','Wound care','IV','Dressings')
 
+def medication_entries(data,old):
+    previous=old.get('medications',[])
+    rows=data.get('medications',previous)
+    require(isinstance(rows,list),'Check the medication list.')
+    selected='Medications' in data.get('treatmentChoices',old.get('treatmentChoices','')).split('; ')
+    # An older saved visit may have only the checkbox and free-text notes.
+    legacy='Medications' in old.get('treatmentChoices','').split('; ') and not previous
+    require(not rows or selected,'Select Medications to save medication details.')
+    require(not selected or rows or legacy,'Add the medications and quantities first.')
+    for row in rows:
+        require(isinstance(row,dict) and row.keys()=={'name','unit','used','prescribed'} and
+                all(isinstance(x,str) and x==x.strip() and x.isprintable() for x in row.values()),
+                'Check the medication details.')
+        require(0<len(row['name'])<=120 and 0<len(row['unit'])<=32,'Enter a medication name and unit.')
+        require(row['used'] or row['prescribed'],'Enter a quantity used or prescribed.')
+        for key in ('used','prescribed'):
+            amount=row[key]
+            require(not amount or (len(amount)<=16 and re.fullmatch(r'[0-9]+(?:\.[0-9]+)?',amount)
+                                    and any(c in '123456789' for c in amount)),
+                    'Enter a positive medication quantity.')
+    return rows
+
 def save(db, a):
     v = {k:str(a.get(k,'')).strip() for k in fields}
     # Keep structured choices separate from free text and the workbook's column order.
@@ -96,6 +118,7 @@ def save(db, a):
     before=None
     if a.get('id'):
         old = next(x for x in visits if x['id']==a['id'])
+        v['medications']=medication_entries(a,old)
         others=[x for x in visits if x is not old and x['episode']==old['episode']]
         if old['date']!=v['date']:
             require(all(v['date']>=x['date'] for x in others if not x['follow']) if old['follow'] else all(v['date']<=x['date'] for x in others),'Check the dates of the initial visit and follow-ups.')
@@ -104,6 +127,7 @@ def save(db, a):
         old.update(v)
         v=old
     else:
+        v['medications']=medication_entries(a,{})
         v.update(id=uid(), follow=bool(a.get('parent')))
         if v['follow']:
             parent = next(x for x in visits if x['id']==a['parent'])

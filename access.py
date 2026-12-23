@@ -257,6 +257,13 @@ def explanation(data,changed):
     labels=dict.fromkeys(item['field'] for item in changed)
     return dict(reason=' '.join(reason.split()),fields=', '.join(labels) or 'No field values changed',changes=changed)
 
+def medication_text(rows):
+    lines=[]
+    for r in rows:
+        amounts=[key.title()+': '+r[key]+' '+r['unit'] for key in ('used','prescribed') if r[key]]
+        lines.append(r['name']+' — '+' · '.join(amounts))
+    return '\n'.join(lines)
+
 def visit_edit(data,previous,patient,old,new,attached):
     changed=[]
     if previous:
@@ -274,6 +281,9 @@ def visit_edit(data,previous,patient,old,new,attached):
                 if key=='followDate' and bool(old.get(key))!=bool(new.get(key)):
                     changed.append(change('Follow-up required','Yes' if old.get(key) else 'No','Yes' if new.get(key) else 'No'))
                 changed.append(change(FIELD_NAMES[key],old.get(key) or '',new.get(key) or ''))
+        if old.get('medications',[])!=new.get('medications',[]):
+            changed.append(change('Medications',medication_text(old.get('medications',[])),
+                                  medication_text(new.get('medications',[]))))
         if attached:
             changed.append(change('Documents',str(len(old.get('documents',[]))),str(len(old.get('documents',[]))+len(attached)),'File count'))
     return explanation(data,changed) if changed or data.get('id') else {}

@@ -26,6 +26,12 @@ Choose unique PINs. Have each person use **Change PIN** privately after handover
 
 Tick any combination of **Consult**, **Medications**, **Wound care**, **IV** and **Dressings**. Use the text box for other treatments, medication details or advice, with or without ticking boxes. Existing notes and imported text remain separate from the selections. Both appear in Visit details. A new visit or follow-up starts with empty treatment fields.
 
+### Medication details
+
+Tick **Medications** to open the medication list. Select a listed medication or choose **Other (type name)** and enter its name. Enter a positive quantity in **Used**, **Prescribed**, or both, and choose or type a unit. These are separate totals, with no automatic dose calculation. Use separate rows for different units. Choose **＋ Add medication** for each additional item, then **Apply medications** and **Save visit**.
+
+Use **Edit medications** to revise entries before saving. Cancel discards changes in the pop-up. To remove the entire list, untick **Medications** and confirm. Each visit has its own list. Older records with only a medication tick and notes keep their original information. Medication changes on saved visits require an explanation and appear in the restricted audit. Custom names are saved for that visit only.
+
 ## Corrections and reasons
 
 Every role, including Manager and Admin, must enter **Reason for edit** when saving an existing visit. Describe why the change is needed in up to 500 characters. For example, “Incorrect spelling of name on the original form.” Avoid including patient details in the explanation. The same rule covers completing an incomplete record, editing a scheduled follow-up, revising confirmed lab results or an existing report order, and linking patient files.
