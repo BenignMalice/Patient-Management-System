@@ -1,7 +1,7 @@
 """Shared Windows register identities. Only the clinic host reads credentials and audit records."""
 from contextlib import closing
 from datetime import datetime
-from register import fields
+from register import fields, capitalise_words
 import hashlib
 import json
 import re
@@ -48,7 +48,7 @@ def set_pin(state,user,pin):
     user.update(key=key,revision=secrets.token_hex(16))
 
 def new_user(state,data,role):
-    name=' '.join(data.get('name','').split())
+    name=capitalise_words(' '.join(data.get('name','').split()))
     require(0<len(name)<=60 and name.isprintable(),'Enter a display name up to 60 characters.')
     require(not any(u['name'].casefold()==name.casefold() for u in state['users']),'Choose a unique display name.')
     user=dict(id=secrets.token_hex(16),name=name,role=role,active=True)

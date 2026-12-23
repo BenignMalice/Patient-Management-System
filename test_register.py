@@ -56,10 +56,23 @@ class RegisterTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.add(company='   ')
 
+    def test_entry_formatting(self):
+        visit=self.add(firstName='éva-marie',lastName="o’neill McDonald",company='north MSS services',
+                       email='Eva+Work@EXAMPLE.org',complaint='left arm')
+        patient=self.db['patients'][visit['pid']]
+        self.assertEqual(patient['name'],'Éva-Marie O’Neill McDonald')
+        self.assertEqual(patient['email'],'eva+work@example.org')
+        self.assertEqual(visit['company'],'North MSS Services')
+        self.assertEqual(visit['complaint'],'left arm')
+        patient.update(name='Éva-Marie de Silva',lastName='de Silva',email='Legacy@Example.org')
+        self.add(pid=visit['pid'],firstName='Éva-Marie',lastName='de Silva',email=patient['email'])
+        saved=self.db['patients'][visit['pid']]
+        self.assertEqual((saved['name'],saved['email']),('Éva-Marie de Silva','Legacy@Example.org'))
+
     def test_separate_names(self):
         v=self.add(firstName=' Mary Anne ',lastName=' de Silva ')
         p=self.db['patients'][v['pid']]
-        self.assertEqual((p['firstName'],p['lastName'],p['name']),('Mary Anne','de Silva','Mary Anne de Silva'))
+        self.assertEqual((p['firstName'],p['lastName'],p['name']),('Mary Anne','De Silva','Mary Anne De Silva'))
         self.add(pid=v['pid'],id=v['id'],firstName='Kim',lastName='')
         self.assertEqual(self.db['patients'][v['pid']]['name'],'Kim')
         with self.assertRaises(ValueError):

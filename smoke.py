@@ -48,8 +48,10 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     click('Companies')
     assert p.locator('.directory details').count()==3
     click('Patient register')
-    visit('Mohammed')
-    fill('email','test@example.org')
+    visit('mohammed')
+    fill('email','Test@EXAMPLE.org')
+    assert p.input_value('[name=firstName]')=='Mohammed'
+    assert p.input_value('[name=email]')=='test@example.org'
     fill('phone','+44 0123')
     upload_section('ROMIF')
     upload_section('laboratory results')

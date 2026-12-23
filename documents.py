@@ -98,7 +98,7 @@ def safe_part(text):
 
 
 def mail_selection(con,db,request,crypt):
-    recipient=request.get('recipient','').strip()
+    recipient=request.get('recipient','').strip().lower()
     require(re.fullmatch(r"[A-Za-z0-9_.+%-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+",recipient),
             'Enter one manager email address.')
     ids=request.get('ids',[])

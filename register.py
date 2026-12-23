@@ -59,6 +59,10 @@ def medication_entries(data,old):
 def company_key(value):
     return ' '.join(value.split()).casefold()
 
+def capitalise_words(value):
+    # Preserve existing capitals in names such as McDonald and company acronyms.
+    return re.sub(r"(^|[\s'’\-])[^\W\d_]",lambda m:m.group().upper(),value)
+
 def company_names(db):
     names={}
     for name in [*db.get('companies',['SLS','DOS','CTG']),*(v['company'] for v in db['visits'])]:
@@ -72,7 +76,10 @@ def company_edit(db,data):
         value=obj.get(key,'')
         require(isinstance(value,str) and len(value)<=limit,'Check the length of '+key+'.')
         value=value.strip()
+        if key in ('fullName','title') or (key=='name' and obj is not data):
+            value=capitalise_words(value)
         if key=='email':
+            value=value.lower()
             require(not value or re.fullmatch(r'[^@\s;,]+@[^@\s;,]+',value),'Check the email address.')
         return value
 
@@ -88,6 +95,8 @@ def company_edit(db,data):
     name=current
     if op in ('create','edit'):
         name=' '.join(text(data,'name',1000).split())
+        if name!=current:
+            name=capitalise_words(name)
         require(name and name.isprintable(),'Enter a company name.')
         require(not used or current==name,'Keep the register name for companies with visits. Edit the full name instead.')
         require(names.get(company_key(name)) in (None,current),'That company already exists. Check archived companies too.')
@@ -132,18 +141,23 @@ def save(db, a):
         selected=set(choices.split('; ')) if choices else set()
         require(selected.issubset(treatment_options),'Check treatment selections.')
         v['treatmentChoices']='; '.join(option for option in treatment_options if option in selected)
+    previous=db['patients'].get(a.get('pid'),{})
     if 'firstName' in a or 'lastName' in a:
         first=a.get('firstName','').strip()
         last=a.get('lastName','').strip()
         require(first,'Enter a first name.')
-        name=' '.join(filter(None,(first,last)))
     else:
-        name=a['name'].strip()
-        first,_,last=name.partition(' ')
+        first,_,last=a['name'].strip().partition(' ')
+    old_first,_,old_last=previous.get('name','').partition(' ')
+    if first!=previous.get('firstName',old_first):
+        first=capitalise_words(first)
+    if last!=previous.get('lastName',old_last):
+        last=capitalise_words(last)
+    name=' '.join(filter(None,(first,last)))
     require(name and v['company'] and v['complaint'], 'Enter name, company and complaint.')
     companies=company_names(db)
     key=company_key(v['company'])
-    label=' '.join(v['company'].split())
+    label=capitalise_words(' '.join(v['company'].split()))
     require(key in companies or (len(label)<=1000 and label.isprintable()),'Check the company name.')
     v['company']=companies.setdefault(key,label.upper() if label.upper() in ('SLS','DOS','CTG') else label)
     if db.get('companyProfiles',{}).get(v['company'],{}).get('archived'):
@@ -159,7 +173,6 @@ def save(db, a):
         require(pid in db['patients'], 'Unknown patient.')
     patient = dict(db['patients'].get(pid,{}),name=name, firstName=first, lastName=last, country=a['country'].strip())
     visits = [x for x in db['visits'] if x['pid']==pid]
-    previous=db['patients'].get(pid,{})
     dob=a.get('dob',previous.get('dob','')).strip()
     if dob:
         born=dt.date.fromisoformat(dob)
@@ -172,6 +185,8 @@ def save(db, a):
     if not gender and previous.get('gender') not in (None,'Male','Female'):
         gender=previous['gender']
     email=a.get('email',previous.get('email','')).strip()
+    if email!=previous.get('email'):
+        email=email.lower()
     phone=a.get('phone',previous.get('phone','')).strip()
     require(not email or re.fullmatch(r'[^@\s]+@[^@\s]+',email),'Enter a valid patient email address.')
     patient.update(dob=dob,gender=gender,email=email,phone=phone)

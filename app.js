@@ -1,4 +1,25 @@
 'use strict'
+
+// Format typed or pasted values before validation, duplicate checks and visit previews.
+function formatEntry(event){
+  const input=event.target
+  if(event.isComposing||!(input instanceof HTMLInputElement)||input.readOnly)return
+  const email=input.type==='email'
+  if(!email&&!input.matches('#staffName,[name=firstName],[name=lastName],[name=country],[name=consultant],[name=nurse],[name=company],[data-company-key=name],[data-company-key=fullName],[data-company-key=title]'))return
+  const original=input.value
+  let value=email?original.toLowerCase():original.replace(/(^|[\s'’\-])\p{L}/gu,s=>s.toUpperCase())
+  if(input.name==='company'||(input.dataset.companyKey==='name'&&!input.closest('fieldset'))){
+    const code=value.trim().toUpperCase()
+    if(['SLS','DOS','CTG'].includes(code))value=value.replace(/\S+/,code)
+  }
+  if(original===value)return
+  const start=input.selectionStart,end=input.selectionEnd
+  input.value=value
+  if(start!==null)input.setSelectionRange(start,end)
+}
+document.addEventListener('input',formatEntry,true)
+document.addEventListener('change',formatEntry,true)
+
 const $=s=>document.querySelector(s), main=$('main'), dialog=$('dialog')
 let token=location.hash.slice(1), db, patient, edit, parent, timer, section='Overview', filters={}
 history.replaceState(null,'','/')
