@@ -944,7 +944,7 @@ function userManual(selected='',opened=[]){
     ['Laboratory and radiology','Select the tests performed or mark None when no tests were done. For radiology, select X-ray or ultrasound before choosing the area.','Upload lab results in the laboratory section. Compare extracted values and units against the original, correct any errors and confirm. Put repeat reports from the same day in order.'],
     ['Upload and send documents','Check the company requirements above. Open the correct visit, choose Add document and select the document type and file. Check that every page is legible and belongs to the patient.','Select the files for the manager. Check the recipient and ROMIF before sending. If the app warns that ROMIF is missing, verify whether you may proceed. Check the Outlook draft before sending. The manual does not send files automatically.'],
     ['Correct a saved record','Open the visit, choose Edit and enter the correction. Explain the reason before saving. The audit records who made the change and the original and revised values.','Check incomplete records on the main page. Use the link to open the visit and fill in the missing details.'],
-    ['Daily SITREP and statistics','Open the daily SITREP on the register. Check medical and dental totals and follow-ups. Enter the morning and evening fridge and logger temperatures for medication and bloods. Review the email before sending.','Use the report archive for earlier days. Open Statistics to filter activity by date or company and compare months.','In Statistics, open Symptoms or Diagnoses. Choose a term to review monthly visits and recorded medication quantities. Each visit counts once per term. Avoid adding totals across terms or combining prescribed and used amounts. Check unmatched visits and stock on hand before ordering.'],
+    ['Daily SITREP and statistics','Open the daily SITREP on the register. Check medical and dental totals and follow-ups. Enter the morning and evening fridge and logger temperatures for medication and bloods. Review the email before sending.','Use the report archive for earlier days. Open Statistics to filter activity by date or company and compare months.','In Statistics, open Symptoms or Diagnoses. Choose a term to review monthly visits and recorded medication quantities. Each visit counts once per term. Avoid adding totals across terms or combining prescribed and used amounts. Check unmatched visits and stock on hand before ordering.','For stock planning, choose Statistics → Medications. Select a date range or the last 3, 6 or 12 complete months. Search by medicine or unit and open a row for monthly quantities and totals. Each average includes months without recorded quantities. Check for gaps in coverage and keep used and prescribed amounts separate.'],
     ['Company records and staff access','Use Companies to find patients by employer. Managers and admins can open company details, maintain contacts, archive or restore companies and delete unused companies. Anyone can edit the document requirements above.','Use your own PIN. Choose Switch staff when handing over the PC or Lock when stepping away. Managers and admins can review activity in the audit.']
   ]
   const management=canManageCompanies()?[
@@ -1731,33 +1731,123 @@ function visitTermReader(symptom){
     return found
   }
 }
-// Quantity inputs allow up to 16 characters. Use exact decimal sums, grouped by unit.
-function medicationSummary(visits){
+// Use fixed point arithmetic for quantities and round averages only for display.
+const medicationScale=10n**16n
+function medicationQuantity(value){
+  const [whole,frac='']=(value||'0').split('.')
+  return BigInt(whole)*medicationScale+BigInt(frac.padEnd(16,'0'))
+}
+function displayQuantity(n){
+  const decimals=String(n%medicationScale).padStart(16,'0').replace(/0+$/,'')
+  return String(n/medicationScale)+(decimals?'.'+decimals:'')
+}
+function monthlyAverage(n,count){
+  const divisor=medicationScale*BigInt(count)
+  const hundredths=(n*100n+divisor/2n)/divisor
+  if(n&&!hundredths)return '<0.01'
+  return String(hundredths/100n)+'.'+String(hundredths%100n).padStart(2,'0')
+}
+function medicationTotals(visits){
   const totals=new Map()
   let recorded=0
-  const scale=10n**16n
-  function quantity(value){
-    const [whole,frac='']=(value||'0').split('.')
-    return BigInt(whole)*scale+BigInt(frac.padEnd(16,'0'))
-  }
-  function display(n){
-    if(!n)return '—'
-    const decimals=String(n%scale).padStart(16,'0').replace(/0+$/,'')
-    return String(n/scale)+(decimals?'.'+decimals:'')
-  }
   for(const visit of visits){
-    if(visit.medications?.length)recorded++
-    for(const row of visit.medications||[]){
+    if(!visit.medications?.length)continue
+    recorded++
+    const month=visit.date.slice(0,7)
+    for(const row of visit.medications){
       const key=JSON.stringify([termKey(row.name),row.unit])
-      if(!totals.has(key))totals.set(key,{name:row.name,unit:row.unit,used:0n,prescribed:0n})
+      if(!totals.has(key))totals.set(key,{name:row.name,unit:row.unit,used:0n,prescribed:0n,months:new Map()})
       const total=totals.get(key)
-      total.used+=quantity(row.used)
-      total.prescribed+=quantity(row.prescribed)
+      if(!total.months.has(month))total.months.set(month,{used:0n,prescribed:0n})
+      const amounts=total.months.get(month)
+      for(const k of ['used','prescribed']){
+        const quantity=medicationQuantity(row[k])
+        total[k]+=quantity
+        amounts[k]+=quantity
+      }
     }
   }
   const rows=[...totals.values()].sort((a,b)=>a.name.localeCompare(b.name)||a.unit.localeCompare(b.unit))
+  return {rows,recorded}
+}
+function medicationSummary(visits){
+  const {rows,recorded}=medicationTotals(visits)
+  const display=n=>n?displayQuantity(n):'—'
   return '<h3>Medication quantities</h3><p>'+recorded+' of '+visits.length+' visits have medication entries. Quantities cover the whole visit. A medicine may relate to a different condition. Used and prescribed amounts can overlap.</p>'+
     (rows.length?'<div class="term-scroll">'+table(['Medication','Unit','Used','Prescribed'],rows.map(r=>[esc(r.name),esc(r.unit),display(r.used),display(r.prescribed)]))+'</div>':'<p>No structured medication quantities recorded.</p>')
+}
+function medicationPeriod(visits,from,to){
+  const dates=visits.filter(v=>v.medications?.length).map(v=>v.date).sort()
+  if(!dates.length)return []
+  const first=(from||dates[0]).slice(0,7),last=(to||dates.at(-1)).slice(0,7)
+  const [y,m]=first.split('-').map(Number),[endYear,endMonth]=last.split('-').map(Number)
+  const count=(endYear-y)*12+endMonth-m+1
+  return Array.from({length:count},(_,i)=>{
+    const offset=m-1+i
+    return String(y+Math.floor(offset/12)).padStart(4,'0')+'-'+String(offset%12+1).padStart(2,'0')
+  })
+}
+function medicationStatistics(visits){
+  const {from,to}=filters
+  const controls='<div class="actions"><strong>Last complete months</strong>'+[3,6,12].map(n=>
+    '<button type="button" data-period="'+n+'">'+n+' months</button>').join('')+'</div>'
+  $('#metrics').innerHTML='<section id="medStats"><h2>Medication usage</h2>'+controls+'<div id="medReport"></div></section>'
+  for(const button of main.querySelectorAll('#medStats [data-period]'))button.onclick=()=>{
+    const now=today().slice(0,7)
+    let start=now
+    for(let i=0;i<Number(button.dataset.period);i++)start=previousMonth(start)
+    filters.from=start+'-01'
+    filters.to=new Date(Date.parse(now+'-01T00:00:00Z')-86400000).toISOString().slice(0,10)
+    stats()
+  }
+  const report=$('#medReport')
+  if(from&&to&&from>to){
+    report.textContent='Choose a start date on or before the end date.'
+    return
+  }
+  const {rows,recorded}=medicationTotals(visits)
+  if(!rows.length){
+    report.innerHTML='<p>No medication quantities recorded for these filters. Only entries saved through Medications are included.</p>'
+    return
+  }
+  const months=medicationPeriod(visits,from,to)
+  const last=months.at(-1),current=today().slice(0,7)
+  const partial=month=>month>=current||(from&&month===months[0]&&!from.endsWith('-01'))||
+    (to&&month===last&&new Date(Date.parse(to+'T00:00:00Z')+86400000).getUTCDate()!==1)
+  const range=monthName(months[0])+(months.length>1?' – '+monthName(last):'')
+  report.innerHTML='<h3>'+esc(range)+'</h3><p>'+recorded+' of '+visits.length+' filtered visits have medication quantities. Averages divide each total by <b>'+
+    months.length+(months.length===1?' calendar month':' calendar months')+'</b>, including months with zero recorded quantity. Blank date limits use the first or last matching medication entry.</p>'+
+    (months.some(partial)?'<p class="coverage">This range includes partial or unfinished months. Each counts as one month. Use a complete-month shortcut for ordering.</p>':'')+
+    '<p>Used and prescribed amounts may overlap. Review each unit separately. Zero means no recorded amount. Check for missing records before ordering.</p>'+
+    '<label>Find a medication<input type="search" id="medFilter" placeholder="Medication or unit" autocomplete="off"></label>'+
+    '<p id="noMedMatch" hidden>No matching medications.</p><div id="medRowsReport"></div>'
+  const container=$('#medRowsReport')
+  function render(){
+    const q=termKey($('#medFilter').value)
+    const found=rows.filter(r=>termKey(r.name+' '+r.unit).includes(q))
+    $('#noMedMatch').hidden=!!found.length
+    container.innerHTML=found.map((r,i)=>'<details class="med-record" '+(i===0?'open':'')+'><summary>'+
+      '<span>'+esc(r.name)+' '+tag(r.unit)+'</span><span class="med-averages"><span>Used / month <b>'+esc(monthlyAverage(r.used,months.length))+
+      '</b></span><span>Prescribed / month <b>'+esc(monthlyAverage(r.prescribed,months.length))+'</b></span></span></summary>'+
+      '<div class="term-scroll"></div></details>').join('')
+    container.querySelectorAll('details').forEach((el,i)=>{
+      const row=found[i],area=el.querySelector('.term-scroll')
+      function populate(){
+        if(!el.open||area.firstChild)return
+        const values=months.slice().reverse().map(month=>{
+          const amount=row.months.get(month)
+          return [esc(monthName(month))+(partial(month)?' *':''),displayQuantity(amount?.used||0n),displayQuantity(amount?.prescribed||0n)]
+        })
+        values.push(['<strong>Total</strong>',displayQuantity(row.used),displayQuantity(row.prescribed)])
+        area.innerHTML=table(['Month','Used','Prescribed'],values)+(months.some(partial)?'<small>* Partial or unfinished month</small>':'')
+      }
+      el.ontoggle=populate
+      populate()
+    })
+  }
+  $('#medFilter').onchange=e=>e.stopPropagation()
+  $('#medFilter').oninput=render
+  render()
 }
 function clinicalStatistics(visits){
   const symptom=section==='Symptoms',read=visitTermReader(symptom)
@@ -1810,13 +1900,14 @@ function clinicalStatistics(visits){
 function stats(){
   const controls=['from','to','company','kind','country','consultant','nurse','priority']
   if(section==='Monthly comparison'||section==='Yearly & custom')controls.splice(0,2)
-  page(head('Statistics',btn('clear','Clear filters'))+'<section>'+grid(...controls.map(k=>field(k,filters[k],['from','to'].includes(k)?null:unique(db.visits.map(v=>k==='country'?db.patients[v.pid].country:v[k])),['from','to'].includes(k)?'date':'select',false,labels[k]||({from:'From',to:'Through'})[k])))+'</section><div class="row"><div class="actions">'+['Overview','Symptoms','Diagnoses','Monthly comparison','Yearly & custom','Dental','Laboratory','Radiology'].map(s=>btn('tab',s,s,section===s?'primary':'')).join('')+'</div></div><div id="metrics"></div>','stats')
+  page(head('Statistics',btn('clear','Clear filters'))+'<section>'+grid(...controls.map(k=>field(k,filters[k],['from','to'].includes(k)?null:unique(db.visits.map(v=>k==='country'?db.patients[v.pid].country:v[k])),['from','to'].includes(k)?'date':'select',false,labels[k]||({from:'From',to:'Through'})[k])))+'</section><div class="row"><div class="actions">'+['Overview','Symptoms','Diagnoses','Medications','Monthly comparison','Yearly & custom','Dental','Laboratory','Radiology'].map(s=>btn('tab',s,s,section===s?'primary':'')).join('')+'</div></div><div id="metrics"></div>','stats')
   main.onchange=e=>{if($('#metrics')){filters[e.target.name]=e.target.value;metrics()}}
   metrics()
 }
 function metrics(){
   if(section==='Monthly comparison'||section==='Yearly & custom')return monthComparison()
   let vs=db.visits.filter(v=>Object.entries(filters).every(([k,x])=>!x||(k==='from'?v.date>=x:k==='to'?v.date<=x:k==='country'?db.patients[v.pid].country===x:v[k]===x)))
+  if(section==='Medications')return medicationStatistics(vs)
   if(section==='Symptoms'||section==='Diagnoses')return clinicalStatistics(vs)
   const key={Laboratory:'lab',Radiology:'imaging'}[section]
   if(key)vs=vs.filter(v=>examDone(v[key]))
@@ -2006,7 +2097,7 @@ async function liveRequest(action){
 }
 function repaint(){
   const y=scrollY
-  const filter=$('#topicSearch')||$('#companyFilter')||$('#search')||$('#reportSearch')
+  const filter=$('#medFilter')||$('#topicSearch')||$('#companyFilter')||$('#search')||$('#reportSearch')
   const q=filter?.value
   const date=$('#reportDate')?.value
   if($('#daily'))home()

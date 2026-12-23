@@ -98,6 +98,14 @@ In **Differential diagnosis**, search by name or ICD-10 code. Select the name al
 
 Type one diagnosis per line. A checked **Remember** entry becomes searchable by all staff when the visit saves, including on a paired PC. Untick visit-specific wording and keep patient details in **Additional comments**. Existing visits and imports are not mined for suggestions. The shared list retains previously saved terms if a visit is later edited. In the phone demo, custom terms last for the demo tab session.
 
+### Monthly medication quantities
+
+Open **Statistics → Medications** and search by medicine or unit. Each medicine and unit has separate monthly averages for quantities used and prescribed. Expand the row to see each month and the period totals. Only structured medication entries count. The date, company and other Statistics filters apply.
+
+For ordering, choose the last **3**, **6** or **12** complete calendar months. These shortcuts keep the other filters. With blank date limits, the range starts and ends in the months of the first and last matching medication entries. The same months apply to every medicine in the report.
+
+Each average divides the corresponding total by the number of calendar months in the range and rounds to two decimal places. A month with no recorded amount counts as zero. A partial month counts as one month and is marked with an asterisk. For example, 30 tablets used in January, none in February and 15 in March give an average of 15 tablets used per month. Confirm the records cover all months and check available stock before ordering. Prescribed quantities may include items already counted as used.
+
 ### Statistics for medication planning
 
 Open **Statistics → Symptoms** or **Statistics → Diagnoses**. Set the date range, company or other filters. Each term counts once per visit. A visit with multiple terms appears in several rows. Review the unmatched count before comparing periods. This includes missing data and older records without a recognised match.

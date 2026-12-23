@@ -286,6 +286,24 @@ with ExitStack() as stack:
     assert 'Visit specific text' not in b.inner_text('#metrics')
     click(b,'Acute nasopharyngitis')
     assert 'Paracetamol' in b.inner_text('#termDetail')
+    click(b,'Medications')
+    assert 'Paracetamol' in b.inner_text('#medReport')
+    assert b.locator('.med-averages b').all_inner_texts()==['2.00','8.00']
+    start=b.evaluate("previousMonth(previousMonth(today().slice(0,7)))+'-01'")
+    b.get_by_label('From (DD/MM/YYYY)',exact=True).fill('/'.join(start.split('-')[::-1]))
+    b.keyboard.press('Tab')
+    assert b.locator('.med-averages b').all_inner_texts()==['0.67','2.67']
+    months=b.locator('.med-record tbody tr')
+    assert months.count()==4
+    assert months.nth(1).locator('td').all_inner_texts()[1:]==['0','0']
+    assert months.last.locator('td').all_inner_texts()==['Total','2','8']
+    b.fill('#medFilter','missing')
+    assert b.is_visible('#noMedMatch')
+    b.fill('#medFilter','para')
+    assert months.count()==4
+    click(b,'3 months')
+    assert 'No medication quantities' in b.inner_text('#medReport')
+    assert b.input_value('[name=company]')=='Example Office'
     click(b,'Patient register')
     click(b,'＋ New patient')
     b.fill('#symptomSearch','dry mo')

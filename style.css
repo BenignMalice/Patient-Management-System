@@ -395,3 +395,15 @@ dialog:has(.lab-review){width:min(1210px,96%)}
 .term-report .bar{margin:4px 0;height:4px}
 .term-report p{line-height:1.5}
 #termDetail{scroll-margin:12px}
+
+#medReport p{line-height:1.5}
+#medRowsReport{margin-top:16px}
+.med-record{border:1px solid #d8e4e7;border-radius:10px;margin-bottom:10px;overflow:hidden}
+.med-record summary{cursor:pointer;padding:14px 16px;color:#145c55;background:#f4faf9;overflow-wrap:anywhere;font-weight:650}
+.med-record[open] summary{background:#e5f5f1}
+.med-averages{display:flex;flex-wrap:wrap;gap:8px 24px;font-size:14px;color:#465966;margin-top:8px;font-weight:400}
+.med-averages b{color:#103d49;font-size:16px}
+.med-record .term-scroll{padding:0 14px;margin:6px 0 12px}
+.med-record td:not(:first-child),.med-record th:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
+.med-record tr:last-child td{font-weight:650}
+.med-record td:first-child,.med-record th{white-space:normal}
