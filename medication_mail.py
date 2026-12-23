@@ -24,7 +24,7 @@ def complete(person, visit):
 def message(person,visit):
     date=datetime.date.fromisoformat(visit['date']).strftime('%d/%m/%Y')
     name=' '.join(person['name'].split())
-    subject=f"Medication summary - {name} - {person['patientNumber']} - {date}"
+    subject=f"Medication summary - {name} - {visit['number']} - {date}"
     lines=['Patient: '+name,'Patient number: '+person['patientNumber'],
            'MSS number: '+visit['number'],'Visit date: '+date,'','Medications used or prescribed']
     for index,item in enumerate(visit['medications'],1):

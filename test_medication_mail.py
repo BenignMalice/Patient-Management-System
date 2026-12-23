@@ -39,7 +39,7 @@ class MedicationMail(TestCase):
         self.send.assert_called_once()
         msg=self.send.call_args.args[0]
         self.assertEqual(msg['recipient'],'dms.mia.somalia@mssteam.net')
-        self.assertEqual(msg['subject'],'Medication summary - Synthetic Example - PAT-000001 - 22/12/2026')
+        self.assertEqual(msg['subject'],'Medication summary - Synthetic Example - MSS20261222.01R - 22/12/2026')
         for value in ('Synthetic Example','PAT-000001','MSS20261222.01R','22/12/2026','Paracetamol',
                       'Used: 1 tablets','Prescribed: 5 tablets','Unlisted example','Prescribed: 2.5 mL'):
             self.assertIn(value,msg['body'])
