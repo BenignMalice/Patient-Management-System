@@ -92,7 +92,106 @@ function modal(html){
   dialog.innerHTML=html+'<p role="alert"></p>'
   if(!dialog.open)dialog.showModal()
 }
-function page(html,tab='home'){
+// Keep navigation in this staff session only. Rebuild from current data on return.
+const backStack=[]
+let currentRoute='',goingBack=false
+function rememberPage(route){
+  const state={route,y:scrollY,label:route.startsWith('patient:')?'Patient record':main.querySelector('h1')?.textContent||'Previous page'}
+  const value=id=>document.getElementById(id)?.value||''
+  if(route==='day'){
+    state.day=$('#dayRegister').dataset.day
+    state.label='Daily register · '+displayDate(state.day)
+  }else if(route==='home'){
+    state.search=value('search')
+    state.gaps=value('gapFilter')
+    state.expanded=$('#incomplete')?.open
+  }else if(route==='companies'){
+    state.query=value('companyFilter')
+    state.mode=value('companyStatus')
+    state.opened=Array.from(main.querySelectorAll('.directory details[open] summary'),s=>s.firstChild.textContent)
+  }else if(route==='calendar'){
+    state.month=calendarMonth
+    state.day=selectedDay
+  }else if(route==='clients'){
+    Object.assign(state,$('#clientReports').dataset)
+  }else if(route==='manual'){
+    state.company=value('guideCompany')
+    state.opened=Array.from(main.querySelectorAll('#manualTopics details')).flatMap((el,i)=>el.open?[i]:[])
+  }else if(route==='archive'){
+    state.date=value('reportDate')
+    state.search=value('reportSearch')
+  }else if(route==='stats'){
+    state.section=section
+    state.filters={...filters}
+  }
+  const grid=main.querySelector('.day-scroll,.gap-list,.client-scroll')
+  if(grid)state.position={left:grid.scrollLeft,top:grid.scrollTop}
+  return state
+}
+function goBack(){
+  const state=backStack.pop()
+  if(!state)return home()
+  function restoreInput(id,value){
+    const el=document.getElementById(id)
+    if(!el||!value)return
+    el.value=value
+    el.dispatchEvent(new Event('input'))
+  }
+  goingBack=true
+  try{
+    switch(state.route){
+      case 'day':dayRegister(state.day,state.position);break
+      case 'companies':
+        companyDirectory('',state.mode,state.query)
+        for(const el of main.querySelectorAll('.directory details summary')){
+          if(state.opened.includes(el.firstChild.textContent)){
+            el.parentElement.open=true
+            el.parentElement.ontoggle()
+          }
+        }
+        break
+      case 'calendar':
+        calendarMonth=state.month
+        selectedDay=state.day
+        plannedCalendar()
+        break
+      case 'clients':clientReports(state.client,state.month);break
+      case 'manual':userManual(state.company,state.opened);break
+      case 'stats':section=state.section;filters=state.filters;stats();break
+      case 'archive':
+        reportArchive()
+        restoreInput('reportDate',state.date)
+        restoreInput('reportSearch',state.search)
+        $('#reportDate').onchange()
+        break
+      default:{
+        const pid=state.route.startsWith('patient:')&&state.route.slice(8)
+        if(pid&&db.patients[pid])historyPage(pid)
+        else{
+          home()
+          restoreInput('search',state.search)
+          if(state.expanded&&$('#incomplete'))$('#incomplete').open=true
+          restoreInput('gapFilter',state.gaps)
+        }
+      }
+    }
+    if(state.position)main.querySelector('.client-scroll,.gap-list')?.scrollTo(state.position)
+    scrollTo(0,state.y)
+  }finally{goingBack=false}
+}
+function page(html,tab='home',route=tab){
+  // A discarded or submitted visit form must never reappear via Back.
+  if(!goingBack&&currentRoute&&currentRoute!==route){
+    if(currentRoute==='form'){
+      if(backStack.at(-1)?.route===route)backStack.pop()
+    }else{
+      backStack.push(rememberPage(currentRoute))
+      if(backStack.length>40)backStack.shift()
+    }
+  }
+  currentRoute=route
+  const previous=backStack.at(-1)
+  if(previous)html='<div class="page-return">'+btn('back','‹ Back','','back-button')+'<span>'+esc(previous.label)+'</span></div>'+html
   dialog.close()
   main.innerHTML=(db?.practice?'<p>'+tag('PRACTICE • Use fictional data only',true)+'</p>':'')+html
   dateControls()
@@ -223,9 +322,9 @@ function reportCard(day,archive=false){
 }
 function reportArchive(){
   const days=dailyReports()
-  page(btn('home','‹ Patient register','','link')+head('SITREP archive')+
+  page(head('SITREP archive')+
     '<section>'+grid('<label>Report date<input type="date" id="reportDate"></label>','<label>Search reports<input type="search" id="reportSearch" placeholder="Problem, company, country or date"></label>')+
-    '<div class="actions">'+btn('resetReports','Clear filters','','link')+'</div><p id="reportCount"></p><div id="reportList"></div></section>','home')
+    '<div class="actions">'+btn('resetReports','Clear filters','','link')+'</div><p id="reportCount"></p><div id="reportList"></div></section>','home','archive')
   function filter(){
     const q=$('#reportSearch').value.trim().toLowerCase(),day=$('#reportDate').value
     const dates=Object.keys(days).sort().reverse().filter(d=>(!day||d===day)&&(!q||displayDate(d).includes(q)||d.includes(q)||days[d].some(r=>
@@ -424,7 +523,7 @@ function dayRegister(day=today(),restore=null){
   const headings=dayColumns.map(([label],i)=>'<th scope="col"'+(i===4?' class="day-name"':'')+'>'+esc(label)+'</th>').join('')
   const widths=dayColumns.map(([,width],i)=>'<col style="width:'+(i===4?'var(--name-width)':width+'px')+'">').join('')
   const jumps=[['MSS & times',0],['Names',4],['Clinical notes',11],['Tests',14],['Staff',16],['Disposition',18],['Documents',22]]
-  page('<div id="dayRegister" data-day="'+esc(day)+'">'+btn('home','‹ Patient register','','link')+
+  page('<div id="dayRegister" data-day="'+esc(day)+'">'+
     '<div class="row"><h1>Daily register</h1><strong>'+total+'</strong></div>'+
     '<div class="day-controls">'+btn('dayList','‹ Previous day',offset(-1))+
     '<label>Register date<input type="date" id="dayDate" min="0001-01-01" max="9999-12-31" value="'+esc(day)+'"></label>'+
@@ -436,7 +535,7 @@ function dayRegister(day=today(),restore=null){
     '</tr></thead><tbody>'+visits.map(dayRow).join('')+'</tbody></table></div>'+
     '<p class="day-hint">Scroll across for more columns. Select a name to open the visit or a document link to view the file.</p>':
     '<section><h2>No visits recorded on '+displayDate(day)+'</h2>'+
-    (latest?btn('dayList','View latest visits · '+displayDate(latest),latest,'link'):'')+'</section>')+'</div>')
+    (latest?btn('dayList','View latest visits · '+displayDate(latest),latest,'link'):'')+'</section>')+'</div>','home','day')
   if(!restore?.refresh)noteView('Viewed daily register',displayDate(day))
   const picker=$('#dayDate')
   picker.onchange=()=>{
@@ -460,13 +559,7 @@ function dayRegister(day=today(),restore=null){
 function openDayVisit(id){
   const visit=db.visits.find(v=>v.id===id)
   if(!visit)return
-  const box=$('.day-scroll')
-  const position={left:box.scrollLeft,top:box.scrollTop}
   historyPage(visit.pid)
-  const back=main.querySelector('[data-act=home]')
-  back.removeAttribute('data-act')
-  back.textContent='‹ Daily register · '+displayDate(visit.date)
-  back.onclick=()=>dayRegister(visit.date,position)
   document.getElementById('visit-'+id)?.scrollIntoView({block:'nearest'})
 }
 
@@ -1161,7 +1254,7 @@ function visitDetails(v,identity){
     v.treatment&&field('treatment',v.treatment,'Notes')].filter(Boolean).join('')||field('treatment',v.treatment,'Notes')
   const patientInfo=field('firstName',identity.firstName)+field('lastName',identity.lastName)+field('country',identity.country)+
     field('company',companyLabel(v.company))+((v.employee||isSLS(v.company))?field('employee'):'')
-  return '<details class="visit-details"><summary>Visit details</summary><div class="visit-grid"><div>'+
+  return '<details class="visit-details" open><summary>Visit details</summary><div class="visit-grid"><div>'+
     group('Treatment & advice','M5 6h14a2 2 0 0 1 2 2v11H3V8a2 2 0 0 1 2-2ZM9 6V3h6v3M9 13h6M12 10v6',treatments,'visit-care')+
     group('Investigations','M9 3h6M10 3v7L4 20q-.5 1 1 1h14q1.5 0 1-1l-6-10V3M8 14h8',field('lab')+field('imaging'),'visit-pair')+
     (v.comments?'<div class="visit-comment"><span>Additional comments</span>'+esc(v.comments)+'</div>':'')+
@@ -1179,7 +1272,7 @@ function historyPage(id){
   const identity={...patientNames(p,id),country:p.country}
   const byId=new Map(vs.map(v=>[v.id,v]))
   if(db.demo)nameDemoFiles(id)
-  page(btn('home','‹ Register','','link')+head(p.name,(vs.some(v=>filesFor(v).length)?btn('emailPicker','Email documents to manager'):'')+(operator.role==='Staff'?'':btn('link','Link another file'))+btn('problem','＋ New Visit','','primary'))+
+  page(head(p.name,(vs.some(v=>filesFor(v).length)?btn('emailPicker','Email documents to manager'):'')+(operator.role==='Staff'?'':btn('link','Link another file'))+btn('problem','＋ New Visit','','primary'))+
   `<div class="actions">${tag(patientRef(p))}${p.formerNumbers?.length?'<small>Also searchable by '+esc(p.formerNumbers.join(', '))+'</small>':''}</div><p>${demographics(p)} · ${vs.length} visit${vs.length===1?'':'s'} · ${episodes} episode${episodes===1?'':'s'}</p>`+
   vs.map(v=>`<section class="visit-card" id="visit-${v.id}">${visitHeader(v)}
   ${previousVisitSummary(byId.get(v.previousVisitId||v.appointmentId))}
@@ -1188,7 +1281,7 @@ function historyPage(id){
   <div data-med-mail="${v.id}">${mailStatus(v)}</div>
   ${visitDetails(v,identity)}
   ${documentList(v)}
-  ${v.raw?'<details><summary>Excel source · '+esc(v.sheet)+' · row '+v.row+'</summary>'+v.raw.map((x,i)=>'\n'+String.fromCharCode(65+i)+' — '+esc(x)).join('')+'</details>':''}</section>`).join(''))
+  ${v.raw?'<details><summary>Excel source · '+esc(v.sheet)+' · row '+v.row+'</summary>'+v.raw.map((x,i)=>'\n'+String.fromCharCode(65+i)+' — '+esc(x)).join('')+'</details>':''}</section>`).join(''),'home','patient:'+id)
 }
 function candidates(q,action,except){
   return Object.entries(db.patients).filter(([id,p])=>id!==except&&(matches(q,p)||(except&&mine(id).some(v=>v.number.toLowerCase()===q.trim().toLowerCase())))).map(([id,p])=>{
@@ -1397,7 +1490,7 @@ function userManual(selected='',opened=[]){
       '<option value="'+esc(n)+'">'+esc(companyLabel(n))+'</option>').join('')+'</optgroup>':''
   }).join('')
   const topics=[
-    ['Find or register a patient','Open Daily register to view all visits for one date. Choose another date or use the day arrows. Select Clinical notes or Tests to jump across the sheet. Select a name to open the visit. Use Documents for all files attached to that visit, or open reports directly under Tests. Close the viewer to return to the same row. Follow-ups have their own row.','Search by name, PAT number, MSS number, company or company number. Check similar names against date of birth before creating a file.','Enter a date of birth for an exact age. If unknown, leave it blank and enter age today in whole years. The estimate increases each year on the entry anniversary. A confirmed birth date replaces the estimate.','For a new patient, choose ＋ New patient. Enter their personal details and select their company. If it is missing, choose ＋ Add new company and enter its name. Saving the visit adds it to the list. Enter the company number for SLS.'],
+    ['Find or register a patient','Open Daily register to view all visits for one date. Choose another date or use the day arrows. Select Clinical notes or Tests to jump across the sheet. Select a name to open the visit with details expanded. Use Back to return to the same day and scroll position. Use Documents for all files attached to that visit, or open reports directly under Tests. Close the viewer to return to the same row. Follow-ups have their own row.','Search by name, PAT number, MSS number, company or company number. Check similar names against date of birth before creating a file.','Enter a date of birth for an exact age. If unknown, leave it blank and enter age today in whole years. The estimate increases each year on the entry anniversary. A confirmed birth date replaces the estimate.','For a new patient, choose ＋ New patient. Enter their personal details and select their company. If it is missing, choose ＋ Add new company and enter its name. Saving the visit adds it to the list. Enter the company number for SLS.'],
     ['New visits and follow-ups','For each medication, enter the strength on the label including the unit, for example 500 mg or 250 mg/5 mL. Enter the number of tablets or volume separately. Use one row per strength.','Open the patient file. Choose New Visit for a different problem. Choose Follow up on the original visit for the same problem. The PAT number identifies the person. A follow-up keeps the original MSS number.','Record the complaint, findings and treatment. Select Medications to enter names and quantities. If another visit is needed, mark follow-up required and select a date. Open Calendar to see each planned return and the differential diagnosis from the visit that scheduled it. If no diagnosis was recorded, check the chief complaint shown below it.','From the patient file, choose Follow up on the relevant visit, or choose Record follow-up in Calendar. Under Chief complaint, check the previous date, symptoms and diagnosis. Enter the current condition and any new symptoms below, then update the assessment and treatment. Use Upload examination notes for this follow-up visit. Saving marks the linked appointment attended. If a patient misses a due appointment, choose Did not attend. Reopen corrects a mistaken absence. Reschedule moves a booking to a new date and retains any missed appointment on the original date. Enter a reason for manual changes.'],
     ['Search symptoms and diagnoses',
       'Type a symptom in Search symptoms and choose a match. Add details in Chief complaint, for example “Abdominal pain for 2 days, cramping in nature”. Select more symptoms to build a list like “Headache, fever and nausea”, or type the whole complaint yourself.',
@@ -1870,7 +1963,7 @@ function form(pid='',eid='',fid='',prefill=null){
     grid(withFiles(f('comments',null,'area'),'other'))+'</section><section><h2>Follow-up</h2>'+
     grid(field('followRequired',values.followRequired,['No','Yes'],'select',true,'Follow-up required?'),'<div id="dueEntry">'+field('followDate',values.followDate,null,'date',true,'Follow-up date')+'</div>')+
     '<p id="outlookHint">'+(db.practice?'Practice only. No Outlook appointment will be created.':'Saving adds a private all-day appointment with the patient name and MSS number to the default classic Outlook calendar. Check that the calendar is approved for patient information.')+'</p>'+'</section>'+
-    (pid?'<section id="reasonBlock">'+reasonInput('visitReason')+(eid&&!db.practice&&db.medMail?.[eid]?'<p>If you change medications after the summary is sent, the manager will receive the medication changes and this reason by email.</p>':'')+'</section>':'')+'<p id="fileCount" role="status"></p><div class="actions"><button class="primary">Save visit</button>'+btn('cancel','Cancel')+'</div></form>')
+    (pid?'<section id="reasonBlock">'+reasonInput('visitReason')+(eid&&!db.practice&&db.medMail?.[eid]?'<p>If you change medications after the summary is sent, the manager will receive the medication changes and this reason by email.</p>':'')+'</section>':'')+'<p id="fileCount" role="status"></p><div class="actions"><button class="primary">Save visit</button>'+btn('cancel','Cancel')+'</div></form>','home','form')
   if(fid&&isScheduled(src)){
     $('form').dataset.booking=src.followDate
     $('#number').insertAdjacentHTML('afterend','<p>'+tag('Saving marks the '+displayDate(src.followDate)+' appointment attended')+'</p>')
@@ -2516,6 +2609,7 @@ async function action(a,id){
       await viewDoc(fileId,visitId)
       break
     }
+    case 'back':goBack();break
     case 'home':home();break
     case 'manual':userManual();break
     case 'clients':clientReports();break
@@ -2586,7 +2680,7 @@ document.addEventListener('toggle',e=>{
 },true)
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]')
-  if(b&&$('form')&&['home','companies','clients','manual','stats','calendar','cancel','setup'].includes(b.dataset.act)&&!confirm('Leave this form and discard unsaved changes?'))return
+  if(b&&$('form')&&['back','home','companies','clients','manual','stats','calendar','cancel','setup'].includes(b.dataset.act)&&!confirm('Leave this form and discard unsaved changes?'))return
   if(b&&db){b.disabled=true;action(b.dataset.act,b.dataset.id).catch(fail).finally(()=>b.disabled=false)}
 })
 setInterval(()=>{if(token&&operator)api('ping').catch(fail)},240000)
@@ -2650,7 +2744,14 @@ function repaint(){
     $('#reportDate').value=date
     $('#reportDate').dispatchEvent(new Event('input'))
     $('#reportDate').onchange()
-  }else if(db.patients[patient])historyPage(patient)
+  }else if(db.patients[patient]){
+    const collapsed=Array.from(main.querySelectorAll('.visit-details:not([open])'),el=>el.closest('.visit-card').id)
+    historyPage(patient)
+    for(const id of collapsed){
+      const details=document.getElementById(id)?.querySelector('.visit-details')
+      if(details)details.open=false
+    }
+  }
   else home()
   if(filter&&document.getElementById(filter.id)){
     const input=document.getElementById(filter.id)

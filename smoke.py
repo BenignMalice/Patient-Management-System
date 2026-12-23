@@ -143,13 +143,16 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     click('Close')
     assert row.locator('td').nth(15).locator('button').inner_text()=='Laboratory report'
     row.locator('[data-act=dayPatient]').click()
-    click('‹ Daily register · 22/12/2026')
+    assert p.locator('.visit-details[open]').count()
+    assert '22/12/2026' in p.inner_text('.page-return')
+    click('‹ Back')
+    assert p.input_value('#dayDate')=='2026-12-22'
     assert p.locator('.day-scroll').evaluate('e=>e.scrollLeft>500')
     click('Next day ›')
     assert 'No visits recorded on 23/12/2026' in p.inner_text('main')
     click('‹ Previous day')
     assert row.is_visible()
-    click('‹ Patient register')
+    click('‹ Back')
     p.locator('#incomplete summary').click()
     assert '1 incomplete patient file' in p.inner_text('#incomplete')
     assert 'SLS company number' not in p.inner_text('#incomplete')
@@ -227,7 +230,12 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     assert p.inner_text('#results')==p.inner_text('#count')==''
     p.fill('#search','Mohammed')
     click('Mohammed Van Holt')
-    p.locator('details summary').filter(has_text='Visit details').first.click()
+    assert p.locator('.visit-details:not([open])').count()==0
+    p.locator('.visit-details summary').first.click()
+    assert p.locator('.visit-details:not([open])').count()==1
+    click('‹ Back')
+    assert p.input_value('#search')=='Mohammed'
+    click('Mohammed Van Holt')
     details=p.locator('.visit-details[open]').first
     for key,value in [('firstName','Mohammed'),('lastName','Van Holt'),('country','Kenya'),('employee','00123')]:
         assert details.locator(f'[data-visit-field={key}] dd').inner_text()==value

@@ -628,3 +628,9 @@ nav button{padding-inline:9px}
   .client-scroll table :is(td,th){position:static;white-space:pre-wrap;min-width:0;padding:6px 4px;overflow-wrap:anywhere}
   .client-scroll th{background:white;color:black;border-block:1px solid black}
 }
+
+.page-return{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;background:#f2f6f7;padding:6px 0;margin-bottom:10px}
+.page-return span{color:#476374;font-size:14px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.back-button{flex:none;color:var(--green);padding:9px 15px}
+.visit-card{scroll-margin-top:60px}
+@media print{.page-return{display:none}}
