@@ -259,11 +259,14 @@ def explanation(data,changed):
     labels=dict.fromkeys(item['field'] for item in changed)
     return dict(reason=' '.join(reason.split()),fields=', '.join(labels) or 'No field values changed',changes=changed)
 
+def medication_label(row):
+    return row['name']+' · '+(row.get('strength') or 'Strength not recorded')
+
 def medication_text(rows):
     lines=[]
     for r in rows:
         amounts=[key.title()+': '+r[key]+' '+r['unit'] for key in ('used','prescribed') if r[key]]
-        lines.append(r['name']+' — '+' · '.join(amounts))
+        lines.append(medication_label(r)+' — '+' · '.join(amounts))
     return '\n'.join(lines)
 
 def visit_edit(data,previous,patient,old,new,attached):

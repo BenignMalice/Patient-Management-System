@@ -1361,7 +1361,7 @@ function userManual(selected='',opened=[]){
   }).join('')
   const topics=[
     ['Find or register a patient','Open Daily register to view all visits for one date. Choose another date or use the day arrows. Select Clinical notes or Tests to jump across the sheet. Select a name to open the visit. Follow-ups have their own row.','Search by name, PAT number, MSS number, company or company number. Check similar names against date of birth before creating a file.','Enter a date of birth for an exact age. If unknown, leave it blank and enter age today in whole years. The estimate increases each year on the entry anniversary. A confirmed birth date replaces the estimate.','For a new patient, choose ＋ New patient. Enter their personal details and select their company. If it is missing, choose ＋ Add new company and enter its name. Saving the visit adds it to the list. Enter the company number for SLS.'],
-    ['New visits and follow-ups','Open the patient file. Choose New Visit for a different problem. Choose Follow up on the original visit for the same problem. The PAT number identifies the person. A follow-up keeps the original MSS number.','Record the complaint, findings and treatment. Select Medications to enter names and quantities. If another visit is needed, mark follow-up required and select a date. Open Calendar to see each planned return and the differential diagnosis from the visit that scheduled it. If no diagnosis was recorded, check the chief complaint shown below it.','From the patient file, choose Follow up on the relevant visit, or choose Record follow-up in Calendar. Under Chief complaint, check the previous date, symptoms and diagnosis. Enter the current condition and any new symptoms below, then update the assessment and treatment. Use Upload examination notes for this follow-up visit. Saving marks the linked appointment attended. If a patient misses a due appointment, choose Did not attend. Reopen corrects a mistaken absence. Reschedule moves a booking to a new date and retains any missed appointment on the original date. Enter a reason for manual changes.'],
+    ['New visits and follow-ups','For each medication, enter the strength on the label including the unit, for example 500 mg or 250 mg/5 mL. Enter the number of tablets or volume separately. Use one row per strength.','Open the patient file. Choose New Visit for a different problem. Choose Follow up on the original visit for the same problem. The PAT number identifies the person. A follow-up keeps the original MSS number.','Record the complaint, findings and treatment. Select Medications to enter names and quantities. If another visit is needed, mark follow-up required and select a date. Open Calendar to see each planned return and the differential diagnosis from the visit that scheduled it. If no diagnosis was recorded, check the chief complaint shown below it.','From the patient file, choose Follow up on the relevant visit, or choose Record follow-up in Calendar. Under Chief complaint, check the previous date, symptoms and diagnosis. Enter the current condition and any new symptoms below, then update the assessment and treatment. Use Upload examination notes for this follow-up visit. Saving marks the linked appointment attended. If a patient misses a due appointment, choose Did not attend. Reopen corrects a mistaken absence. Reschedule moves a booking to a new date and retains any missed appointment on the original date. Enter a reason for manual changes.'],
     ['Search symptoms and diagnoses',
       'Type a symptom in Search symptoms and choose a match. Add details in Chief complaint, for example “Abdominal pain for 2 days, cramping in nature”. Select more symptoms to build a list like “Headache, fever and nausea”, or type the whole complaint yourself.',
       'For an unlisted symptom, enter just the name in Search symptoms. Choose Add to symptom list and save the visit to share it with all staff. Choose the visit-only option for private wording. Add timing and detail in Chief complaint.',
@@ -1370,7 +1370,7 @@ function userManual(selected='',opened=[]){
     ['Laboratory and radiology','Select the tests performed or mark None when no tests were done. For radiology, select X-ray or ultrasound before choosing the area.','Upload lab results in the laboratory section. Compare extracted values and units against the original, correct any errors and confirm. Put repeat reports from the same day in order.'],
     ['Upload and send documents','Check the company requirements above. Open the correct visit, choose Add document and select the document type and file. Check that every page is legible and belongs to the patient. Open the filename to zoom, scroll, rotate or print an image or PDF. Fit shows the full page. Rotation applies to the printout and leaves the saved original unchanged.','Select the files for the manager. Check the recipient and ROMIF before sending. If the app warns that ROMIF is missing, verify whether you may proceed. Check the Outlook draft before sending. The manual does not send files automatically.'],
     ['Correct a saved record','Open the visit, choose Edit and enter the correction. Explain the reason before saving. The audit records who made the change and the original and revised values.','Check incomplete records on the main page. Use the link to open the visit and fill in the missing details.'],
-    ['Daily SITREP and statistics','Open the daily SITREP on the register. Check medical and dental totals and follow-ups. Enter the morning and evening fridge and logger temperatures for medication and bloods. Review the email before sending.','Use the report archive for earlier days. Open Statistics to filter activity by date or company and compare months.','In Statistics, open Symptoms or Diagnoses. Choose a term to review monthly visits and recorded medication quantities. Each visit counts once per term. Avoid adding totals across terms or combining prescribed and used amounts. Check unmatched visits and stock on hand before ordering.','For stock planning, choose Statistics → Medications. Select a date range or the last 3, 6 or 12 complete months. Search by medicine or unit and open a row for monthly quantities and totals. Each average includes months without recorded quantities. Check for gaps in coverage and keep used and prescribed amounts separate.'],
+    ['Daily SITREP and statistics','Open the daily SITREP on the register. Check medical and dental totals and follow-ups. Enter the morning and evening fridge and logger temperatures for medication and bloods. Review the email before sending.','Use the report archive for earlier days. Open Statistics to filter activity by date or company and compare months.','In Statistics, open Symptoms or Diagnoses. Choose a term to review monthly visits and recorded medication quantities. Each visit counts once per term. Avoid adding totals across terms or combining prescribed and used amounts. Check unmatched visits and stock on hand before ordering.','For stock planning, choose Statistics → Medications. Select a date range or the last 3, 6 or 12 complete months. Search by medicine, strength or unit and open a row for monthly quantities and totals. Each average includes months without recorded quantities. Check for gaps in coverage and keep used and prescribed amounts separate.'],
     ['Company records and staff access','Use Companies to find patients by employer. Managers and admins can open company details, maintain contacts, archive or restore companies and delete unused companies. Anyone can edit the document requirements above.','Use your own PIN. Choose Switch staff when handing over the PC or Lock when stepping away. Managers and admins can review activity in the audit.']
   ]
   const management=canManageCompanies()?[
@@ -1399,7 +1399,7 @@ function userManual(selected='',opened=[]){
       'For Yearly & custom, select the activity and choose Calendar year, Last 12 months or Choose months. Tick individual months and switch years to include more. Each month is compared with the same month a year earlier.',
       'Check for incomplete months and missing records before reporting a trend. A dash in Change % means the earlier count was zero. Unique patients count once across the selected period, so monthly counts may not add up to the total.'],
     ['Resolve a missing medication email',
-      'Check the visit for missing details and confirm that medications and quantities were entered under Medications. Free-text notes alone do not trigger a summary. Changes after submission produce numbered updates with the edit reason.',
+      'Check the visit for missing details and confirm that medication names, strengths and quantities were entered under Medications. Free-text notes alone do not trigger a summary. Changes after submission produce numbered updates with the edit reason.',
       'If Check medication emails appears, open the item. Match the MSS number, date and update reference against the clinic PC’s Outlook Outbox and Sent Items.',
       'Choose Mark submitted only if you verified that Outlook accepted the message. Use Retry email only after confirming it was never submitted. If unsure, investigate before retrying to avoid duplicates. Check for delivery failures separately.'],
     ['Link duplicate patient files safely',
@@ -1500,8 +1500,11 @@ function readReason(id){
   try{return checkReason(input.value)}catch(e){input.focus();throw e}
 }
 const medicationOptions=['Paracetamol','Ibuprofen','Esomeprazole','Amoxicillin/Clavulanic Acid (Augmentin)','Metronidazole']
+function medicationLabel(row){
+  return row.name+' · '+(row.strength||'Strength not recorded')
+}
 function medicationText(rows=[]){
-  return rows.map(r=>r.name+' — '+[r.used&&'Used: '+r.used+' '+r.unit,r.prescribed&&'Prescribed: '+r.prescribed+' '+r.unit].filter(Boolean).join(' · ')).join('\n')
+  return rows.map(r=>medicationLabel(r)+' — '+[r.used&&'Used: '+r.used+' '+r.unit,r.prescribed&&'Prescribed: '+r.prescribed+' '+r.unit].filter(Boolean).join(' · ')).join('\n')
 }
 function initMedications(values){
   const form=$('form'),box=$('.treatment-options [value="Medications"]'),panel=$('#medPanel')
@@ -1512,7 +1515,7 @@ function initMedications(values){
     panel.querySelector('button').textContent=form.medications.length?'Edit medications':'Add medications'
   }
   function open(initial=false){
-    modal('<div class="med-picker"><h2>Medications</h2><p>Enter the total quantity used, prescribed or both for each medication. Include the unit.</p>'+
+    modal('<div class="med-picker"><h2>Medications</h2><p>Enter the strength shown on the label. Record the quantity used, prescribed or both. Add a separate row for each strength.</p>'+
       '<datalist id="medUnits">'+['tablets','capsules','mL','mg','g','vials','ampoules','sachets','bottles','tubes'].map(u=>'<option value="'+u+'"></option>').join('')+'</datalist>'+
       (db.practice?'<p>Practice only · No email will be sent.</p>':'<p>Once this visit is complete, the clinic PC automatically emails the manager at '+managerEmail+'. Medication changes after submission automatically send the previous and revised lists and your edit reason to the manager.</p>')+
     '<div id="medRows"></div><button type="button" id="medAdd">＋ Add medication</button>'+
@@ -1528,8 +1531,9 @@ function initMedications(values){
       row.innerHTML='<legend>Medication</legend><select aria-label="Medication" required><option value="">Select medication</option>'+
         medicationOptions.map(m=>'<option>'+esc(m)+'</option>').join('')+'<option value="other">Other (type name)</option></select>'+
         '<label class="custom-med">Medication name<input maxlength="120" autocomplete="off"></label>'+
+        '<label class="med-strength">Strength (required)<input class="strength" required maxlength="80" autocomplete="off" placeholder="e.g. 500 mg, 250 mg/5 mL or 1%"></label>'+
         '<div class="med-amounts">'+['Used','Prescribed'].map(k=>'<label>'+k+'<input class="'+k.toLowerCase()+'" type="text" inputmode="decimal" maxlength="16" placeholder="Qty"></label>').join('')+
-        '<label>Unit<input class="unit" list="medUnits" maxlength="32" placeholder="e.g. tablets" required></label></div>'+
+        '<label>Quantity unit<input class="unit" list="medUnits" maxlength="32" placeholder="e.g. tablets" required></label></div>'+
         '<button type="button" class="link">Remove</button>'
       list.append(row)
       const select=row.querySelector('select'),other=row.querySelector('.custom-med')
@@ -1540,8 +1544,8 @@ function initMedications(values){
         other.querySelector('input').disabled=other.hidden
       }
       toggle()
-      select.onchange=()=>{toggle();if(!other.hidden)other.querySelector('input').focus()}
-      for(const key of ['used','prescribed','unit'])row.querySelector('.'+key).value=r[key]||''
+      select.onchange=()=>{row.querySelector('.strength').value='';toggle();if(!other.hidden)other.querySelector('input').focus()}
+      for(const key of ['strength','used','prescribed','unit'])row.querySelector('.'+key).value=r[key]||''
       row.querySelector('button').onclick=()=>{row.remove();if(!list.children.length)add()}
       return select
     }
@@ -1560,7 +1564,12 @@ function initMedications(values){
         const select=row.querySelector('select')
         const name=select.value==='other'?row.querySelector('.custom-med input'):select
         if(!name.value.trim())return error(name,'Select or enter a medication.')
-        const item={name:name.value.trim()}
+        const strengthField=row.querySelector('.strength')
+        const strength=strengthField.value.trim().replace(/\s+/g,' ')
+        if(!/[1-9]/.test(strength)||!/[a-zA-Zµμ%]/.test(strength)||strength.startsWith('-')){
+          return error(strengthField,'Enter the strength with its unit, for example 500 mg.')
+        }
+        const item={name:name.value.trim(),strength}
         for(const key of ['used','prescribed']){
           const input=row.querySelector('.'+key)
           const value=input.value.trim().replace(',','.')
@@ -2225,8 +2234,9 @@ function medicationTotals(visits){
     recorded++
     const month=visit.date.slice(0,7)
     for(const row of visit.medications){
-      const key=JSON.stringify([termKey(row.name),row.unit])
-      if(!totals.has(key))totals.set(key,{name:row.name,unit:row.unit,used:0n,prescribed:0n,months:new Map()})
+      const strength=row.strength||''
+      const key=JSON.stringify([termKey(row.name),strength.replace(/\s+/g,''),row.unit])
+      if(!totals.has(key))totals.set(key,{name:row.name,strength,unit:row.unit,used:0n,prescribed:0n,months:new Map()})
       const total=totals.get(key)
       if(!total.months.has(month))total.months.set(month,{used:0n,prescribed:0n})
       const amounts=total.months.get(month)
@@ -2237,14 +2247,14 @@ function medicationTotals(visits){
       }
     }
   }
-  const rows=[...totals.values()].sort((a,b)=>a.name.localeCompare(b.name)||a.unit.localeCompare(b.unit))
+  const rows=[...totals.values()].sort((a,b)=>a.name.localeCompare(b.name)||a.strength.localeCompare(b.strength,undefined,{numeric:true})||a.unit.localeCompare(b.unit))
   return {rows,recorded}
 }
 function medicationSummary(visits){
   const {rows,recorded}=medicationTotals(visits)
   const display=n=>n?displayQuantity(n):'—'
   return '<h3>Medication quantities</h3><p>'+recorded+' of '+visits.length+' visits have medication entries. Quantities cover the whole visit. A medicine may relate to a different condition. Used and prescribed amounts can overlap.</p>'+
-    (rows.length?'<div class="term-scroll">'+table(['Medication','Unit','Used','Prescribed'],rows.map(r=>[esc(r.name),esc(r.unit),display(r.used),display(r.prescribed)]))+'</div>':'<p>No structured medication quantities recorded.</p>')
+    (rows.length?'<div class="term-scroll">'+table(['Medication','Strength','Unit','Used','Prescribed'],rows.map(r=>[esc(r.name),esc(r.strength||'Not recorded'),esc(r.unit),display(r.used),display(r.prescribed)]))+'</div>':'<p>No structured medication quantities recorded.</p>')
 }
 function medicationPeriod(visits,from,to){
   const dates=visits.filter(v=>v.medications?.length).map(v=>v.date).sort()
@@ -2288,16 +2298,16 @@ function medicationStatistics(visits){
   report.innerHTML='<h3>'+esc(range)+'</h3><p>'+recorded+' of '+visits.length+' filtered visits have medication quantities. Averages divide each total by <b>'+
     months.length+(months.length===1?' calendar month':' calendar months')+'</b>, including months with zero recorded quantity. Blank date limits use the first or last matching medication entry.</p>'+
     (months.some(partial)?'<p class="coverage">This range includes partial or unfinished months. Each counts as one month. Use a complete-month shortcut for ordering.</p>':'')+
-    '<p>Used and prescribed amounts may overlap. Review each unit separately. Zero means no recorded amount. Check for missing records before ordering.</p>'+
-    '<label>Find a medication<input type="search" id="medFilter" placeholder="Medication or unit" autocomplete="off"></label>'+
+    '<p>Used and prescribed amounts may overlap. Totals are separate for each strength and quantity unit. Zero means no recorded amount. Check for missing records before ordering.</p>'+
+    '<label>Find a medication<input type="search" id="medFilter" placeholder="Medication, strength or unit" autocomplete="off"></label>'+
     '<p id="noMedMatch" hidden>No matching medications.</p><div id="medRowsReport"></div>'
   const container=$('#medRowsReport')
   function render(){
     const q=termKey($('#medFilter').value)
-    const found=rows.filter(r=>termKey(r.name+' '+r.unit).includes(q))
+    const found=rows.filter(r=>termKey(r.name+' '+r.strength+' '+r.unit).includes(q))
     $('#noMedMatch').hidden=!!found.length
     container.innerHTML=found.map((r,i)=>'<details class="med-record" '+(i===0?'open':'')+'><summary>'+
-      '<span>'+esc(r.name)+' '+tag(r.unit)+'</span><span class="med-averages"><span>Used / month <b>'+esc(monthlyAverage(r.used,months.length))+
+      '<span>'+esc(medicationLabel(r))+' '+tag(r.unit)+'</span><span class="med-averages"><span>Used / month <b>'+esc(monthlyAverage(r.used,months.length))+
       '</b></span><span>Prescribed / month <b>'+esc(monthlyAverage(r.prescribed,months.length))+'</b></span></span></summary>'+
       '<div class="term-scroll"></div></details>').join('')
     container.querySelectorAll('details').forEach((el,i)=>{

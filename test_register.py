@@ -58,6 +58,14 @@ class RegisterTest(unittest.TestCase):
             self.assertEqual(p['name'],p['firstName']+' '+p['lastName'])
             self.assertNotRegex(p['name'],r'\d')
 
+    def test_historical_medication_strength(self):
+        old=self.add()
+        old.update(treatmentChoices='Medications',medications=[dict(name='Example',used='2',prescribed='',unit='tablets')])
+        updated=self.add(pid=old['pid'],id=old['id'],comments='Corrected')
+        self.assertNotIn('strength',updated['medications'][0])
+        with self.assertRaises(ValueError):
+            self.add(pid=old['pid'],id=old['id'],medications=[dict(old['medications'][0],used='3')])
+
     def test_numbers(self):
         for i,(company,kind,suffix) in enumerate([('ABC','Medical',''),('sls','Medical','R'),(' SLS ','Dental','RD'),('DOS','Trauma','E'),('DOS','Dental','ED'),('ABC','Dental','')],1):
             v=self.add(company=company,kind=kind)

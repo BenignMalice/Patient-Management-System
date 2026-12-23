@@ -43,11 +43,19 @@ def medication_entries(data,old):
     legacy='Medications' in old.get('treatmentChoices','').split('; ') and not previous
     require(not rows or selected,'Select Medications to save medication details.')
     require(not selected or rows or legacy,'Add the medications and quantities first.')
+    # Permit unchanged historical lists on unrelated visit edits. Never infer a strength.
+    unchanged=rows==previous
     for row in rows:
-        require(isinstance(row,dict) and row.keys()=={'name','unit','used','prescribed'} and
+        fields={'name','unit','used','prescribed','strength'}
+        if unchanged and 'strength' not in row:fields.remove('strength')
+        require(isinstance(row,dict) and row.keys()==fields and
                 all(isinstance(x,str) and x==x.strip() and x.isprintable() for x in row.values()),
                 'Check the medication details.')
         require(0<len(row['name'])<=120 and 0<len(row['unit'])<=32,'Enter a medication name and unit.')
+        if 'strength' in row:
+            strength=row['strength']
+            require(len(strength)<=80 and re.search(r'[1-9]',strength) and re.search(r'[a-zA-Zµμ%]',strength)
+                    and not strength.startswith('-'),'Enter the medication strength with its unit, for example 500 mg.')
         require(row['used'] or row['prescribed'],'Enter a quantity used or prescribed.')
         for key in ('used','prescribed'):
             amount=row[key]

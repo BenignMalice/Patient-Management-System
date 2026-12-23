@@ -187,11 +187,17 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     rows.first.locator('.used').fill('2')
     rows.first.locator('.prescribed').fill('10')
     rows.first.locator('.unit').fill('tablets')
+    click('Apply medications')
+    assert rows.first.locator('.strength').evaluate('e=>e===document.activeElement')
+    rows.first.locator('.strength').fill('500 mg')
     click('＋ Add medication')
     rows.last.locator('select').select_option('other')
     rows.last.locator('.custom-med input').fill('Unlisted example')
     rows.last.locator('.used').fill('1.5')
     rows.last.locator('.unit').fill('mL')
+    click('Apply medications')
+    assert rows.last.locator('.strength').evaluate('e=>e===document.activeElement')
+    rows.last.locator('.strength').fill('250 mg/5 mL')
     click('Apply medications')
     assert 'Unlisted example' in p.inner_text('#medPanel')
     fill('treatment','Example treatment')
@@ -218,7 +224,7 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     details=p.locator('.visit-details[open]').first
     for key,value in [('firstName','Mohammed'),('lastName','Van Holt'),('country','Kenya'),('employee','00123')]:
         assert details.locator(f'[data-visit-field={key}] dd').inner_text()==value
-    assert 'Paracetamol' in details.locator('[data-visit-field=medications]').inner_text()
+    assert 'Paracetamol · 500 mg' in details.locator('[data-visit-field=medications]').inner_text()
     assert 'Example diagnosis' in p.locator('.visit-focus').first.inner_text()
     click('View calendar')
     assert p.locator('.agenda article').count()==1
@@ -237,6 +243,8 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     assert options.locator('input:checked').count()==3
     click('Edit medications')
     assert rows.first.locator('.prescribed').input_value()=='10'
+    assert rows.first.locator('.strength').input_value()=='500 mg'
+    assert rows.last.locator('.strength').input_value()=='250 mg/5 mL'
     assert rows.last.locator('.custom-med input').input_value()=='Unlisted example'
     rows.first.locator('.prescribed').fill('12')
     rows.last.get_by_role('button',name='Remove').click()

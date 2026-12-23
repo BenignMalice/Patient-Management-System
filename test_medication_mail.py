@@ -22,8 +22,8 @@ class MedicationMail(TestCase):
             company='SLS',employee='123',kind='Medical',date='2026-12-22',arrival='10:10',discharge='10:40',
             priority='2',complaint='Private complaint',diagnosis='Private diagnosis',consultant='Test',
             treatmentChoices='Medications',medications=[
-                dict(name='Paracetamol',used='1',prescribed='5',unit='tablets'),
-                dict(name='Unlisted example',used='',prescribed='2.5',unit='mL')])
+                dict(name='Paracetamol',strength='500 mg',used='1',prescribed='5',unit='tablets'),
+                dict(name='Unlisted example',strength='1%',used='',prescribed='2.5',unit='mL')])
 
     def submit(self,version,**changes):
         return app.update(self.path,'save',json.dumps({**self.visit,**changes}),str(version),actor=self.actor)
@@ -40,7 +40,7 @@ class MedicationMail(TestCase):
         msg=self.send.call_args.args[0]
         self.assertEqual(msg['recipient'],'dms.mia.somalia@mssteam.net')
         self.assertEqual(msg['subject'],'Medication summary - Synthetic Example - MSS20261222.01R - 22/12/2026')
-        for value in ('Synthetic Example','PAT-000001','MSS20261222.01R','22/12/2026','Paracetamol',
+        for value in ('Synthetic Example','PAT-000001','MSS20261222.01R','22/12/2026','Paracetamol · 500 mg',
                       'Used: 1 tablets','Prescribed: 5 tablets','Unlisted example','Prescribed: 2.5 mL'):
             self.assertIn(value,msg['body'])
         self.assertNotIn('Private',msg['body'])
@@ -97,6 +97,18 @@ class MedicationMail(TestCase):
         v=self.submit(0)['visits'][0]
         self.visit.update(id=v['id'],pid=v['pid'])
         return v['id']
+
+    def test_strength_correction(self):
+        self.start_visit()
+        self.assertTrue(self.dispatch())
+        first,second=self.visit['medications']
+        revised=[dict(first,strength='250 mg'),second]
+        self.submit(1,medications=revised,editReason='Corrected package strength')
+        self.assertTrue(self.dispatch())
+        body=self.send.call_args.args[0]['body']
+        for text in ('Corrected package strength','[Removed or replaced] Paracetamol · 500 mg',
+                     '[Added or revised] Paracetamol · 250 mg'):
+            self.assertIn(text,body)
 
     def test_corrections_sent_in_order_and_audited(self):
         key=self.start_visit()

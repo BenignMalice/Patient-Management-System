@@ -30,7 +30,7 @@ def message(person,visit):
     lines=['Patient: '+name,'Patient number: '+person['patientNumber'],
            'MSS number: '+visit['number'],'Visit date: '+date,'','Medications used or prescribed']
     for index,item in enumerate(visit['medications'],1):
-        lines.append(f"{index}. {item['name']}")
+        lines.append(f"{index}. {access.medication_label(item)}")
         for key in ('used','prescribed'):
             if item[key]:
                 lines.append(f"   {key.title()}: {item[key]} {item['unit']}")

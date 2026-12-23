@@ -241,6 +241,7 @@ with ExitStack() as stack:
     a.locator('.treatment-options').get_by_label('Medications',exact=True).check()
     med=a.locator('#medRows fieldset').first
     med.locator('select').select_option(label='Paracetamol')
+    med.locator('.strength').fill('500 mg')
     med.locator('.unit').fill('tablets')
     med.locator('.used').fill('2')
     med.locator('.prescribed').fill('8')
@@ -310,7 +311,7 @@ with ExitStack() as stack:
     assert 'since yesterday' not in b.inner_text('#metrics')
     assert b.locator('tr').filter(has_text='Nausea').locator('td').all_inner_texts()==['Nausea','1','1','0','1']
     click(b,'Dry mouth')
-    assert b.locator('#termDetail tr').last.locator('td').all_inner_texts()==['Paracetamol','tablets','2','8']
+    assert b.locator('#termDetail tr').last.locator('td').all_inner_texts()==['Paracetamol','500 mg','tablets','2','8']
     click(b,'Diagnoses')
     assert b.locator('[data-term]').count()==2
     assert 'Visit specific text' not in b.inner_text('#metrics')

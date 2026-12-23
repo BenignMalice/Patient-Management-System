@@ -32,7 +32,7 @@ Tick any combination of **Consult**, **Medications**, **Wound care**, **IV** and
 
 ### Medication details
 
-Tick **Medications** to open the medication list. Select a listed medication or choose **Other (type name)** and enter its name. Enter a positive quantity in **Used**, **Prescribed**, or both, and choose or type a unit. These are separate totals, with no automatic dose calculation. Use separate rows for different units. Choose **＋ Add medication** for each additional item, then **Apply medications** and **Save visit**.
+Tick **Medications** to open the medication list. Select a listed medication or choose **Other (type name)** and enter its name. Enter **Strength** as printed on the label, including its unit (for example **500 mg**, **250 mg/5 mL** or **1%**). Enter a positive quantity in **Used**, **Prescribed**, or both, and choose or type a unit. These are separate totals, with no automatic dose calculation. Use separate rows for different strengths or quantity units. Older entries without a strength appear as **Strength not recorded**. Unrelated edits preserve them. Confirm the strengths when revising a medication list. Choose **＋ Add medication** for each additional item, then **Apply medications** and **Save visit**.
 
 Use **Edit medications** to revise entries before saving. Cancel discards changes in the pop-up. To remove the entire list, untick **Medications** and confirm. Each visit has its own list. Older records with only a medication tick and notes keep their original information. Medication changes on saved visits require an explanation and appear in the restricted audit. Custom names are saved for that visit only.
 
@@ -106,7 +106,7 @@ Type one diagnosis per line. A checked **Remember** entry becomes searchable by 
 
 ### Monthly medication quantities
 
-Open **Statistics → Medications** and search by medicine or unit. Each medicine and unit has separate monthly averages for quantities used and prescribed. Expand the row to see each month and the period totals. Only structured medication entries count. The date, company and other Statistics filters apply.
+Open **Statistics → Medications** and search by medicine, strength or unit. Each combination of medicine, strength and unit has separate monthly averages for quantities used and prescribed. Expand the row to see each month and the period totals. Only structured medication entries count. The date, company and other Statistics filters apply.
 
 For ordering, choose the last **3**, **6** or **12** complete calendar months. These shortcuts keep the other filters. With blank date limits, the range starts and ends in the months of the first and last matching medication entries. The same months apply to every medicine in the report.
 

@@ -321,7 +321,7 @@ dialog:has(.lab-review){width:min(1210px,96%)}
 #medPanel p{white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 8px}
 .med-picker fieldset{min-width:0;margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:10px}
 .med-picker legend{font-weight:650}
-.med-picker .custom-med:not([hidden]){display:block;margin-top:10px}
+.med-picker .med-strength,.med-picker .custom-med:not([hidden]){display:block;margin-top:10px}
 .med-picker .custom-med[hidden]{display:none}
 .med-amounts{display:grid;grid-template-columns:1fr 1fr 1.2fr;gap:10px;margin:12px 0 6px}
 .med-amounts label,.med-picker select{min-width:0;width:100%}
