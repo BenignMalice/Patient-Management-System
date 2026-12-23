@@ -74,6 +74,16 @@ Open **Practice.cmd**. A practice banner should appear. Use fictional details on
 
 The main page displays dates with a full month name, for example 05 December 2026. Other pages and emails use DD/MM/YYYY, for example 05/12/2026. Type eight day-first digits or use the calendar button. The system calendar picker follows device settings. Stored dates and the date code within MSS numbers are unchanged. SITREP subjects and bodies use the report date. Medical record email subjects use the date the draft is prepared.
 
+## Client reports
+
+All signed-in staff can open **Client reports**, select **SLS** or **DOS** and choose a month. The app lists one row per saved visit, including repeat visits and follow-ups, by visit date. The visit company must be SLS or DOS (case insensitive). Check the company code if an entry is missing. Moving a visit to a different client or month moves it out of the original report. Report edits stay with the original client and month.
+
+The initial layout is provisional pending the approved Word templates. It includes date, staff member name, MSS number, visit type, follow-up status and SLS employee number where applicable. Clinical notes and contact details are omitted. Confirm the required fields and routing with the project manager before sharing any patient data.
+
+Use **Edit** for a row or **Add report notes** for the month. Give a reason and choose **Save report**. The encrypted register stores report corrections separately and records the changes in the audit. Unedited fields reflect register updates. **Restore visit values** followed by saving clears that row’s corrections and remarks. Correct the visit itself if its date or MSS number needs attention.
+
+Review the client and month before printing or downloading Word. The app generates the file from the current report. Downloaded copies and email attachments are snapshots. Changes made in Word do not sync back. Keep these copies secure. **Email report** asks for one approved recipient and opens a classic Outlook draft with the Word file attached. Verify the recipient and attachment before sending. Practice mode only previews email.
+
 ## Daily register
 
 Choose **Daily register** beside **New patient**. The read-only grid opens on today and lists one row per recorded visit in arrival order. Visits without arrival times come last. Counts separate unique patient files, visits and follow-ups. Bookings without a recorded visit stay on the calendar.

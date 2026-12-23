@@ -1,6 +1,6 @@
 import datetime, base64, network, http.client
 import threading
-import access, medication_mail
+import access, medication_mail, client_reports
 import backups, documents, outlook, sitrep
 from register import aliases, assign_patient_numbers
 import os, sys, json, sqlite3, secrets, ctypes, time, subprocess
@@ -65,26 +65,30 @@ def prepare_email(path,payload,version,remote=False,actor=None):
         db=json.loads(crypt(row[0],False))
         require(str(db['version'])==version,'Register changed. Reopen the register and review the latest information.')
         request=json.loads(payload)
-        if 'sitrep' in request:
+        if 'client' in request:
+            recipient,files,subject,body=client_reports.draft(db,request)
+            if actor:
+                access.record(con,crypt,actor,'Requested client report draft',client_reports.key(request)+' · '+recipient)
+        elif 'sitrep' in request:
             subject,body=sitrep.message(db,request['sitrep'])
+            recipient,files=sitrep.MANAGER,[]
+            if actor:
+                access.record(con,crypt,actor,'Requested SITREP draft','/'.join(request['sitrep'].split('-')[::-1]),patientName='')
         else:
             recipient,files=documents.mail_selection(con,db,request,crypt)
             name=' '.join(db['patients'][request['pid']]['name'].split())
             subject=f"Medical Records - {name} - {datetime.date.today():%d/%m/%Y}"
-        if actor:
-            target='/'.join(request['sitrep'].split('-')[::-1]) if 'sitrep' in request else db['patients'][request['pid']]['patientNumber']+' · '+str(len(files))+' documents'
-            access.record(con,crypt,actor,'Requested SITREP draft' if 'sitrep' in request else 'Requested medical records draft',target,patientName='' if 'sitrep' in request else name)
-            con.commit()
-    if remote:
-        if 'sitrep' in request:
-            recipient,files=sitrep.MANAGER,[]
-        else:
             body='Please review the attached documents in confidence.'
+            if actor:
+                target=db['patients'][request['pid']]['patientNumber']+' · '+str(len(files))+' documents'
+                access.record(con,crypt,actor,'Requested medical records draft',target,patientName=name)
+        con.commit()
+    if remote:
         return dict(recipient=recipient,subject=subject,body=body,
                     files=[(name,base64.b64encode(data).decode('ascii')) for name,data in files])
     try:
-        if 'sitrep' in request:
-            outlook.draft(sitrep.MANAGER,[],subject,body)
+        if 'client' in request or 'sitrep' in request:
+            outlook.draft(recipient,files,subject,body)
         else:
             outlook.draft(recipient,files,subject)
     except Exception as exc:
@@ -139,7 +143,16 @@ def update(path, action, payload, version,remote=False,actor=None):
         details={}
         if action!='load':
             require(version==str(db['version']),'Another window saved changes. Reload before continuing.')
-            if action=='requirements':
+            if action=='client-word':
+                data=json.loads(payload)
+                content=client_reports.report(db,data)[2]
+                if actor:access.record(con,crypt,actor,'Downloaded client report',client_reports.key(data))
+                return content
+            elif action=='client-report':
+                data=json.loads(payload)
+                target,changes=client_reports.save(db,data)
+                if actor:access.record(con,crypt,actor,'Edited client report',target,**changes)
+            elif action=='requirements':
                 data=json.loads(payload)
                 require(actor and isinstance(data,dict) and set(data)=={'company','text'},'Check the document requirements.')
                 name=data['company']
@@ -278,6 +291,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if getattr(self.server,'lan',False):return self.reply(403,b'{}')
         files={'/':('index.html','text/html'),'/app.js':('app.js','text/javascript'),'/style.css':('style.css','text/css')}
+        files['/client_reports.js']=('client_reports.js','text/javascript')
         files['/staff.js']=('staff.js','text/javascript')
         files['/labs.js']=('labs.js','text/javascript')
         for asset in ('tesseract.min.js','worker.min.js','tesseract-core-lstm.wasm.js','pdf.min.mjs','pdf.worker.min.mjs','eng.traineddata.gz'):
@@ -317,7 +331,7 @@ class Handler(BaseHTTPRequestHandler):
                     except Exception:
                         return self.reply(400,b'{"error":"Check classic Outlook and Drafts on this PC before retrying."}')
                     data=b'{"ok":true}'
-                return self.reply(code,data,'application/octet-stream' if self.path=='/document' else 'application/json')
+                return self.reply(code,data,'application/octet-stream' if self.path in ('/document','/client-word') else 'application/json')
             if self.path=='/ping':
                 return self.reply(200,b'{}')
             mode='Manager' if remote else self.server.mode
@@ -343,7 +357,7 @@ class Handler(BaseHTTPRequestHandler):
         except access.Denied as e:
             return self.reply(403,json.dumps(dict(error=str(e))).encode())
         except Exception as e:
-            msg=str(e) if type(e)==ValueError and self.path in ('/appointment','/requirements','/company','/medication-status','/save','/save-files','/merge','/import','/masked','/lists','/preview','/attach','/document','/email','/temperatures','/confirm-labs','/lab-order') else 'Operation failed. Check the register format, Windows account and storage.'
+            msg=str(e) if type(e)==ValueError and self.path in ('/client-word','/client-report','/appointment','/requirements','/company','/medication-status','/save','/save-files','/merge','/import','/masked','/lists','/preview','/attach','/document','/email','/temperatures','/confirm-labs','/lab-order') else 'Operation failed. Check the register format, Windows account and storage.'
             return self.reply(400,json.dumps(dict(error=msg)).encode())
         if isinstance(result,bytes):
             return self.reply(200,result,'application/octet-stream')

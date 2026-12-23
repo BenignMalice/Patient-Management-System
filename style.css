@@ -562,3 +562,69 @@ main.wrap:has(#dayRegister){width:96%;max-width:1840px;padding-top:14px}
 .day-files:empty::before{content:'No files';color:#617881;font-size:13px}
 .doc-view .row>div{overflow-wrap:anywhere;min-width:0}
 @media(max-width:760px){.day-jumps button:last-child{grid-column:1/-1}}
+
+/* Monthly client reports */
+nav{margin-left:1%;gap:4px}
+nav button{padding-inline:9px}
+@media(max-width:1160px){
+  header .wrap{flex-wrap:wrap;height:auto;justify-content:space-between;padding:8px 0 0}
+  nav{order:4;flex-basis:100%;margin:0}
+  nav button{flex:1;height:46px;white-space:nowrap;padding-inline:4px}
+}
+@media(max-width:820px){
+  nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0}
+  nav button{font-size:13px;height:40px}
+}
+@media(max-width:390px){nav button{font-size:12px}}
+.client-toolbar,.client-period,.client-tabs{display:flex;gap:8px;align-items:center}
+.client-toolbar{flex-wrap:wrap}
+.client-tabs{margin-right:auto;background:#dfe9ed;padding:4px;border-radius:12px}
+.client-tabs button{min-width:100px;border:none;background:transparent}
+.client-tabs span{font-size:13px;margin-left:6px}
+.client-tabs button[aria-pressed=true]{color:white;background:#006e63}
+.client-period input{margin:0;width:188px;min-width:0}
+.client-period button{font-size:20px;padding:6px 14px}
+.client-info{font-size:14px;margin:14px 0}
+#clientPaper{border-top:4px solid #006e63}
+#clientPaper small{color:#006e63;letter-spacing:1.3px;font-weight:700}
+#clientPaper h2{font-size:24px;margin:10px 0 0}
+#clientPaper h3,#reportNotes{margin-top:18px}
+.client-scroll{overflow:auto;max-height:58vh}
+.client-scroll table{white-space:normal;font-size:14px}
+.client-scroll th{background:#16374b;color:white;position:sticky;top:0;white-space:nowrap}
+.client-scroll td{padding:11px;vertical-align:top;white-space:pre-wrap;overflow-wrap:anywhere;min-width:96px}
+.client-scroll td:first-child,.client-scroll td:nth-last-child(5){white-space:nowrap;font-variant-numeric:tabular-nums}
+.client-scroll td:nth-child(2){min-width:135px;font-weight:600}
+.client-scroll td:nth-last-child(2){min-width:145px}
+.client-scroll tr:hover{background:#f1faf8}
+.client-scroll .report-action{position:sticky;right:0;min-width:74px}
+.client-scroll th.report-action{z-index:1}
+.client-scroll td.report-action{background:#f4f9fb}
+.client-notes{white-space:pre-wrap;overflow-wrap:anywhere}
+.client-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.client-fields label:last-child{grid-column:1/-1}
+#clientEditor>label,#clientEditor .actions{display:block;margin-top:14px}
+#clientEditor .actions{display:flex;justify-content:end}
+@media(max-width:660px){
+  .client-tabs{width:100%}
+  .client-tabs button{flex:1}
+  .client-period{flex:1;min-width:0}
+  .client-period input{flex:1;padding:8px}
+  .client-period button{padding:6px 9px}
+  #reportNow,.client-exports button{padding:10px 7px;font-size:13px}
+  .client-exports{gap:5px}
+  #clientPaper h2{font-size:20px}
+  .client-fields{grid-template-columns:1fr}
+  #clientEditor .actions{position:sticky;bottom:0;padding:8px 0;background:white}
+}
+@media print{
+  @page clientReport{size:landscape;margin:15mm}
+  html:has(#clientReports),body:has(#clientReports){background:white;margin:0;padding:0;page:clientReport}
+  body:has(#clientReports)>:not(main),main:has(#clientReports)>:not(#clientReports),#clientReports>:not(#clientPaper),#clientPaper .report-action,body:has(#clientReports) dialog::backdrop{display:none!important}
+  main.wrap:has(#clientReports),#clientPaper,.client-scroll{width:100%;max-width:none;max-height:none;overflow:visible;padding:0;margin:0;border:0;box-shadow:none}
+  #clientPaper{font-family:"Times New Roman",serif}
+  .client-scroll table{table-layout:fixed;font-size:10pt}
+  .client-scroll tr{break-inside:avoid}
+  .client-scroll table :is(td,th){position:static;white-space:pre-wrap;min-width:0;padding:6px 4px;overflow-wrap:anywhere}
+  .client-scroll th{background:white;color:black;border-block:1px solid black}
+}

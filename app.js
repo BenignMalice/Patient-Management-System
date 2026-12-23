@@ -1407,7 +1407,7 @@ function userManual(selected='',opened=[]){
     ['Laboratory and radiology','Select the tests performed or mark None when no tests were done. For radiology, select X-ray or ultrasound before choosing the area.','Upload lab results in the laboratory section. Compare extracted values and units against the original, correct any errors and confirm. Put repeat reports from the same day in order.'],
     ['Upload and send documents','Check the company requirements above. Open the correct visit, choose Add document and select the document type and file. Check that every page is legible and belongs to the patient. Open the filename to zoom, scroll, rotate or print an image or PDF. Fit shows the full page. Rotation applies to the printout and leaves the saved original unchanged.','Select the files for the manager. Check the recipient and ROMIF before sending. If the app warns that ROMIF is missing, verify whether you may proceed. Check the Outlook draft before sending. The manual does not send files automatically.'],
     ['Correct a saved record','Open the visit, choose Edit and enter the correction. Explain the reason before saving. The audit records who made the change and the original and revised values.','Check incomplete records on the main page. Use the link to open the visit and fill in the missing details.'],
-    ['Daily SITREP and statistics','Open the daily SITREP on the register. Check medical and dental totals and follow-ups. Enter the morning and evening fridge and logger temperatures for medication and bloods. Review the email before sending.','Use the report archive for earlier days. Open Statistics to filter activity by date or company and compare months.','In Statistics, open Symptoms or Diagnoses. Choose a term to review monthly visits and recorded medication quantities. Each visit counts once per term. Avoid adding totals across terms or combining prescribed and used amounts. Check unmatched visits and stock on hand before ordering.','For stock planning, choose Statistics → Medications. Select a date range or the last 3, 6 or 12 complete months. Search by medicine, strength or unit and open a row for monthly quantities and totals. Each average includes months without recorded quantities. Check for gaps in coverage and keep used and prescribed amounts separate.'],
+    ['Daily SITREP and statistics','Open Client reports and choose SLS or DOS and the month. Each saved visit appears automatically. Edit a row or add report notes, enter a reason and save. Review before downloading Word, printing or opening a confidential Outlook draft. Check the approved recipient. This provisional layout omits clinical details.','Open the daily SITREP on the register. Check medical and dental totals and follow-ups. Enter the morning and evening fridge and logger temperatures for medication and bloods. Review the email before sending.','Use the report archive for earlier days. Open Statistics to filter activity by date or company and compare months.','In Statistics, open Symptoms or Diagnoses. Choose a term to review monthly visits and recorded medication quantities. Each visit counts once per term. Avoid adding totals across terms or combining prescribed and used amounts. Check unmatched visits and stock on hand before ordering.','For stock planning, choose Statistics → Medications. Select a date range or the last 3, 6 or 12 complete months. Search by medicine, strength or unit and open a row for monthly quantities and totals. Each average includes months without recorded quantities. Check for gaps in coverage and keep used and prescribed amounts separate.'],
     ['Company records and staff access','Use Companies to find patients by employer. Managers and admins can open company details, maintain contacts, archive or restore companies and delete unused companies. Anyone can edit the document requirements above.','Use your own PIN. Choose Switch staff when handing over the PC or Lock when stepping away. Managers and admins can review activity in the audit.']
   ]
   const management=canManageCompanies()?[
@@ -2518,6 +2518,7 @@ async function action(a,id){
     }
     case 'home':home();break
     case 'manual':userManual();break
+    case 'clients':clientReports();break
     case 'companies':companyDirectory();break
     case 'addCompany':companyEditor();break
     case 'editCompany':companyEditor(id);break
@@ -2585,7 +2586,7 @@ document.addEventListener('toggle',e=>{
 },true)
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]')
-  if(b&&$('form')&&['home','companies','manual','stats','calendar','cancel','setup'].includes(b.dataset.act)&&!confirm('Leave this form and discard unsaved changes?'))return
+  if(b&&$('form')&&['home','companies','clients','manual','stats','calendar','cancel','setup'].includes(b.dataset.act)&&!confirm('Leave this form and discard unsaved changes?'))return
   if(b&&db){b.disabled=true;action(b.dataset.act,b.dataset.id).catch(fail).finally(()=>b.disabled=false)}
 })
 setInterval(()=>{if(token&&operator)api('ping').catch(fail)},240000)
@@ -2627,6 +2628,12 @@ function repaint(){
   const q=filter?.value
   const date=$('#reportDate')?.value
   if($('#daily'))home()
+  else if($('#clientReports')){
+    const {client,month}=$('#clientReports').dataset
+    const grid=$('.client-scroll')
+    clientReports(client,month,true)
+    $('.client-scroll')?.scrollTo(grid?.scrollLeft||0,grid?.scrollTop||0)
+  }
   else if($('#dayRegister')){
     const box=$('.day-scroll')
     dayRegister($('#dayRegister').dataset.day,{refresh:true,left:box?.scrollLeft||0,top:box?.scrollTop||0})
