@@ -209,6 +209,12 @@ For previous visits, open the patient's history and use **＋ Lab results** or *
 
 Each saved document stays with its visit, including when a patient file is linked. The Windows register encrypts the original bytes with DPAPI and stores them in the same SQLite database. Hourly snapshots include attachments, so monitor OneDrive storage carefully. Source files, photo metadata, external viewers and exported copies may contain identifiers. The app does not protect downloaded copies.
 
+### Remove a document from a saved visit
+
+Any signed-in staff member can choose **Remove** next to a filename. Verify the patient, MSS number, visit date and document. Enter a reason and choose **Remove document**. Keep the original for upload to the correct visit. Removal does not recall emails, drafts, downloads or printed copies.
+
+The file and its reviewed lab results disappear from the active visit, daily register and email selection. Other files retain their relative lab order. The Windows register keeps the encrypted original and metadata in its history. Managers and administrators can search **Activity audit** for **Removed document**, the filename, staff member, patient or reason.
+
 ## Offline lab result review (experimental)
 
 In the Windows register, use **＋ Lab results** on a saved visit or upload under Laboratory results when entering a visit. Saving the document or visit automatically opens review for new supported lab reports, one at a time. Cancelling leaves the original attachment in place without saving the proposed values. Choose **Extract results** beside the document to try again later. Printed JPEG, PNG, WebP and PDF reports up to four pages are supported. Use a well-lit, straight, uncropped scan. PDF pages are rendered for optical character recognition. DOCX and HEIC remain attachment-only formats.

@@ -226,6 +226,15 @@ def update(path, action, payload, version,remote=False,actor=None):
             elif action=='temperatures':
                 data=json.loads(payload)
                 sitrep.save_readings(db,data['day'],data['readings'])
+            elif action=='remove-document':
+                require(actor,'Sign in before removing a document.')
+                data=json.loads(payload)
+                visit,doc=documents.detach(db,data)
+                changes=[access.change('Document',doc['filename'],'Removed from visit',doc['category'])]
+                if doc.get('labs'):
+                    changes.append(access.change('Reviewed lab results',str(len(doc['labs']['rows']))+' rows','Removed with document'))
+                details=access.explanation(data,changes)
+                details.update(documentId=doc['id'],visitId=visit['id'],uploadedAt=doc['created'])
             elif action=='attach':
                 documents.attach(con,db,payload,crypt)
             elif action in ('save','save-files','merge'):
@@ -357,7 +366,7 @@ class Handler(BaseHTTPRequestHandler):
         except access.Denied as e:
             return self.reply(403,json.dumps(dict(error=str(e))).encode())
         except Exception as e:
-            msg=str(e) if type(e)==ValueError and self.path in ('/client-word','/client-report','/appointment','/requirements','/company','/medication-status','/save','/save-files','/merge','/import','/masked','/lists','/preview','/attach','/document','/email','/temperatures','/confirm-labs','/lab-order') else 'Operation failed. Check the register format, Windows account and storage.'
+            msg=str(e) if type(e)==ValueError and self.path in ('/client-word','/client-report','/appointment','/requirements','/company','/medication-status','/save','/save-files','/merge','/import','/masked','/lists','/preview','/attach','/remove-document','/document','/email','/temperatures','/confirm-labs','/lab-order') else 'Operation failed. Check the register format, Windows account and storage.'
             return self.reply(400,json.dumps(dict(error=msg)).encode())
         if isinstance(result,bytes):
             return self.reply(200,result,'application/octet-stream')

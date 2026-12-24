@@ -699,3 +699,11 @@ dialog.date-menu{position:fixed;inset:auto;margin:0;width:min(356px,calc(100vw -
   .date-heading button[data-op]{font-size:14px;padding:0 6px}
   .client-period .period-control svg{display:none}
 }
+
+.remove-file{overflow-wrap:anywhere;padding:12px;background:#f2f6f7;border-radius:8px}
+.remove-file-button{color:#932e22;border-color:#e4c4bf;background:white}
+.remove-file-button:hover{background:#fff0eb;color:#802217}
+.documents .remove-file-button{margin-left:auto;padding:7px 12px}
+dialog:has(#removeReason) .actions{margin-top:16px;justify-content:flex-end}
+#confirmRemoval{background:#a83525;color:white;border-color:#a83525}
+#confirmRemoval:disabled{opacity:.5;cursor:default}

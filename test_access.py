@@ -8,6 +8,50 @@ import access
 import app
 
 class Access(TestCase):
+    def test_staff_document_removal(self):
+        staff=self.create('Staff','4701')
+        manager=self.create('Manager','4702')
+        actor=self.call('remove-document',staff)
+        def update(action,version,data):
+            payload=data if isinstance(data,bytes) else json.dumps(data)
+            return app.update(self.path,action,payload,str(version),actor=actor)
+        v=update('save',0,dict(name='Sample Person',company='CTG',country='',kind='Medical',
+                               date='2026-04-01',complaint='Check'))['visits'][0]
+        for n in range(1,4):
+            db=update('attach',n,(v['id']+'|Laboratory results\n%PDF- synthetic '+str(n)).encode())
+        docs=db['visits'][0]['documents']
+        ids=[d['id'] for d in docs]
+        update('lab-order',4,dict(pid=v['pid'],day=v['date'],ids=ids[::-1],confirmed=True))
+        req=dict(pid=v['pid'],visit=v['id'],document=ids[1],editReason='Wrong visit')
+        for change in (dict(pid='other'),dict(visit='other'),dict(document='missing'),dict(editReason='   '),dict(editReason='...'),dict(editReason=None)):
+            with self.assertRaises(ValueError):
+                update('remove-document',5,{**req,**change})
+        with self.assertRaises(ValueError):
+            update('remove-document',4,req)
+        with patch.object(access,'record',side_effect=RuntimeError('Cannot write audit')):
+            with self.assertRaises(RuntimeError):
+                update('remove-document',5,req)
+        self.assertIn(b'synthetic 2',update('document',5,ids[1].encode()))
+        db=update('remove-document',5,req)
+        self.assertEqual(db['labOrders'][v['pid']][v['date']],[ids[2],ids[0]])
+        self.assertEqual([x['id'] for x in db['visits'][0]['documents']],[ids[0],ids[2]])
+        with self.assertRaises(ValueError):
+            update('document',6,ids[1].encode())
+        with self.assertRaises(ValueError):
+            update('remove-document',6,req)
+        self.assertNotIn(ids[1],json.dumps(db))
+        with self.assertRaises(access.Denied):
+            self.call('audit',staff)
+        for viewer in (manager,self.owner):
+            entry,=self.call('audit',viewer,term='Removed document')['rows']
+            self.assertEqual(entry['name'],'Staff')
+            self.assertEqual(entry['reason'],'Wrong visit')
+            self.assertEqual(entry['patientName'],'Sample Person')
+            self.assertIn(v['number'],entry['target'])
+            self.assertIn('01/04/2026',entry['target'])
+            self.assertEqual(entry['changes'][0]['before'],docs[1]['filename'])
+            self.assertEqual(entry['documentId'],ids[1])
+
     def setUp(self):
         tmp=TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

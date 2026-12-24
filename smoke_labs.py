@@ -110,6 +110,30 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         p.wait_for_selector('#turnLeft:enabled')
         assert p.locator('.doc-view a').get_attribute('download').endswith('.png')
         click('Close')
+        p.locator('[data-act=dayPatient]').first.click()
+        remove=p.locator('.documents [data-act=removeDocument]')
+        remove.first.click()
+        assert 'reviewed results' in p.inner_text('dialog')
+        assert p.is_disabled('#confirmRemoval')
+        p.fill('#removeReason','   ')
+        assert p.is_disabled('#confirmRemoval')
+        click('Cancel')
+        assert remove.count()==2
+        remove.first.click()
+        p.fill('#removeReason','Uploaded to the wrong visit')
+        click('Remove document')
+        p.wait_for_selector('dialog',state='hidden')
+        assert remove.count()==1
+        assert '.png' in p.locator('.documents [data-act=viewDoc]').inner_text()
+        assert p.locator('.lab-summary').count()==1
+        click('‹ Back')
+        assert reports.count()==1
+        assert p.locator('.day-files button').count()==1
+        click('Activity audit')
+        p.fill('#auditQuery','Uploaded to the wrong visit')
+        click('Search activity')
+        p.get_by_text('Removed with document',exact=True).wait_for()
+        assert 'Removed document' in p.inner_text('dialog')
         assert not external
         print('Image and PDF review passed offline')
         browser.close()

@@ -96,6 +96,26 @@ def store(con,db,visit_id,category,data,crypt,ext=None):
     con.execute('INSERT INTO documents VALUES(?,?)',(doc['id'],crypt(data,True)))
     visit.setdefault('documents',[]).append(doc)
 
+def detach(db,data):
+    """Retain the encrypted original and metadata outside the active patient record."""
+    visit=next((v for v in db['visits'] if v['id']==data.get('visit') and v['pid']==data.get('pid')),None)
+    require(visit,'Check the patient and visit before removing a document.')
+    doc=next((f for f in visit.get('documents',[]) if f['id']==data.get('document')),None)
+    require(doc,'Document no longer attached to this visit. Reopen the patient record.')
+    visit['documents'].remove(doc)
+    db['log'].append(dict(at=datetime.datetime.now().isoformat(),visit=visit['id'],
+                          pid=visit['pid'],removedDocument=doc))
+    if doc['category']=='Laboratory results':
+        # A visit may have changed date or been merged since the order was saved.
+        for days in db.get('labOrders',{}).values():
+            for day,ids in list(days.items()):
+                if doc['id'] in ids:
+                    ids.remove(doc['id'])
+                    if len(ids)<2:
+                        del days[day]
+    return visit,doc
+
+
 def retrieve(con,db,key,crypt):
     require(any(doc['id']==key for v in db['visits'] for doc in v.get('documents',[])),'Unknown document.')
     row=con.execute('SELECT content FROM documents WHERE id=?',(key,)).fetchone()

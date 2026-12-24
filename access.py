@@ -321,6 +321,9 @@ def log_change(con,crypt,actor,action,payload,db,details):
         visit=next(x for x in db['visits'] if x['id']==data['id'])
         event={'move':'Rescheduled follow-up','miss':'Did not attend','reopen':'Reopened follow-up'}[data['op']]
         target=reference(visit)+' · Due '+'/'.join(visit['followDate'].split('-')[::-1])
+    elif action=='remove-document':
+        event='Removed document'
+        target=reference(next(v for v in db['visits'] if v['id']==details['visitId']))
     elif action=='attach':
         header=payload.partition(b'\n')[0]
         if header.startswith(b'{'):

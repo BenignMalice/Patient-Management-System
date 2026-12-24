@@ -917,8 +917,56 @@ async function saveWithFiles(data){
 function documentList(v){
   const files=orderedDocuments(v)
   return '<div class="documents"><div class="actions"><b>Documents ('+files.length+')</b>'+btn('upload','＋ Add document',v.id)+btn('labUpload','＋ Lab results',v.id)+btn('imagingUpload','＋ Radiology report',v.id)+'</div>'+
-    files.map(f=>labPosition(v,f)+'<div class="actions">'+btn('viewDoc',f.filename,f.id,'link')+'<small>'+esc(displayStamp(f.created))+' · '+Math.ceil(f.size/1024)+' KB</small></div>'+labSummary(f)).join('')+'</div>'
+    files.map(f=>labPosition(v,f)+'<div class="actions">'+btn('viewDoc',f.filename,f.id,'link')+'<small>'+esc(displayStamp(f.created))+' · '+Math.ceil(f.size/1024)+' KB</small>'+btn('removeDocument','Remove',f.id,'remove-file-button')+'</div>'+labSummary(f)).join('')+'</div>'
 }
+function removeDocument(id){
+  const visit=mine(patient).find(v=>filesFor(v).some(f=>f.id===id))
+  if(!visit)throw Error('Document unavailable. Reopen the patient record.')
+  const file=filesFor(visit).find(f=>f.id===id)
+  const owner=db.patients[visit.pid]
+  const target=[owner.patientNumber,visit.number,displayDate(visit.date)].join(' · ')
+  modal('<h2>Remove document?</h2><p><strong>'+esc(owner.name)+'</strong><br>'+esc(target)+'</p>'+
+    '<p class="remove-file"><strong>'+esc(file.filename)+'</strong><br>'+esc(file.category)+' · Uploaded '+esc(displayStamp(file.created))+'</p>'+
+    (file.labs?'<p><strong>This also removes the reviewed results linked to this report from the visit.</strong></p>':'')+
+    '<p>Keep the original if you need to upload it to another visit. Previously sent emails and downloaded files are unaffected.</p>'+
+    '<label>Reason for removal (required)<textarea id="removeReason" maxlength="500" required placeholder="Example: Attached to the wrong visit"></textarea></label>'+
+    '<small>Managers and administrators can review this reason in the audit. Avoid including another patient’s details.</small>'+
+    '<div class="actions">'+btn('close','Cancel')+'<button type="button" class="remove-file-button" id="confirmRemoval" disabled>Remove document</button></div>')
+  const reason=$('#removeReason'),confirm=$('#confirmRemoval')
+  reason.oninput=()=>{confirm.disabled=!/[\p{L}\p{N}]/u.test(reason.value)}
+  confirm.onclick=async()=>{
+    confirm.disabled=true
+    const cancel=dialog.querySelector('[data-act=close]')
+    const prevent=e=>e.preventDefault()
+    dialog.addEventListener('cancel',prevent)
+    cancel.disabled=reason.disabled=true
+    try{
+      const editReason=checkReason(reason.value)
+      if(db.demo){
+        const changes=[{field:'Document',context:file.category,before:file.filename,after:'Removed from visit'}]
+        if(file.labs)changes.push({field:'Reviewed lab results',before:file.labs.rows.length+' rows',after:'Removed with document'})
+        noteView('Removed document',target,editReason,changes.map(c=>c.field).join(', '),changes)
+        localFiles.set(visit.id,filesFor(visit).filter(f=>f.id!==id))
+        for(const [key,ids] of demoOrders){
+          if(!ids.includes(id))continue
+          const remaining=ids.filter(x=>x!==id)
+          if(remaining.length>1)demoOrders.set(key,remaining)
+          else demoOrders.delete(key)
+        }
+      }else{
+        await api('remove-document',JSON.stringify({pid:visit.pid,visit:visit.id,document:id,editReason}))
+      }
+      if(!confirm.isConnected||!dialog.open)return
+      historyPage(visit.pid)
+      document.getElementById('visit-'+visit.id)?.querySelector('.documents')?.scrollIntoView({block:'center'})
+      notice('Document removed from this visit. Removal recorded in the audit.')
+    }catch(error){
+      cancel.disabled=reason.disabled=confirm.disabled=false
+      fail(error)
+    }finally{dialog.removeEventListener('cancel',prevent)}
+  }
+}
+
 // Confirm each original file against the current destination before saving it.
 function uploadTarget(visit){
   const person=db.patients[patient]
@@ -1996,6 +2044,7 @@ function userManual(selected='',opened=[]){
       'Check original Word and Excel files carefully. Previews may omit formatting, images or part of a long cell. Use the worksheet picker to check every sheet, including hidden ones. Only attach files for this patient. Email attachments include the entire original file.',
       'New or edited visit — use the upload button in the relevant section. Choose Confirm document for each file. Cancelling leaves previously confirmed files queued. Select a filename to review it again or Remove to discard it. Choose Save visit to attach the files. If patient or visit details change, check the previews again when prompted.',
       'Saved visit — choose ＋ Add document and select the document type. For one file choose Confirm and save. For several, choose Confirm and continue after each preview, then Confirm and save all. Cancelling before the final confirmation discards this whole selection.',
+      'Wrong patient or visit? Keep the original file. In the saved visit, choose Remove beside the filename. Check the patient, MSS number, date and file, enter a reason and select Remove document. Any reviewed results linked to that file leave the visit too. Re-upload the original to the correct visit. Removal does not recall emails or downloaded copies.',
       'Choose Email documents to manager and select up to 15 MB of files. Include ROMIF or acknowledge its absence if authorised. In the live Windows app, choose Open Outlook draft. Verify the recipient and attachments before sending.'],
     ['Correct a saved record','Open the visit, choose Edit and enter the correction. Explain the reason before saving. The audit records who made the change and the original and revised values.','Check incomplete records on the main page. Use the link to open the visit and fill in the missing details.'],
     ['Monthly client reports for SLS and DOS',
@@ -2025,6 +2074,7 @@ function userManual(selected='',opened=[]){
       'Only an admin can create, disable or reset a Manager account. Use Change PIN for your own PIN. The Windows app has no built-in recovery for a forgotten administrator PIN.'],
     ['Investigate a change in Activity audit',
       'Open Activity audit. Enter a patient name, PAT or MSS number, staff name or company and choose Search activity. Check the time, desk, user and action.',
+      'To check document removals, search for Removed document, a filename or a patient number. Check the visit date, staff member, reason and whether reviewed results were removed.',
       'For a corrected visit, compare Original and Changed to for each field and read the reason. Check the MSS number and visit date because follow-ups share the same MSS number.',
       'If a correction is needed, verify it against the source, open the visit and choose Edit. Explain the correction when saving. Keep the audit private and lock the screen when finished.'],
     ['Compare months and prepare annual figures',
@@ -3083,6 +3133,7 @@ async function action(a,id){
     case 'draftEmail':await draftEmail();break
     case 'labOrder':orderLabs(id);break
     case 'extractLab':await reviewLab(id);break
+    case 'removeDocument':removeDocument(id);break
     case 'viewDoc':await viewDoc(id);break
     case 'checkMail':checkMail(id);break
     case 'confirmMail':case 'retryMail':await resolveMail(id,a==='retryMail');break
