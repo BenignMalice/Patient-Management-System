@@ -3,7 +3,7 @@ import threading
 import examination, workspace_items, releases, prepare_handwriting
 import access, medication_mail, client_reports
 import backups, documents, outlook, sitrep
-from register import aliases, assign_patient_numbers, procedure_lists, edit_procedure_list
+from register import import_medications, aliases, assign_patient_numbers, procedure_lists, edit_procedure_list
 import os, sys, json, sqlite3, secrets, ctypes, time, subprocess
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -198,6 +198,12 @@ def update(path, action, payload, version,remote=False,actor=None):
                 if previous:stock.remove(previous)
                 stock.append(new)
                 access.record(con,crypt,actor,'Recorded stock count',name,changes=[access.change(k,str(previous[k]) if previous else '',str(new[k])) for k in ('quantity','minimum')])
+            elif action=='medication-list':
+                require(actor and actor['role'] in ('Manager','Admin'),'Only managers and admins can import medication lists.')
+                added=import_medications(db,json.loads(payload))
+                require(added,'These medications and strengths are already listed.')
+                access.record(con,crypt,actor,'Imported medications',str(len(added))+' new entries',
+                              changes=[access.change('Medication','',access.medication_label(r)) for r in added])
             elif action=='procedure-list':
                 require(actor and actor['role'] in ('Admin','Manager'),'Test and exam list changes are restricted.')
                 group,op,name=edit_procedure_list(db,json.loads(payload))
@@ -466,7 +472,7 @@ class Handler(BaseHTTPRequestHandler):
         except access.Denied as e:
             return self.reply(403,json.dumps(dict(error=str(e))).encode())
         except Exception as e:
-            msg=str(e) if type(e)==ValueError and self.path in ('/record-allergies','/confirm-exam','/work','/stock-count','/sent-record','/revision-link','/client-word','/client-report','/appointment','/requirements','/procedure-list','/company','/medication-status','/save','/save-files','/merge','/import','/masked','/lists','/preview','/attach','/remove-document','/document','/email','/temperatures','/confirm-labs','/lab-order') else 'Operation failed. Check the register format, Windows account and storage.'
+            msg=str(e) if type(e)==ValueError and self.path in ('/medication-list','/record-allergies','/confirm-exam','/work','/stock-count','/sent-record','/revision-link','/client-word','/client-report','/appointment','/requirements','/procedure-list','/company','/medication-status','/save','/save-files','/merge','/import','/masked','/lists','/preview','/attach','/remove-document','/document','/email','/temperatures','/confirm-labs','/lab-order') else 'Operation failed. Check the register format, Windows account and storage.'
             return self.reply(400,json.dumps(dict(error=msg)).encode())
         if isinstance(result,bytes):
             return self.reply(200,result,'application/octet-stream')

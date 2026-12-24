@@ -275,7 +275,7 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     assert rows.first.locator('.prescribed').input_value()=='10'
     assert rows.first.locator('.strength').input_value()=='500 mg'
     assert rows.last.locator('.strength').input_value()=='250 mg/5 mL'
-    assert rows.last.locator('.custom-med input').input_value()=='Unlisted example'
+    assert rows.last.locator('option:checked').inner_text()=='Unlisted example · 250 mg/5 mL'
     rows.first.locator('.prescribed').fill('12')
     rows.last.get_by_role('button',name='Remove').click()
     click('Apply medications')

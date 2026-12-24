@@ -72,6 +72,40 @@ fields='date arrival discharge company employee kind priority complaint diagnosi
 
 treatment_options=('Consult','Medications','Wound care','IV','Dressings')
 
+def check_strength(strength):
+    require(isinstance(strength,str) and len(strength)<=80 and re.search(r'[1-9]',strength)
+            and re.search(r'[a-zA-Zµμ%]',strength) and not strength.startswith('-'),
+            'Enter the medication strength with its unit, for example 500 mg.')
+
+def remember_medications(db,rows):
+    """Keep distinct products independently of subsequent corrections to visits."""
+    def key(item):
+        return (' '.join(item['name'].split()).casefold(),''.join(item['strength'].split()).casefold())
+    catalog=db.setdefault('medicationCatalogue',[])
+    known={key(item) for item in catalog}
+    added=[]
+    for row in rows:
+        if not row.get('strength') or key(row) in known:continue
+        known.add(key(row))
+        item=dict(name=' '.join(row['name'].split()),strength=' '.join(row['strength'].split()))
+        catalog.append(item)
+        added.append(item)
+    return added
+
+def initialise_medications(db):
+    if 'medicationCatalogue' not in db:
+        remember_medications(db,(r for v in db['visits'] for r in v.get('medications',[])))
+
+def import_medications(db,rows):
+    require(isinstance(rows,list) and 0<len(rows)<=2000,'Review 1 to 2000 medications at a time.')
+    for row in rows:
+        require(isinstance(row,dict) and set(row)=={'name','strength'} and
+                all(isinstance(x,str) and x==x.strip() and x.isprintable() for x in row.values())
+                and 0<len(row['name'])<=120,'Check medication names and strengths.')
+        check_strength(row['strength'])
+    initialise_medications(db)
+    return remember_medications(db,rows)
+
 def medication_entries(data,old):
     previous=old.get('medications',[])
     rows=data.get('medications',previous)
@@ -90,10 +124,7 @@ def medication_entries(data,old):
                 all(isinstance(x,str) and x==x.strip() and x.isprintable() for x in row.values()),
                 'Check the medication details.')
         require(0<len(row['name'])<=120 and 0<len(row['unit'])<=32,'Enter a medication name and unit.')
-        if 'strength' in row:
-            strength=row['strength']
-            require(len(strength)<=80 and re.search(r'[1-9]',strength) and re.search(r'[a-zA-Zµμ%]',strength)
-                    and not strength.startswith('-'),'Enter the medication strength with its unit, for example 500 mg.')
+        if 'strength' in row:check_strength(row['strength'])
         require(row['used'] or row['prescribed'],'Enter a quantity used or prescribed.')
         for key in ('used','prescribed'):
             amount=row[key]
@@ -370,6 +401,7 @@ def save(db, a):
         others=[x for x in visits if x is not old and x['episode']==old['episode']]
         if old['date']!=v['date']:
             require(all(v['date']>=x['date'] for x in others if not x['follow']) if old['follow'] else all(v['date']<=x['date'] for x in others),'Check the dates of the initial visit and follow-ups.')
+        initialise_medications(db)
         before=old.copy()
         db['log'].append(dict(at=dt.datetime.now().isoformat(), before=before, patient=db['patients'][pid]))
         old.update(v)
@@ -394,7 +426,9 @@ def save(db, a):
                 v['appointmentId']=booking['id']
         else:
             v.update(number=allocate(db,v),episode=v['id'])
+        initialise_medications(db)
         db['visits'].append(v)
+    remember_medications(db,v['medications'])
     db['companies']=sorted(companies.values(),key=str.casefold)
     if symptoms:
         db.setdefault('symptomTerms',[]).extend(symptoms)

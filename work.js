@@ -40,7 +40,7 @@ async function work(type,op,data={}){
 }
 function workTools(){
   return '<div class="actions work-tools">'+btn('drafts','Visit drafts')+btn('templates','Word templates')+
-    (canManageCompanies()?btn('quality','Quality control'):'')+btn('release','App updates')+'</div>'
+    (canManageCompanies()?btn('medicineList','Medication list')+btn('quality','Quality control'):'')+btn('release','App updates')+'</div>'
 }
 async function draftCount(){
   const b=$('[data-act=drafts]')

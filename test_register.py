@@ -58,6 +58,16 @@ class RegisterTest(unittest.TestCase):
             self.assertEqual(p['name'],p['firstName']+' '+p['lastName'])
             self.assertNotRegex(p['name'],r'\d')
 
+    def test_shared_medication_catalogue(self):
+        def med(strength):
+            return dict(name='Example',strength=strength,used='1',prescribed='',unit='tablet')
+        v=self.add(treatmentChoices='Medications',medications=[med('20 mg'),med('10 mg')])
+        self.add(pid=v['pid'],id=v['id'],treatmentChoices='Medications',medications=[med('20mg')])
+        self.assertEqual(self.db['medicationCatalogue'],[dict(name='Example',strength='20 mg'),dict(name='Example',strength='10 mg')])
+        with self.assertRaises(ValueError):
+            self.add(treatmentChoices='Medications',medications=[med('')])
+        self.assertEqual(len(self.db['medicationCatalogue']),2)
+
     def test_historical_medication_strength(self):
         old=self.add()
         old.update(treatmentChoices='Medications',medications=[dict(name='Example',used='2',prescribed='',unit='tablets')])

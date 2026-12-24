@@ -2039,7 +2039,7 @@ function userManual(selected='',opened=[]){
       'For a date of birth, select the year at the top. Use the arrows to browse 12 years at a time, or type a four-digit year and choose Go. Select the month, then the day. Greyed-out dates are unavailable.',
       'Choose Today for the current date or Clear to empty an optional field where available. Close the picker with × or Escape to cancel.',
       'In Client reports or Monthly comparison, select the displayed month. Choose the year first if needed, then select the month. In Yearly & custom, select the year to see the available years.'],
-    ['New visits and follow-ups','For each medication, enter the strength on the label including the unit, for example 500 mg or 250 mg/5 mL. Enter the number of tablets or volume separately. Use one row per strength.','Open the patient file. Choose New Visit for a different problem. Choose Follow up on the original visit for the same problem. The PAT number identifies the person. A follow-up keeps the original MSS number.','Record the complaint, findings and treatment. Select Medications to enter names and quantities. If another visit is needed, mark follow-up required and select a date. Open Calendar to see each planned return and the differential diagnosis from the visit that scheduled it. If no diagnosis was recorded, check the chief complaint shown below it.','From the patient file, choose Follow up on the relevant visit, or choose Record follow-up in Calendar. Under Chief complaint, check the previous date, symptoms and diagnosis. Enter the current condition and any new symptoms below, then update the assessment and treatment. Use Upload examination notes for this follow-up visit. Saving marks the linked appointment attended. If a patient misses a due appointment, choose Did not attend. Reopen corrects a mistaken absence. Reschedule moves a booking to a new date and retains any missed appointment on the original date. Enter a reason for manual changes.'],
+    ['New visits and follow-ups','Search by medication name or strength. Select a match to fill the strength, or choose Other and enter a new name. Saving the visit remembers the name and strength for everyone. Managers and admins can paste two columns from Excel in Medication list. For each medication, check the strength on the label including the unit, for example 500 mg or 250 mg/5 mL. Enter the number of tablets or volume separately. Use one row per strength.','Open the patient file. Choose New Visit for a different problem. Choose Follow up on the original visit for the same problem. The PAT number identifies the person. A follow-up keeps the original MSS number.','Record the complaint, findings and treatment. Select Medications to enter names and quantities. If another visit is needed, mark follow-up required and select a date. Open Calendar to see each planned return and the differential diagnosis from the visit that scheduled it. If no diagnosis was recorded, check the chief complaint shown below it.','From the patient file, choose Follow up on the relevant visit, or choose Record follow-up in Calendar. Under Chief complaint, check the previous date, symptoms and diagnosis. Enter the current condition and any new symptoms below, then update the assessment and treatment. Use Upload examination notes for this follow-up visit. Saving marks the linked appointment attended. If a patient misses a due appointment, choose Did not attend. Reopen corrects a mistaken absence. Reschedule moves a booking to a new date and retains any missed appointment on the original date. Enter a reason for manual changes.'],
     ['Search symptoms and diagnoses',
       'Type a symptom in Search symptoms and choose a match. Add details in Chief complaint, for example “Abdominal pain for 2 days, cramping in nature”. Select more symptoms to build a list like “Headache, fever and nausea”, or type the whole complaint yourself.',
       'For an unlisted symptom, enter just the name in Search symptoms. Choose Add to symptom list and save the visit to share it with all staff. Choose the visit-only option for private wording. Add timing and detail in Chief complaint.',
@@ -2207,6 +2207,69 @@ function readReason(id){
   try{return checkReason(input.value)}catch(e){input.focus();throw e}
 }
 const medicationOptions=['Paracetamol','Ibuprofen','Esomeprazole','Amoxicillin/Clavulanic Acid (Augmentin)','Metronidazole']
+const medNameKey=name=>name.trim().replace(/\s+/g,' ').toLowerCase()
+const medKey=r=>JSON.stringify([medNameKey(r.name),r.strength.toLowerCase().replace(/\s/g,'').replaceAll('µ','μ')])
+function medicationCatalogue(){
+  const unique=new Map()
+  const source=db.medicationCatalogue??db.visits.flatMap(v=>v.medications||[])
+  for(const {name,strength} of source)if(name&&strength)unique.set(medKey({name,strength}),{name,strength})
+  return [...unique.values()]
+}
+function medicationChoices(){
+  const rows=medicationCatalogue()
+  const names=new Set(rows.map(r=>medNameKey(r.name)))
+  for(const name of medicationOptions)if(!names.has(medNameKey(name)))rows.push({name,strength:''})
+  return rows.sort((a,b)=>a.name.localeCompare(b.name)||a.strength.localeCompare(b.strength,undefined,{numeric:true}))
+}
+function saveDemoMedicines(rows){
+  const entries=new Map(medicationCatalogue().map(r=>[medKey(r),r]))
+  for(const {name,strength} of rows)if(strength)entries.set(medKey({name,strength}),{name,strength})
+  db.medicationCatalogue=[...entries.values()]
+  sessionStorage.setItem('demoMedicines',JSON.stringify(db.medicationCatalogue))
+}
+function importMedicineList(){
+  if(!canManageCompanies())return
+  modal('<div class="row"><h2>Medication list</h2>'+btn('close','Close')+'</div>'+
+    '<p>Copy two columns from Excel without headings. Put the medication name first and the labelled strength with units second. Use one row per strength. Do not include patient details or quantities.</p>'+
+    '<label>Paste medications<textarea id="medPaste" rows="5" placeholder="Medication name&#9;Strength"></textarea></label>'+
+    '<button id="reviewMeds">Review list</button><div id="medPreview"></div>')
+  const paste=$('#medPaste'),preview=$('#medPreview')
+  paste.oninput=()=>{preview.replaceChildren();dialog.querySelector('[role=alert]').textContent=''}
+  $('#reviewMeds').onclick=()=>{
+    const known=new Set(medicationCatalogue().map(medKey)),rows=[],invalid=[]
+    let duplicates=0
+    const lines=paste.value.split(/\r?\n/)
+    for(const [i,line] of lines.entries()){
+      if(!line.trim())continue
+      const cells=line.split('\t').map(s=>s.trim().replace(/\s+/g,' '))
+      const [name,strength]=cells
+      if(cells.length!==2||!name||name.length>120||!validMedStrength(strength)){invalid.push(i+1);continue}
+      const item={name,strength},key=medKey(item)
+      if(known.has(key)){duplicates++;continue}
+      known.add(key)
+      rows.push(item)
+    }
+    preview.innerHTML='<p>'+rows.length+' new · '+duplicates+' already listed or repeated</p>'
+    if(invalid.length){preview.innerHTML+='<p>Check names and strengths on lines '+invalid.join(', ')+'. Correct these lines before importing.</p>';return}
+    if(!rows.length||rows.length>2000){preview.innerHTML+='<p>Enter 1 to 2000 new entries.</p>';return}
+    preview.innerHTML+='<div class="clinic-table">'+table(['Medication','Strength'],rows.map(r=>[esc(r.name),esc(r.strength)]))+'</div>'+
+      '<label><input id="verifyMeds" type="checkbox"> I checked each name and strength against the stock list.</label><button id="saveMeds" class="primary" disabled>Add to medication list</button>'
+    const save=$('#saveMeds')
+    $('#verifyMeds').onchange=e=>save.disabled=!e.target.checked
+    save.onclick=async()=>{
+      save.disabled=paste.disabled=$('#reviewMeds').disabled=$('#verifyMeds').disabled=true
+      try{
+        if(db.demo){saveDemoMedicines(rows);noteView('Imported medications',rows.length+' entries')}
+        else await api('medication-list',JSON.stringify(rows))
+        dialog.close()
+        notice('Added '+rows.length+' medication and strength combinations.')
+      }catch(e){fail(e)}finally{save.disabled=paste.disabled=$('#reviewMeds').disabled=$('#verifyMeds').disabled=false}
+    }
+  }
+}
+function validMedStrength(value){
+  return !!value&&value.length<=80&&/[1-9]/.test(value)&&/[a-zA-Zµμ%]/.test(value)&&!value.startsWith('-')
+}
 function medicationLabel(row){
   return row.name+' · '+(row.strength||'Strength not recorded')
 }
@@ -2222,7 +2285,7 @@ function initMedications(values){
     panel.querySelector('button').textContent=form.medications.length?'Edit medications':'Add medications'
   }
   function open(initial=false){
-    modal('<div class="med-picker"><h2>Medications</h2>'+allergyNotice(form.elements.allergies.value)+(values.allergies&&values.allergies!==form.elements.allergies.value?'<small>Previously recorded</small>'+allergyNotice(values.allergies):'')+'<p>Enter the strength shown on the label. Record the quantity used, prescribed or both. Add a separate row for each strength.</p>'+
+    modal('<div class="med-picker"><h2>Medications</h2>'+allergyNotice(form.elements.allergies.value)+(values.allergies&&values.allergies!==form.elements.allergies.value?'<small>Previously recorded</small>'+allergyNotice(values.allergies):'')+'<p>Check the strength against the label. New names and strengths become shared choices when you save the visit. Record the quantity used, prescribed or both. Add a separate row for each strength.</p>'+
       '<datalist id="medUnits">'+['tablets','capsules','mL','mg','g','vials','ampoules','sachets','bottles','tubes'].map(u=>'<option value="'+u+'"></option>').join('')+'</datalist>'+
       (db.practice?'<p>Practice only · No email will be sent.</p>':'<p>Once this visit is complete, the clinic PC automatically emails the manager at '+managerEmail+'. Medication changes after submission automatically send the previous and revised lists and your edit reason to the manager.</p>')+
     '<div id="medRows"></div><button type="button" id="medAdd">＋ Add medication</button>'+
@@ -2231,30 +2294,66 @@ function initMedications(values){
     dialog.addEventListener('close',()=>{
       if(initial&&!applied){box.checked=false;refresh()}
     },{once:true})
-    const list=$('#medRows')
+    const list=$('#medRows'),choices=medicationChoices()
     function add(r={}){
       const row=document.createElement('fieldset')
-      const custom=r.name&&!medicationOptions.includes(r.name)
-      row.innerHTML='<legend>Medication</legend><select aria-label="Medication" required><option value="">Select medication</option>'+
-        medicationOptions.map(m=>'<option>'+esc(m)+'</option>').join('')+'<option value="other">Other (type name)</option></select>'+
+      row.innerHTML='<legend>Medication</legend><label>Search by name or strength<input class="med-search" type="search" autocomplete="off" placeholder="Search medications"></label><div class="med-matches"></div><select aria-label="Medication" required></select>'+
         '<label class="custom-med">Medication name<input maxlength="120" autocomplete="off"></label>'+
         '<label class="med-strength">Strength (required)<input class="strength" required maxlength="80" autocomplete="off" placeholder="e.g. 500 mg, 250 mg/5 mL or 1%"></label>'+
         '<div class="med-amounts">'+['Used','Prescribed'].map(k=>'<label>'+k+'<input class="'+k.toLowerCase()+'" type="text" inputmode="decimal" maxlength="16" placeholder="Qty"></label>').join('')+
         '<label>Quantity unit<input class="unit" list="medUnits" maxlength="32" placeholder="e.g. tablets" required></label></div>'+
-        '<button type="button" class="link">Remove</button>'
+        '<button type="button" class="link remove-med">Remove</button>'
       list.append(row)
       const select=row.querySelector('select'),other=row.querySelector('.custom-med')
-      select.value=custom?'other':r.name||''
-      other.querySelector('input').value=custom?r.name:''
+      const search=row.querySelector('.med-search'),strength=row.querySelector('.strength'),manual=other.querySelector('input')
+      const matches=row.querySelector('.med-matches')
       function toggle(){
         other.hidden=select.value!=='other'
-        other.querySelector('input').disabled=other.hidden
+        manual.disabled=other.hidden
+        manual.required=!other.hidden
       }
+      function options(){
+        const q=search.value.toLowerCase().trim().split(/\s+/)
+        select.replaceChildren(new Option('Select medication',''))
+        matches.replaceChildren()
+        let count=0
+        choices.forEach(({name,strength},index)=>{
+          const label=strength?name+' · '+strength:name
+          const text=label.toLowerCase()
+          if(!q.every(t=>text.includes(t)||text.replace(/\s/g,'').includes(t)))return
+          const option=new Option(label,String(index))
+          select.add(option)
+          if(search.value.trim()&&count<6){
+            const button=document.createElement('button')
+            button.type='button';button.className='link';button.textContent=label
+            button.onclick=()=>{select.value=option.value;select.onchange();row.querySelector('.used').focus()}
+            matches.append(button)
+          }
+          count++
+        })
+        select.add(new Option('Other (type name)','other'))
+        if(!count)matches.textContent='No match. Choose Other to enter a new medication.'
+      }
+      options()
+      const index=choices.findIndex(x=>x.name===r.name&&x.strength===(r.strength||''))
+      select.value=!r.name?'':index>=0?String(index):'other'
+      manual.value=r.name||''
       toggle()
-      select.onchange=()=>{row.querySelector('.strength').value='';toggle();if(!other.hidden)other.querySelector('input').focus()}
+      search.oninput=()=>{options();strength.value='';manual.value='';toggle()}
+      select.onchange=()=>{
+        const selected=select.value&&choices[select.value]
+        strength.value=selected?.strength||''
+        matches.replaceChildren()
+        toggle()
+        if(!other.hidden){manual.value=search.value.trim().slice(0,120);manual.focus()}
+        search.value=''
+        const key=select.value
+        options()
+        select.value=key
+      }
       for(const key of ['strength','used','prescribed','unit'])row.querySelector('.'+key).value=r[key]||''
-      row.querySelector('button').onclick=()=>{row.remove();if(!list.children.length)add()}
-      return select
+      row.querySelector('.remove-med').onclick=()=>{row.remove();if(!list.children.length)add()}
+      return search
     }
     if(form.medications.length)form.medications.forEach(add)
     else add()
@@ -2273,10 +2372,10 @@ function initMedications(values){
         if(!name.value.trim())return error(name,'Select or enter a medication.')
         const strengthField=row.querySelector('.strength')
         const strength=strengthField.value.trim().replace(/\s+/g,' ')
-        if(!/[1-9]/.test(strength)||!/[a-zA-Zµμ%]/.test(strength)||strength.startsWith('-')){
+        if(!validMedStrength(strength)){
           return error(strengthField,'Enter the strength with its unit, for example 500 mg.')
         }
-        const item={name:name.value.trim(),strength}
+        const item={name:select.value==='other'?name.value.trim().replace(/\s+/g,' '):choices[select.value].name,strength}
         for(const key of ['used','prescribed']){
           const input=row.querySelector('.'+key)
           const value=input.value.trim().replace(',','.')
@@ -3242,6 +3341,7 @@ async function action(a,id){
     case 'addAllergies':addAllergies();break
     case 'vitalHistory':vitalHistory();break
     case 'timeline':timeline();break
+    case 'medicineList':importMedicineList();break
     case 'templates':await templateLibrary();break
     case 'generate':await templateLibrary(id);break
     case 'fillTemplate':await fillTemplate(id);break

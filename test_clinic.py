@@ -85,6 +85,22 @@ class Clinic(unittest.TestCase):
         self.update('save',dict(self.fields,id=v['id'],pid=self.pid,bp='121/80',editReason='Correction'))
         self.assertEqual(self.db['visits'][0]['examNotes'],'Synthetic note')
 
+    def test_medication_list_import(self):
+        rows=[dict(name='Sample',strength='5 mg'),dict(name='Sample',strength='10 mg')]
+        with self.assertRaises(ValueError):
+            app.update(self.path,'medication-list',json.dumps(rows),str(self.db['version']),actor=dict(self.actor,role='Staff'))
+        self.actor['role']='Manager'
+        with self.assertRaises(ValueError):
+            self.update('medication-list',rows+[dict(name='Missing',strength='')])
+        self.update('medication-list',rows+[dict(name='sample',strength='10mg')])
+        self.assertEqual(self.db['medicationCatalogue'],rows)
+        self.assertEqual(len(self.db['visits']),1)
+        with closing(sqlite3.connect(self.path)) as con:
+            row=con.execute('SELECT content FROM activity ORDER BY id DESC').fetchone()
+            entry=access.decode(row[0],self.crypt)
+            self.assertEqual(entry['action'],'Imported medications')
+            self.assertEqual(len(entry['changes']),2)
+
     def test_counts(self):
         count=dict(name='Test medication 2 mg tablets',quantity='3',minimum='5')
         with self.assertRaises(ValueError):

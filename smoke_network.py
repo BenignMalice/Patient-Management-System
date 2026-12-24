@@ -286,6 +286,7 @@ with ExitStack() as stack:
     assert a.input_value('#age')==a.evaluate("ageToday('1990-06-15')")
     a.once('dialog',lambda d:d.accept())
     click(a,'Cancel')
+    wait_until(b,"db.medicationCatalogue?.some(r=>r.name==='Paracetamol'&&r.strength==='500 mg')")
     assert a.evaluate('db.symptomTerms')==['Dry mouth']
     assert a.evaluate("db.diagnosisTerms")==['Example syndrome']
     click(a,'Patient register')
