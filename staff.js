@@ -46,7 +46,7 @@ async function startAccess(){
       const bar=$('#userBar')
       bar.hidden=false
       bar.innerHTML='<b>'+esc(operator.name)+' · '+esc(operator.role)+'</b>'+
-        (operator.role!=='Staff'?btn('accounts','Staff access'):'')+
+        (operator.role!=='Staff'?btn('procedures','Test & exam lists')+btn('accounts','Staff access'):'')+
         (info.audit?btn('audit','Activity audit'):'')+btn('ownPin','Change PIN')+btn('switch','Switch staff','','primary')
       home()
       linkState(db.mode==='Standalone'?'':'Connected')

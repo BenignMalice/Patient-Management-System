@@ -2068,6 +2068,10 @@ function userManual(selected='',opened=[]){
       'Select the company at the top of this manual. Verify its current instructions and authorised recipients before sharing records. Any staff member can edit requirements. Review changes in Activity audit.',
       'Match each attachment to the patient, MSS number and visit date. Check the scans are legible, the required reports are present and any ROMIF omission is authorised.',
       'If the instructions require the project manager to forward records, verify the client address and use the approved secure channel. Check whether a referral requires a separate medical report. Forwarding to the client is a manual step.'],
+    ['Manage laboratory tests and radiology exams',
+      'Open Test & exam lists beside Staff access. Choose Laboratory, X-ray or Ultrasound. Enter one name and choose Add. For radiology, enter just the body area or exam name. The app adds the imaging type.',
+      'Search the current list, select Remove beside an option and confirm. Existing visits and statistics keep the recorded wording. To restore an option, add the same name again.',
+      'Changes are shared with all staff and recorded in Activity audit. Reopen the selection window after a change. Other procedures on a visit is for one-off entries.'],
     ['Add staff, reset a PIN or remove access',
       'Open Staff access → Add staff member. Enter the person’s display name, choose Staff, enter a unique four-digit PIN twice and select Save PIN. Each person should use their own account.',
       'Verify the person’s identity before using Reset PIN. Choose Disable when someone leaves. This revokes access and retains their audit history. Use Enable with new PIN to restore access.',
@@ -2648,8 +2652,84 @@ async function submitVisit(force=false,skipReminder=false){
   historyPage(patient||db.visits.at(-1).pid)
   if(!reviewUploads(edit||db.visits.at(-1).id,v.staged.length))notice('Visit saved')
 }
-const tests=['Full blood count','Blood glucose','HbA1c','Malaria rapid test','Malaria smear','Typhoid','Dengue','Syphilis','Urinalysis','Pregnancy test','Electrolytes','Renal function','Liver function','CRP','ESR','Troponin','D-dimer','Lipid profile','Blood group','HIV','Hepatitis B','Hepatitis C','COVID-19']
-const exams=['Chest','Abdomen','Pelvis','Skull','Facial bones','Cervical spine','Thoracic spine','Lumbar spine','Ribs','Shoulder','Humerus','Elbow','Forearm','Wrist','Hand','Finger','Hip','Femur','Knee','Lower leg','Ankle','Foot','Toe','Peri-apical','Panoramic'].map(x=>'X-ray · '+x).concat(['Abdomen','Pelvis','Renal','Bladder','Obstetric','Thyroid','Breast','Soft tissue','Vascular Doppler','FAST','Musculoskeletal'].map(x=>'Ultrasound · '+x))
+const procedureGroups=['Laboratory','X-ray','Ultrasound']
+function procedureLists(){
+  return db.procedureLists
+}
+function manageProcedures(){
+  if(!['Admin','Manager'].includes(operator.role))throw Error('Only managers and administrators can change these lists.')
+  let group='Laboratory',saving=false
+  modal('<div class="procedure-editor"><div class="row"><h2>Test &amp; exam lists</h2>'+btn('close','Close')+'</div>'+
+    '<p>Changes apply to all staff. Removing an option keeps existing visit records intact.</p>'+
+    '<div class="procedure-tabs">'+procedureGroups.map(g=>'<button type="button" data-group="'+g+'">'+g+'</button>').join('')+'</div>'+
+    '<label id="procedureLabel" for="procedureName"></label><div class="procedure-add"><input id="procedureName" maxlength="100" autocomplete="off"><button type="button" class="primary" id="procedureAdd">Add</button></div>'+
+    '<div id="procedureStatus" role="status"></div><input id="procedureSearch" aria-label="Search current list" type="search" placeholder="Search current list">'+
+    '<div id="procedureRows"></div></div>')
+  const field=$('#procedureName'),search=$('#procedureSearch'),rows=$('#procedureRows'),status=$('#procedureStatus')
+  const tabs=dialog.querySelectorAll('[data-group]')
+  const alert=dialog.querySelector('[role=alert]')
+  function draw(){
+    const values=procedureLists()[group]
+    const query=search.value.trim().toLowerCase()
+    rows.replaceChildren()
+    for(const name of values){
+      if(!name.toLowerCase().includes(query))continue
+      const row=document.createElement('div')
+      row.innerHTML='<span>'+esc(name)+'</span><button type="button" class="remove-file-button">Remove</button>'
+      row.querySelector('button').onclick=()=>{
+        if(confirm('Remove “'+name+'” from the '+group+' list? Saved visits will keep this entry.'))save('remove',name)
+      }
+      rows.append(row)
+    }
+    if(!rows.childElementCount)rows.textContent=query?'No matching options.':'No options yet.'
+  }
+  function select(next){
+    group=next
+    for(const tab of tabs)tab.setAttribute('aria-pressed',String(tab.dataset.group===group))
+    $('#procedureLabel').textContent=group==='Laboratory'?'New laboratory test':'New '+group+' exam'
+    field.value=search.value=status.textContent=alert.textContent=''
+    draw()
+  }
+  async function save(op,name){
+    if(saving)return
+    status.textContent=alert.textContent=''
+    if(!name||name.length>100||!/[\p{L}\p{N}]/u.test(name)||name.toLowerCase()==='none'||name.includes(';')){
+      alert.textContent='Enter one test or exam name without semicolons. None is reserved.'
+      field.focus()
+      return
+    }
+    const lists=procedureLists()
+    if(op==='add'&&lists[group].some(v=>v.toLowerCase()===name.toLowerCase())){
+      alert.textContent='This option is already in the list.'
+      field.focus()
+      return
+    }
+    saving=true
+    const prevent=e=>e.preventDefault()
+    dialog.addEventListener('cancel',prevent)
+    const controls=dialog.querySelectorAll('button,input')
+    controls.forEach(c=>c.disabled=true)
+    try{
+      await api('procedure-list',JSON.stringify({group,op,name}))
+      if(!rows.isConnected)return
+      if(op==='add')field.value=search.value=''
+      draw()
+      if(op==='add')rows.scrollTop=rows.scrollHeight
+      status.textContent=(op==='add'?'Added ':'Removed ')+name+'.'
+    }catch(error){fail(error)}
+    finally{
+      controls.forEach(c=>c.disabled=false)
+      dialog.removeEventListener('cancel',prevent)
+      saving=false
+      if(op==='add'&&field.isConnected)field.focus({preventScroll:true})
+    }
+  }
+  for(const tab of tabs)tab.onclick=()=>select(tab.dataset.group)
+  search.oninput=draw
+  $('#procedureAdd').onclick=()=>save('add',field.value.trim().replace(/\s+/g,' '))
+  field.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('#procedureAdd').click()}}
+  select(group)
+}
 const items=s=>unique(s.split(/[;\n]/).map(x=>x.trim()))
 const noExam=value=>value?.trim().toLowerCase()==='none'
 const examDone=value=>Boolean(value?.trim())&&!noExam(value)
@@ -2691,9 +2771,11 @@ function selectedProcedures(){
 function picker(k){
   const value=$('form').elements[k].value
   const checked=noExam(value)?[]:items(value)
-  const options=k==='lab'?tests:exams
+  const lists=procedureLists()
+  const groups=k==='lab'?[['Laboratory',lists.Laboratory]]:
+    ['X-ray','Ultrasound'].map(group=>[group,lists[group].map(name=>group+' · '+name)])
+  const options=groups.flatMap(([,values])=>values)
   const extra=checked.filter(x=>!options.includes(x))
-  const groups=k==='lab'?[['Laboratory',tests]]:['X-ray','Ultrasound'].map(t=>[t,exams.filter(x=>x.startsWith(t))])
   const choices=groups.map(([title,values])=>`<div class="exam-group" data-mode="${title}"><h3>${title}</h3><div class="checks">${values.map(x=>
     `<label><input type="checkbox" value="${esc(x)}" ${checked.includes(x)?'checked':''}>${esc(x)}</label>`).join('')}</div></div>`).join('')
   modal(`<div class="exam-picker">
@@ -3181,6 +3263,7 @@ async function action(a,id){
     case 'archiveCompany':case 'restoreCompany':case 'deleteCompany':await changeCompany(a.replace('Company',''),id);break
     case 'setup':setup();break
     case 'switch':case 'lock':await switchStaff();break
+    case 'procedures':manageProcedures();break
     case 'accounts':await staffAccounts();break
     case 'addStaff':editStaff('create');break
     case 'resetStaff':editStaff('reset',id);break

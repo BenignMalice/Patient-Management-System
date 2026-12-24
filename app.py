@@ -2,7 +2,7 @@ import datetime, base64, network, http.client
 import threading
 import access, medication_mail, client_reports
 import backups, documents, outlook, sitrep
-from register import aliases, assign_patient_numbers
+from register import aliases, assign_patient_numbers, procedure_lists, edit_procedure_list
 import os, sys, json, sqlite3, secrets, ctypes, time, subprocess
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -176,6 +176,12 @@ def update(path, action, payload, version,remote=False,actor=None):
                 details=access.explanation(data,changes)
                 if not PRACTICE and data['op']=='move':
                     outlook.schedule(db)
+            elif action=='procedure-list':
+                require(actor and actor['role'] in ('Admin','Manager'),'Test and exam list changes are restricted.')
+                group,op,name=edit_procedure_list(db,json.loads(payload))
+                event='Added list option' if op=='add' else 'Removed list option'
+                change=access.change(group,name if op=='remove' else '',name if op=='add' else '')
+                access.record(con,crypt,actor,event,group+' · '+name,changes=[change])
             elif action=='company':
                 require(actor and actor['role'] in ('Admin','Manager'),'Company changes are restricted.')
                 data=json.loads(payload)
@@ -206,7 +212,7 @@ def update(path, action, payload, version,remote=False,actor=None):
                     data['version']=db['version']
                     data['sitreps']=db.get('sitreps',{})
                     data['temperatures']=db.get('temperatures',{})
-                    for key in ('companies','companyProfiles'):
+                    for key in ('companies','companyProfiles','procedureLists'):
                         if key in db:data[key]=db[key]
                     db=aliases(data) if action=='masked' else data
             elif action=='lab-order':
@@ -279,6 +285,7 @@ def update(path, action, payload, version,remote=False,actor=None):
         db['practice']=PRACTICE
         db['changes']=len(db.pop('log'))
         # Filter only the response, after the full register has been persisted.
+        db['procedureLists']=procedure_lists(db)
         db['slsGuide']=SLS_GUIDE
         if actor and actor['role']=='Staff':
             db['companyProfiles']={name:{k:v for k,v in profile.items() if k in ('archived','requirements','displayName','fullName')}
@@ -366,7 +373,7 @@ class Handler(BaseHTTPRequestHandler):
         except access.Denied as e:
             return self.reply(403,json.dumps(dict(error=str(e))).encode())
         except Exception as e:
-            msg=str(e) if type(e)==ValueError and self.path in ('/client-word','/client-report','/appointment','/requirements','/company','/medication-status','/save','/save-files','/merge','/import','/masked','/lists','/preview','/attach','/remove-document','/document','/email','/temperatures','/confirm-labs','/lab-order') else 'Operation failed. Check the register format, Windows account and storage.'
+            msg=str(e) if type(e)==ValueError and self.path in ('/client-word','/client-report','/appointment','/requirements','/procedure-list','/company','/medication-status','/save','/save-files','/merge','/import','/masked','/lists','/preview','/attach','/remove-document','/document','/email','/temperatures','/confirm-labs','/lab-order') else 'Operation failed. Check the register format, Windows account and storage.'
             return self.reply(400,json.dumps(dict(error=msg)).encode())
         if isinstance(result,bytes):
             return self.reply(200,result,'application/octet-stream')

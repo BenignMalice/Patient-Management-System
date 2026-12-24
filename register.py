@@ -3,6 +3,41 @@ import re, uuid, datetime as dt, io, zipfile
 def uid():
     return uuid.uuid4().hex
 
+DEFAULT_PROCEDURES = {'Laboratory': ['Full blood count', 'Blood glucose', 'HbA1c', 'Malaria rapid test', 'Malaria smear',
+                'Typhoid', 'Dengue', 'Syphilis', 'Urinalysis', 'Pregnancy test', 'Electrolytes',
+                'Renal function', 'Liver function', 'CRP', 'ESR', 'Troponin', 'D-dimer', 'Lipid profile',
+                'Blood group', 'HIV', 'Hepatitis B', 'Hepatitis C', 'COVID-19'],
+ 'X-ray': ['Chest', 'Abdomen', 'Pelvis', 'Skull', 'Facial bones', 'Cervical spine', 'Thoracic spine',
+           'Lumbar spine', 'Ribs', 'Shoulder', 'Humerus', 'Elbow', 'Forearm', 'Wrist', 'Hand', 'Finger',
+           'Hip', 'Femur', 'Knee', 'Lower leg', 'Ankle', 'Foot', 'Toe', 'Peri-apical', 'Panoramic'],
+ 'Ultrasound': ['Abdomen', 'Pelvis', 'Renal', 'Bladder', 'Obstetric', 'Thyroid', 'Breast', 'Soft tissue',
+                'Vascular Doppler', 'FAST', 'Musculoskeletal']}
+
+
+def procedure_lists(db):
+    saved=db.get('procedureLists',{})
+    return {group:saved.get(group,values) for group,values in DEFAULT_PROCEDURES.items()}
+
+
+def edit_procedure_list(db,data):
+    group,op,name=data.get('group'),data.get('op'),data.get('name')
+    require(isinstance(group,str) and group in DEFAULT_PROCEDURES and op in ('add','remove'),
+            'Select a valid test or exam list.')
+    require(isinstance(name,str) and len(name)<=100 and name.isprintable() and ';' not in name
+            and any(c.isalnum() for c in name),'Enter one test or exam name without semicolons.')
+    name=' '.join(name.split())
+    require(name.casefold()!='none','None is reserved.')
+    values=list(procedure_lists(db)[group])
+    if op=='add':
+        require(all(v.casefold()!=name.casefold() for v in values),'This option is already in the list.')
+        values.append(name)
+    else:
+        require(name in values,'This option is no longer in the list.')
+        values.remove(name)
+    db.setdefault('procedureLists',{})[group]=values
+    return group,op,name
+
+
 def empty():
     return dict(version=0, patients={}, visits=[], counters={}, lists={}, imported=False, log=[])
 

@@ -66,8 +66,21 @@ with ExitStack() as stack:
         p.select_option('#companyChoice','CTG')
         p.fill('[name=date]',date)
         p.fill('[name=complaint]','Example')
+    click(b,'Test & exam lists')
+    b.fill('#procedureName','Example panel')
+    b.click('#procedureAdd')
+    b.get_by_text('Added Example panel.',exact=True).wait_for()
+    click(b,'Close')
+    wait_until(a,"db.procedureLists.Laboratory.includes('Example panel')")
+    click(a,'Test & exam lists')
+    a.fill('#procedureSearch','Example panel')
+    a.once('dialog',lambda d:d.accept())
+    a.click('#procedureRows button')
+    a.get_by_text('Removed Example panel.',exact=True).wait_for()
+    click(a,'Close')
+    wait_until(b,"!db.procedureLists.Laboratory.includes('Example panel')")
     click(b,'User manual')
-    assert b.locator('#managerGuide details').count()==10
+    assert b.locator('#managerGuide details').count()==11
     b.fill('#topicSearch','backup onedrive')
     assert b.locator('#manualTopics details:visible').count()==1
     b.click('#managerGuide details:visible summary')
@@ -75,7 +88,7 @@ with ExitStack() as stack:
     b.fill('#topicSearch','zzzznoresult')
     assert b.is_visible('#noTopics')
     b.fill('#topicSearch','')
-    assert b.locator('#manualTopics details:visible').count()==20
+    assert b.locator('#manualTopics details:visible').count()==21
     click(b,'Patient register')
     assert 'Manager' in b.inner_text('#connection')
     entry(b,'Demo','2025-12-15')

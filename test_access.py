@@ -8,6 +8,41 @@ import access
 import app
 
 class Access(TestCase):
+    def test_procedure_permissions_and_history(self):
+        manager=self.create('Manager','4171')
+        staff=self.create('Staff','4172')
+        command=dict(group='Laboratory',op='add',name='Test marker')
+        with self.assertRaises(access.Denied):
+            self.call('procedure-list',staff,**command)
+        def edit(sid,version,**changes):
+            return app.update(self.path,'procedure-list',json.dumps({**command,**changes}),
+                              str(version),actor=self.call('save',sid))
+        with self.assertRaises(ValueError):
+            edit(staff,0)
+        for bad in ['   ','None','a;b','DENGUE','--']:
+            with self.assertRaises(ValueError):
+                edit(manager,0,name=bad)
+        added=edit(manager,0)
+        self.assertIn('Test marker',added['procedureLists']['Laboratory'])
+        with self.assertRaises(ValueError):
+            edit(manager,0,op='remove')
+        visit=dict(name='Example',company='CTG',country='',kind='Medical',date='2026-04-01',
+                   complaint='Check',lab='Test marker',imaging='X-ray · Chest')
+        app.update(self.path,'save',json.dumps(visit),'1',actor=self.call('save',staff))
+        edit(self.owner,2,op='remove')
+        edit(manager,3,group='X-ray',op='remove',name='Chest')
+        edit(self.owner,4,group='Ultrasound',name='Chest')
+        db=app.update(self.path,'load',b'',None,actor=self.call('load',staff))
+        lists=db['procedureLists']
+        self.assertNotIn('Test marker',lists['Laboratory'])
+        self.assertNotIn('Chest',lists['X-ray'])
+        self.assertIn('Chest',lists['Ultrasound'])
+        self.assertEqual(db['visits'][0]['lab'],'Test marker')
+        self.assertEqual(db['visits'][0]['imaging'],'X-ray · Chest')
+        audit=self.call('audit',manager,term='Test marker')['rows']
+        self.assertEqual([(r['action'],r['role']) for r in audit],
+                         [('Removed list option','Admin'),('Added list option','Manager')])
+
     def test_staff_document_removal(self):
         staff=self.create('Staff','4701')
         manager=self.create('Manager','4702')

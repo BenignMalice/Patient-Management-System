@@ -24,6 +24,10 @@ Choose unique PINs. Have each person use **Change PIN** privately after handover
 
 ## Laboratory and radiology
 
+Managers and administrators can open **Test & exam lists** beside **Staff access**. Choose **Laboratory**, **X-ray** or **Ultrasound**. Enter one name and select **Add**, or search for an option and confirm **Remove**. Enter just the area or exam name for radiology. The app supplies the imaging type. The same area can appear under both X-ray and ultrasound.
+
+Changes are recorded in **Activity audit** and saved in the shared Windows register. Reopen the selection window after the other PC refreshes. Removing an option preserves prior visits and statistics. When editing a historical visit, an option no longer on the list appears under **Other procedures**. Anyone can use that field for a one-off entry. Add a removed name again to restore it to the shared list.
+
 Tick **None** beside Laboratory tests or Radiology exams to record that no procedures were performed in that section. Leave the field blank if unknown. The two selections are independent. Applying a procedure clears None. Selecting None over existing procedures asks for confirmation. None appears in Visit details and the edit audit, and is excluded from procedure and investigation visit counts.
 
 ## Treatment, medications & advice
