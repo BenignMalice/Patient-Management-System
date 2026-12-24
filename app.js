@@ -36,7 +36,186 @@ const today=()=>{let d=new Date();return new Date(+d-d.getTimezoneOffset()*60000
 const displayDate=iso=>iso?iso.slice(0,10).split('-').reverse().join('/'):''
 const displayStamp=iso=>displayDate(iso)+' '+iso.slice(11,16)
 const localStamp=d=>displayDate(new Date(+d-d.getTimezoneOffset()*60000).toISOString())+' '+d.toTimeString().slice(0,5)
+const calendarIcon='<svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4m8-4v4M8 14h2m4 0h2m-8 3h2"/></svg>'
+const monthLabels=Array.from({length:12},(_,m)=>new Date(2024,m,1).toLocaleString('en-GB',{month:'long'}))
+function periodControl(input){
+  const title=input.getAttribute('aria-label')||input.closest('label').firstChild.textContent.trim()
+  const wrap=document.createElement('span'),button=document.createElement('button')
+  wrap.className='period-control'
+  input.before(wrap)
+  wrap.append(input,button)
+  input.tabIndex=-1
+  input.setAttribute('aria-hidden','true')
+  button.type='button'
+  button.setAttribute('aria-haspopup','dialog')
+  const sync=()=>{
+    const label=input.id==='periodYear'?input.value:monthName(input.value)
+    button.innerHTML=calendarIcon+'<span>'+esc(label)+'</span><i></i>'
+    button.setAttribute('aria-label',title+', '+label)
+  }
+  sync()
+  input.addEventListener('change',sync)
+  button.onclick=()=>openDateMenu(input,button,title)
+}
+
+// The native input remains the source of truth for validation and saved values.
+function openDateMenu(input,trigger,title){
+  if(input.disabled)return
+  const yearOnly=input.id==='periodYear'
+  const dayMode=input.type==='date'
+  const options=input.options?Array.from(input.options,o=>o.value):null
+  const now=today(),selected=input.value
+  const min=input.min||'0001-01-01',max=input.max||'9999-12-31'
+  const candidate=selected||(input.id==='calJump'&&calendarMonth?calendarMonth:now)
+  const initial=candidate<min.slice(0,candidate.length)?min:candidate>max.slice(0,candidate.length)?max:candidate
+  let year=Number(initial.slice(0,4)),month=Number(initial.slice(5,7))||1
+  let view=yearOnly?'years':dayMode?'days':'months'
+  const limits=options?.slice().sort()
+  const earliest=limits?.[0]||min,latest=limits?.at(-1)||max
+  const low=Number(earliest.slice(0,4)),high=Number(latest.slice(0,4))
+  const firstYear=Math.min(low,9988),lastStart=Math.max(firstYear,high-11)
+  const clampStart=value=>Math.max(firstYear,Math.min(lastStart,value))
+  let start=clampStart(year-5)
+  const menu=document.createElement('dialog')
+  menu.className='date-menu'
+  menu.setAttribute('aria-label',title)
+  document.body.append(menu)
+  trigger.setAttribute('aria-expanded','true')
+  window.addEventListener('resize',position)
+  menu.onclose=()=>{
+    window.removeEventListener('resize',position)
+    trigger.setAttribute('aria-expanded','false')
+    menu.remove()
+  }
+  const pad=(n,size=2)=>String(n).padStart(size,'0')
+  const ym=()=>pad(year,4)+'-'+pad(month)
+  const valid=value=>options?options.some(x=>x.startsWith(value)):value>=min.slice(0,value.length)&&value<=max.slice(0,value.length)
+  function commit(value){
+    if(value&&!valid(value))return
+    menu.close()
+    if(!input.isConnected||input.disabled)return
+    input.value=value
+    input.dispatchEvent(new Event('input',{bubbles:true}))
+    input.dispatchEvent(new Event('change',{bubbles:true}))
+  }
+  function position(){
+    const anchor=trigger.getBoundingClientRect(),width=menu.offsetWidth,height=menu.offsetHeight
+    const below=anchor.bottom+7,above=anchor.top-height-7
+    const compact=innerWidth<600
+    const x=compact?(innerWidth-width)/2:Math.min(innerWidth-width-12,Math.max(12,anchor.right-width))
+    const y=compact?(innerHeight-height)/2:below+height<innerHeight-10?below:above>10?above:(innerHeight-height)/2
+    menu.style.left=x+'px'
+    menu.style.top=y+'px'
+  }
+  function choice(value,label,description){
+    const checked=selected.startsWith(value),current=now.startsWith(value)
+    return '<button data-value="'+value+'" aria-label="'+description+'" aria-pressed="'+checked+'"'+
+      (current?' aria-current="date"':'')+(valid(value)?'':' disabled')+'>'+label+'</button>'
+  }
+  function draw(focus=''){
+    const years=view==='years',days=view==='days'
+    const range=yearOnly?options.slice().sort().reverse():Array.from({length:12},(_,i)=>pad(start+i,4))
+    const heading=years?(yearOnly?'Choose year':start+' – '+(start+11)):
+      (days?'<button data-op="months" aria-label="Choose month">'+monthLabels[month-1]+'</button>':'')+
+      '<button data-op="years" aria-label="Choose year">'+year+'</button>'
+    const period=days?'month':years?'12 years':'year'
+    const atStart=years?start<=firstYear:days?ym()<=earliest.slice(0,7):year<=low
+    const atEnd=years?start>=lastStart:days?ym()>=latest.slice(0,7):year>=high
+    const arrow=(delta,label)=>'<button data-step="'+delta+'" aria-label="'+(delta<0?'Previous ':'Next ')+period+'"'+
+      ((delta<0?atStart:atEnd)?' disabled':'')+'>'+label+'</button>'
+    let grid=''
+    if(years){
+      grid=range.map(y=>choice(y,Number(y),y)).join('')
+    }else if(!days){
+      grid=monthLabels.map((name,i)=>choice(pad(year,4)+'-'+pad(i+1),name.slice(0,3),name+' '+year)).join('')
+    }else{
+      const first=new Date(ym()+'-01T12:00:00')
+      const offset=(first.getDay()+6)%7
+      first.setMonth(first.getMonth()+1,0)
+      grid=['Mo','Tu','We','Th','Fr','Sa','Su'].map(day=>'<span>'+day+'</span>').join('')+'<b></b>'.repeat(offset)
+      for(let d=1;d<=first.getDate();d++)grid+=choice(ym()+'-'+pad(d),d,d+' '+monthLabels[month-1]+' '+year)
+    }
+    const target=now.slice(0,yearOnly?4:dayMode?10:7)
+    const clear=dayMode&&!input.required&&input.id!=='dayDate'&&input.id!=='calJump'
+    menu.innerHTML='<div class="date-top"><strong>'+esc(title)+'</strong><button data-op="close" aria-label="Close picker">×</button></div>'+
+      '<div class="date-heading">'+(yearOnly?'':arrow(-1,'‹'))+'<div aria-live="polite">'+heading+'</div>'+(yearOnly?'':arrow(1,'›'))+'</div>'+
+      (years&&!yearOnly?'<div class="year-jump"><input inputmode="numeric" maxlength="4" placeholder="Enter year" aria-label="Enter year"><button data-op="jump">Go</button></div>':'')+
+      '<div class="date-options '+view+'">'+grid+'</div>'+
+      '<div class="date-bottom">'+(clear?'<button data-op="clear">Clear</button>':'')+
+      '<button data-op="today"'+(valid(target)?'':' disabled')+'>'+(dayMode?'Today':yearOnly?'This year':'This month')+'</button></div>'
+    if(!menu.open)menu.showModal()
+    position()
+    const active=focus&&menu.querySelector(focus)
+    const fallback=menu.querySelector('[aria-pressed=true]:enabled')||menu.querySelector('[aria-current]:enabled')||menu.querySelector('[data-value]:enabled')||menu.querySelector('button')
+    const nextFocus=active&&!active.disabled?active:fallback
+    nextFocus.focus({preventScroll:true})
+  }
+  function jump(){
+    const field=menu.querySelector('input')
+    if(!/^\d{4}$/.test(field.value)||!Number(field.value)||!valid(field.value)){
+      field.setCustomValidity('Enter an available four-digit year.')
+      field.reportValidity()
+      field.oninput=()=>field.setCustomValidity('')
+      return
+    }
+    choose(field.value)
+  }
+  function choose(value){
+    if(yearOnly||value.length===10||(!dayMode&&value.length===7))return commit(value)
+    year=Number(value.slice(0,4))
+    if(value.length===4){
+      view='months'
+      draw('[data-value="'+ym()+'"]')
+    }else{
+      month=Number(value.slice(5))
+      view='days'
+      draw()
+    }
+  }
+  menu.onclick=e=>{
+    if(e.target===menu){
+      const r=menu.getBoundingClientRect()
+      if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)menu.close()
+      return
+    }
+    const button=e.target.closest('button')
+    if(!button)return
+    const {op,step,value}=button.dataset
+    if(value)return choose(value)
+    if(op==='close')return menu.close()
+    if(op==='clear')return commit('')
+    if(op==='today')return commit(now.slice(0,yearOnly?4:dayMode?10:7))
+    if(op==='jump')return jump()
+    if(step){
+      if(view==='years')start=clampStart(start+12*Number(step))
+      else if(view==='months')year+=Number(step)
+      else{
+        month+=Number(step)
+        if(month===13){year++;month=1}
+        if(month===0){year--;month=12}
+      }
+      draw('[data-step="'+step+'"]')
+    }else{
+      view=op
+      start=clampStart(year-5)
+      draw(view==='years'?'[data-value="'+pad(year,4)+'"]':'[data-value="'+ym()+'"]')
+    }
+  }
+  menu.onkeydown=e=>{
+    if(e.target.matches('input')&&e.key==='Enter'){e.preventDefault();jump();return}
+    if(!e.target.dataset.value)return
+    const cols=view==='days'?7:3
+    const delta={ArrowLeft:-1,ArrowRight:1,ArrowUp:-cols,ArrowDown:cols}[e.key]
+    if(!delta)return
+    e.preventDefault()
+    const cells=[...menu.querySelectorAll('[data-value]')]
+    cells[cells.indexOf(e.target)+delta]?.focus()
+  }
+  draw()
+}
+
 function dateControls(root=main){
+  for(const field of root.querySelectorAll('input[type=month]'))periodControl(field)
   for(const picker of root.querySelectorAll('input[type=date]')){
     const title=picker.closest('label').textContent.trim()
     const box=document.createElement('span')
@@ -50,10 +229,18 @@ function dateControls(root=main){
     text.autocomplete='off'
     text.setAttribute('aria-label',title+' ('+pattern+')')
     picker.setAttribute('aria-label','Choose '+title+' from calendar')
-    const icon=document.createElement('span')
+    const icon=document.createElement('button')
+    icon.type='button'
     icon.className='date-icon'
-    icon.setAttribute('aria-hidden','true')
-    icon.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 2v6m8-6v6"/></svg>'
+    icon.setAttribute('aria-label','Choose '+title+' from calendar')
+    icon.setAttribute('aria-haspopup','dialog')
+    icon.innerHTML=calendarIcon
+    icon.onclick=()=>openDateMenu(picker,icon,title)
+    picker.tabIndex=-1
+    picker.setAttribute('aria-hidden','true')
+    text.onkeydown=e=>{
+      if(e.key==='ArrowDown'&&e.altKey){e.preventDefault();icon.click()}
+    }
     box.append(text,icon,picker)
     picker.className='date-picker'
     const show=()=>{
@@ -63,7 +250,7 @@ function dateControls(root=main){
     show()
     picker.addEventListener('input',show)
     picker.addEventListener('change',show)
-    picker.addEventListener('click',()=>{try{picker.showPicker()}catch{}})
+    picker.addEventListener('click',e=>{e.preventDefault();icon.click()})
     function read(e){
       e.stopPropagation()
       const raw=text.value.trim()
@@ -79,7 +266,8 @@ function dateControls(root=main){
     }
     text.oninput=read
     text.onchange=read
-    picker.syncDisabled=()=>{text.disabled=picker.disabled}
+    picker.syncDisabled=()=>{icon.disabled=text.disabled=picker.disabled}
+    picker.syncDisabled()
   }
 }
 
@@ -189,6 +377,7 @@ function page(html,tab='home',route=tab){
       if(backStack.length>40)backStack.shift()
     }
   }
+  $('.date-menu[open]')?.close()
   currentRoute=route
   const previous=backStack.at(-1)
   if(previous)html='<div class="page-return">'+btn('back','‹ Back','','back-button')+'<span>'+esc(previous.label)+'</span></div>'+html
@@ -2528,9 +2717,11 @@ function annualComparison(eligible,measures){
     '<p>Zero means no matching records. Check that both periods are covered. A dash means the prior count was zero.'+
     (metric==='Unique patients'?' Each patient counts once in the period total.':'')+'</p>':'<p>Select months to start comparing.</p>')+'</section>'
   $('#metrics').innerHTML=html
+  if($('#periodYear'))periodControl($('#periodYear'))
   const redraw=el=>{
     monthComparison()
-    if(el.id)$('#'+el.id)?.focus({preventScroll:true})
+    if(el.id==='periodYear')$('#periodYear')?.nextElementSibling.focus({preventScroll:true})
+    else if(el.id)$('#'+el.id)?.focus({preventScroll:true})
     else $('.month-picks input[value="'+el.value+'"]')?.focus({preventScroll:true})
   }
   $('#annual').onchange=e=>{
@@ -2592,6 +2783,7 @@ function monthComparison(){
     (info.length?'<p class="comparison-note">'+info.join(' ')+'</p>':'')+
     (comparisonMonths[0]===comparisonMonths[1]?'<p>Choose two different months.</p>':
     table(['Activity',...comparisonMonths.map(monthName),'Change','Change %'],rows))+'</section>'
+  for(const i of [0,1])periodControl($('#month'+i))
   for(const i of [0,1])$('#month'+i).onchange=e=>{
     e.stopPropagation()
     comparisonMonths[i]=e.target.value
@@ -3062,12 +3254,12 @@ async function pollRegister(){
     if(db!==old||!token)return
     if(revision.version===old.version)updateMailStatus(revision.medMail)
     if(revision.version!==old.version||old.sitrepThrough!==today()&&$('#daily')){
-      if(dialog.open||syncing.size||window.saving){
+      if(dialog.open||$('.date-menu[open]')||syncing.size||window.saving){
         linkState('Updates pending. Finish or close this task to refresh.',true)
         return
       }
       const fresh=await liveRequest('load')
-      if(db!==old||!token||window.saving||dialog.open)return
+      if(db!==old||!token||window.saving||dialog.open||$('.date-menu[open]'))return
       if($('form')){
         // Only rebase independent changes. Leave conflicting fields and staged attachments untouched.
         const snapshot=d=>JSON.stringify([d.patients[patient],d.visits.filter(v=>v.pid===patient)])

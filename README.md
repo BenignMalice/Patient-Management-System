@@ -72,7 +72,7 @@ Open **Practice.cmd**. A practice banner should appear. Use fictional details on
 
 ## Date format
 
-The main page displays dates with a full month name, for example 05 December 2026. Other pages and emails use DD/MM/YYYY, for example 05/12/2026. Type eight day-first digits or use the calendar button. The system calendar picker follows device settings. Stored dates and the date code within MSS numbers are unchanged. SITREP subjects and bodies use the report date. Medical record email subjects use the date the draft is prepared.
+The main page displays dates with a full month name, for example 05 December 2026. Other pages and emails use DD/MM/YYYY, for example 05/12/2026. Type eight day-first digits or use the calendar button. Select the year to browse twelve years at a time or type four digits and choose Go. Select the month and day to finish. Use Alt+Down from a date field to open the calendar, or Escape to cancel. Stored dates and the date code within MSS numbers are unchanged. SITREP subjects and bodies use the report date. Medical record email subjects use the date the draft is prepared.
 
 ## Client reports
 

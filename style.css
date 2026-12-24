@@ -101,11 +101,7 @@ button:disabled{opacity:.6;cursor:default}
 
 .date-control{position:relative;display:block}
 .date-control input[type=text]{padding-right:46px}
-.date-control .date-picker,.date-icon{position:absolute;right:0;bottom:0;width:44px;height:40px;margin:0}
-.date-icon{display:grid;place-items:center;color:var(--green)}
-.date-control .date-picker{opacity:0;cursor:pointer;padding:0}
-.date-picker::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0}
-.date-control:has(.date-picker:focus-visible) .date-icon{outline:2px solid var(--green);border-radius:6px}
+.date-icon{display:grid;place-items:center}
 .date-control:has(.needs-detail) input[type=text]{border:2px solid #bd7616;background:#fff9ef}
 .date-control input[type=text]:invalid:not(:focus){border-color:#a34015}
 .exam-field button{width:100%;height:100%;text-align:left;padding:15px;background:#f6fbfa;border-color:#a6ccc6}
@@ -654,4 +650,52 @@ nav button{padding-inline:9px}
   .sheet-preview.upload-check .doc-window{height:clamp(145px,calc(93dvh - 460px),55dvh)}
   .sheet-preview.upload-check:has(#docSheet) .doc-window{height:clamp(145px,calc(93dvh - 510px),55dvh)}
   .sheet-preview #docSheet{width:100%}
+}
+
+.date-control input[type=text]{font-variant-numeric:tabular-nums;letter-spacing:.025em}
+.date-control .date-picker,.period-control>input,.period-control>select{position:absolute;inset:auto 0 0 auto;opacity:0;width:1px;height:1px;pointer-events:none;padding:0;border:0}
+.date-control button.date-icon{position:absolute;right:4px;bottom:4px;width:35px;height:33px;padding:0;background:#e6f4f1;border:0;color:#006b60;border-radius:6px;cursor:pointer}
+.date-control button.date-icon:hover{background:#c9ebe5}
+.date-control:focus-within input[type=text]{border-color:#008779}
+.period-control{display:block;position:relative;margin-top:6px;min-width:0}
+.period-control>button,.client-period .period-control>button{display:flex;width:100%;align-items:center;gap:9px;min-height:42px;font-size:15px;font-weight:500;padding:9px 12px;text-align:left;background:white;color:#16364b}
+.period-control svg{color:#007669;flex:none}
+.period-control i,.date-heading [data-op]::after{content:'';display:inline-block;width:7px;height:7px;transform:rotate(45deg);border:solid #317568;border-width:0 1.8px 1.8px 0;margin:0 2px 4px auto;flex:none}
+.client-period .period-control{width:205px;margin:0}
+dialog.date-menu{position:fixed;inset:auto;margin:0;width:min(356px,calc(100vw - 20px));max-width:none;max-height:94dvh;padding:14px 16px 10px;background:white;color:#15364b;border:1px solid #d5e5e6;border-radius:18px;box-shadow:0 15px 48px #102f4540;overscroll-behavior:contain}
+.date-menu::backdrop{background:#102e4029}
+.date-menu button{background:transparent;color:inherit;font-weight:500;border:1px solid transparent;min-height:38px;border-radius:9px;padding:0;font-size:15px;line-height:1;display:grid;place-items:center;cursor:pointer}
+.date-menu button:not(:disabled):hover{background:#e5f3f1;color:#005e55}
+.date-menu button:focus-visible{outline:2px solid #099686;outline-offset:0}
+.date-menu button:disabled{opacity:1;color:#b1bec5;cursor:default}
+.date-top,.date-heading,.date-heading>div,.date-bottom,.year-jump{display:flex;align-items:center;gap:6px}
+.date-top,.date-heading{justify-content:space-between}
+.date-top{padding:0 2px 8px;border-bottom:1px solid #e4edee;margin-bottom:9px}
+.date-top strong{font-size:13px;font-weight:650;color:#466478}
+.date-top button{width:32px;min-height:30px;font-size:23px;color:#577281}
+.date-heading>div{justify-content:center;flex:1;font-size:18px;font-weight:650}
+.date-heading button[data-step]{width:38px;font-size:26px;border-color:#dbe6eb}
+.date-heading button[data-op]{background:#eef6f5;padding:0 10px;display:flex;gap:10px;font-size:16px;font-weight:650;color:#075e56}
+.date-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;padding:12px 0;font-variant-numeric:tabular-nums}
+.date-options:not(.days) button{min-height:48px;border-color:#e1e9ed;font-weight:600}
+.date-options.days{grid-template-columns:repeat(7,minmax(0,1fr));gap:4px 3px;padding:8px 0 10px}
+.date-options span{text-align:center;color:#607889;font-size:12px;font-weight:650;padding:7px 0}
+.date-options button[aria-current]:enabled{border-color:#009785;color:#006a5f;font-weight:700}
+.date-menu .date-options button[aria-pressed=true]:enabled{color:white;background:#00766a;border-color:#00766a;font-weight:700}
+.date-bottom{justify-content:space-between;border-top:1px solid #e2ebef;padding-top:6px}
+.date-bottom button{padding:0 10px;font-weight:600;color:#526b78}
+.date-bottom [data-op=today]{margin-left:auto;color:#006b60}
+.year-jump{margin-top:10px}
+.year-jump input{margin:0;font-size:16px;min-width:0}
+.year-jump button{background:#e5f4f1;color:#07695e;font-weight:650;padding:0 18px}
+@media(max-width:600px){
+  .date-menu::backdrop{background:#102e407a}
+  .date-options.days button{min-height:41px}
+  .client-period .period-control{flex:1;width:auto}
+  .client-period .period-control>button{font-size:14px;gap:7px;padding:8px}
+}
+@media(max-width:360px){
+  dialog.date-menu{padding:10px}
+  .date-heading button[data-op]{font-size:14px;padding:0 6px}
+  .client-period .period-control svg{display:none}
 }
