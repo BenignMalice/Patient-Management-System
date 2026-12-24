@@ -673,7 +673,7 @@ function refreshFiles(){
   const staged=$('form').staged
   for(const slot of main.querySelectorAll('.file-slot')){
     slot.querySelector('.pending-files').innerHTML=staged.filter(x=>x.key===slot.dataset.kind).map(x=>
-      '<div><span>'+esc(x.file.name)+'</span>'+btn('unstage','Remove',x.uid,'link')+'</div>').join('')
+      '<div>'+btn('reviewFile',x.file.name,x.uid,'link')+btn('unstage','Remove',x.uid,'link')+'</div>').join('')
   }
   $('#fileCount').textContent=staged.length?staged.length+' file(s) ready · Save visit to attach':''
 }
@@ -693,8 +693,7 @@ function initFiles(staged){
         notice('Choose up to 60 MB per save. Add remaining files from the saved visit.')
         return
       }
-      for(const file of files)staged.push({file,key,uid:crypto.randomUUID()})
-      refreshFiles()
+      if(files.length)reviewFiles(files.map(file=>({file,key,uid:crypto.randomUUID()}))).catch(fail)
     }
   }
   refreshFiles()
@@ -725,6 +724,71 @@ function documentList(v){
   return '<div class="documents"><div class="actions"><b>Documents ('+files.length+')</b>'+btn('upload','＋ Add document',v.id)+btn('labUpload','＋ Lab results',v.id)+btn('imagingUpload','＋ Radiology report',v.id)+'</div>'+
     files.map(f=>labPosition(v,f)+'<div class="actions">'+btn('viewDoc',f.filename,f.id,'link')+'<small>'+esc(displayStamp(f.created))+' · '+Math.ceil(f.size/1024)+' KB</small></div>'+labSummary(f)).join('')+'</div>'
 }
+// Confirm each original file against the current destination before saving it.
+function uploadTarget(visit){
+  const person=db.patients[patient]
+  const fields=visit?null:$('form').elements
+  const name=visit?person.name:[fields.firstName.value,fields.lastName.value].map(x=>x.trim()).filter(Boolean).join(' ')
+  const date=visit?visit.date:fields.date.value
+  const dob=visit?person.dob:fields.dob.value
+  const company=visit?visit.company:fields.company.value
+  const employee=visit?visit.employee:fields.employee.value
+  const number=visit?visit.number:$('#number').textContent
+  const key=JSON.stringify([patient,visit?.id||edit,parent,name,date,dob,company,employee,number])
+  const context=[name,person?.patientNumber||'New patient',dob&&'DOB '+displayDate(dob),company,employee,displayDate(date),number].filter(Boolean)
+  return {name,date,key,context}
+}
+function reviewFiles(items,done){
+  const form=$('form'),target=uploadTarget()
+  if(!target.name||!target.date){
+    notice('Enter the patient name and visit date before adding documents.')
+    return
+  }
+  function next(index){
+    if(index===items.length){
+      dialog.close()
+      return done?.()
+    }
+    const item=items[index]
+    const count=items.length>1?' · '+(index+1)+' of '+items.length:''
+    const label=done&&index===items.length-1?'Confirm and save visit':'Confirm document'
+    return previewUpload(item.file,uploadKinds[item.key]+count,target,label,()=>{
+      if(!form.isConnected||uploadTarget().key!==target.key)throw Error('Patient details changed. Review the document again.')
+      item.confirmedFor=target.key
+      if(!form.staged.includes(item))form.staged.push(item)
+      refreshFiles()
+      return next(index+1)
+    },index+1<items.length)
+  }
+  return next(0)
+}
+async function previewUpload(file,category,target,label,confirmFile,more=false){
+  const ext=file.name.split('.').pop().toLowerCase()
+  if(!Object.hasOwn(docTypes,ext)||!file.size||file.size>15*1024*1024)throw Error('Choose a supported document up to 15 MB.')
+  releaseDoc()
+  docUrl=URL.createObjectURL(new Blob([file],{type:docTypes[ext]}))
+  modal('<div class="doc-view upload-check"><div><h2>Check document</h2><strong>'+esc(target.context.join(' · '))+'</strong>'+
+    '<small>'+esc(category)+' · '+esc(file.name)+'</small></div>'+viewerTools()+
+    '<div class="doc-footer"><span>Check that this file belongs to this patient and visit.</span>'+
+    '<div class="actions"><button id="cancelUpload">'+(more?'Cancel remaining':'Cancel')+'</button><button id="confirmUpload" class="primary" disabled>'+label+'</button></div></div></div>')
+  dialog.scrollTop=0
+  const button=$('#confirmUpload'),cancel=$('#cancelUpload')
+  cancel.onclick=()=>{releaseDoc();dialog.close()}
+  button.onclick=async()=>{
+    button.disabled=cancel.disabled=true
+    const prevent=e=>e.preventDefault()
+    dialog.addEventListener('cancel',prevent)
+    try{
+      releaseDoc()
+      await confirmFile()
+    }catch(err){
+      cancel.disabled=false
+      fail(err)
+    }finally{dialog.removeEventListener('cancel',prevent)}
+  }
+  await documentViewer(file,ext,target.context[1],true)
+}
+
 function uploadDialog(id,category='Examination notes'){
   const v=mine(patient).find(x=>x.id===id)
   modal('<h2>Add document</h2><p>'+esc(db.patients[patient].name)+' · '+esc(db.patients[patient].patientNumber)+' · '+esc(v.number)+' · '+esc(displayDate(v.date))+'</p>'+
@@ -732,11 +796,16 @@ function uploadDialog(id,category='Examination notes'){
     field('category',category,Object.values(uploadKinds),'select',true,'Document type')+
     '<p><label>Choose a scan, photo or report<input id="attachment" type="file" accept=".pdf,.docx,.heic,.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp,image/heic,application/pdf"></label></p>'+
     '<p>Saving a lab report opens automatic extraction and review for JPEG, PNG, WebP or PDF (up to 4 pages).</p>'+
-    '<p>PDF, DOCX, JPEG, PNG, WebP or HEIC · Up to 15 MB each</p><div class="actions">'+btn('close','Cancel')+btn('attach','Save document',id,'primary')+'</div>')
+    '<p>PDF, DOCX, JPEG, PNG, WebP or HEIC · Up to 15 MB each</p><div class="actions">'+btn('close','Cancel')+'</div>')
+  $('#attachment').onchange=e=>{
+    const file=e.target.files[0],category=$('dialog select').value
+    e.target.value=''
+    if(!file)return
+    if(!category)return fail(Error('Choose the document type first.'))
+    previewUpload(file,category,uploadTarget(v),'Confirm and save',()=>attach(id,file,category)).catch(fail)
+  }
 }
-async function attach(id){
-  const file=$('#attachment').files[0], category=$('dialog select').value
-  if(!file||!file.size||file.size>15*1024*1024||!category)throw Error('Choose a document type and a file up to 15 MB.')
+async function attach(id,file,category){
   if(db.demo){
     demoFile(id,file,category)
   }else{
@@ -753,7 +822,11 @@ function releaseDoc(){
   if(docUrl){URL.revokeObjectURL(docUrl);docUrl=null}
 }
 // An upload can reopen the same dialog for review before the previous close event arrives.
-dialog.addEventListener('close',()=>{if(!dialog.open)releaseDoc()})
+dialog.addEventListener('close',()=>{
+  if(dialog.open)return
+  releaseDoc()
+  if(dialog.querySelector('.upload-check'))dialog.replaceChildren()
+})
 async function viewDoc(id,visitId=''){
   const day=visitId?$('#dayRegister'):null
   const visit=visitId?db.visits.find(v=>v.id===visitId&&v.date===day?.dataset.day):
@@ -773,29 +846,106 @@ async function viewDoc(id,visitId=''){
   if(db.demo)noteView('Opened '+f.category,owner.patientNumber+' · '+visit.number)
   releaseDoc()
   docUrl=URL.createObjectURL(new Blob([data],{type:docTypes[f.ext]}))
-  const pdf=f.ext==='pdf'
-  const supported=pdf||['jpg','jpeg','png','webp'].includes(f.ext)
-  const preview=supported?
-    '<div class="doc-tools" role="group" aria-label="Document controls">'+
-    '<button id="zoomOut" aria-label="Zoom out">−</button><output id="zoomValue"></output><button id="zoomIn" aria-label="Zoom in">+</button>'+
-    '<button id="fitDoc">Fit</button><button id="turnLeft" title="Rotate left" aria-label="Rotate left">↶</button><button id="turnRight" title="Rotate right" aria-label="Rotate right">↷</button>'+
-    '<button id="printDoc" class="primary">Print</button></div>'+
-    '<div class="doc-tools" id="docPages" hidden><button id="prevDoc">Previous</button><output id="pageValue"></output><button id="nextDoc">Next</button><button id="printPage">Print page</button></div>'+
-    '<div class="doc-window" tabindex="0" aria-label="Scrollable document"><div class="doc-sheet"></div></div><p id="docStatus" role="status">Opening document…</p>':
-    '<p>Download this document to view and print it in a compatible app.</p>'
   const context=[owner.name,visit.number,displayDate(visit.date)]
   if(day&&isLab(f)){
     const {files,ranks,confirmed}=dailyLabs(visit.pid,visit.date)
     if(files.length>1)context.push(confirmed?'Report '+ranks.get(id)+' of '+files.length:'Order unconfirmed')
   }
-  modal('<div class="doc-view"><div class="row"><div><h2>'+esc(f.category)+'</h2><small>'+esc(context.join(' · '))+'</small></div>'+btn('close','Close')+'</div>'+preview+
+  modal('<div class="doc-view"><div class="row"><div><h2>'+esc(f.category)+'</h2><small>'+esc(context.join(' · '))+'</small></div>'+btn('close','Close')+'</div>'+viewerTools()+
     '<div class="doc-footer"><a download="'+esc(f.filename)+'" href="'+docUrl+'">Download file</a><small>Keep printed and downloaded copies secure.</small></div></div>')
   dialog.scrollTop=0
   dialog.querySelector('a[download]').onclick=()=>noteView('Downloaded document',owner.patientNumber)
-  if(supported)await documentViewer(data,pdf,owner.patientNumber)
+  await documentViewer(data,f.ext,owner.patientNumber)
 }
 
-async function documentViewer(data,isPdf,patientNumber){
+function viewerTools(){
+  return (
+    '<div class="doc-tools" role="group" aria-label="Document controls">'+
+    '<button id="zoomOut" aria-label="Zoom out">−</button><output id="zoomValue"></output><button id="zoomIn" aria-label="Zoom in">+</button>'+
+    '<button id="fitDoc">Fit</button><button id="turnLeft" title="Rotate left" aria-label="Rotate left">↶</button><button id="turnRight" title="Rotate right" aria-label="Rotate right">↷</button>'+
+    '<button id="printDoc" class="primary">Print</button></div>'+
+    '<div class="doc-tools" id="docPages" hidden><button id="prevDoc">Previous</button><output id="pageValue"></output><button id="nextDoc">Next</button><button id="printPage">Print page</button></div>'+
+    '<div class="doc-window" tabindex="0" aria-label="Scrollable document"><div class="doc-sheet"></div></div><p id="docStatus" role="status">Opening document…</p>')
+}
+
+// Render locally. Do not mount Word markup or request external relationships.
+async function documentPages(data,ext){
+  const bytes=new Uint8Array(await data.arrayBuffer())
+  if(ext==='heic'){
+    const factory=(await import('/ocr/libheif-bundle.mjs')).default
+    const lib=await factory()
+    const images=new lib.HeifDecoder().decode(bytes)
+    if(!images.length)throw Error('No photos')
+    return {
+      numPages:images.length,
+      destroy:()=>images.forEach(image=>image.free()),
+      render:async n=>{
+        const image=images[n-1],w=image.get_width(),h=image.get_height()
+        if(w*h>50000000)throw Error('Large image')
+        const canvas=document.createElement('canvas')
+        canvas.width=w;canvas.height=h
+        const ctx=canvas.getContext('2d')
+        const pixels=await new Promise(resolve=>image.display(ctx.createImageData(w,h),resolve))
+        ctx.putImageData(pixels,0,0)
+        return canvas
+      }
+    }
+  }
+  const {unzipSync}=await import('/ocr/browser.js')
+  let total=0
+  const parts=unzipSync(bytes,{filter:entry=>{
+    if(!/^word\/(document|header\d+|footer\d+)\.xml$|^word\/media\/[^/]+$/i.test(entry.name))return false
+    total+=entry.originalSize
+    if(total>32000000||entry.originalSize>16000000)throw Error('Large document')
+    return true
+  }})
+  if(!parts['word/document.xml'])throw Error('Missing document')
+  const pages=[]
+  const canvas=document.createElement('canvas')
+  const ctx=canvas.getContext('2d')
+  ctx.font='25px sans-serif'
+  const lines=[]
+  for(const key of Object.keys(parts).filter(k=>k.endsWith('.xml')).sort()){
+    const xml=new DOMParser().parseFromString(new TextDecoder().decode(parts[key]),'application/xml')
+    if(xml.querySelector('parsererror'))throw Error('Invalid document')
+    for(const p of xml.getElementsByTagNameNS('*','p')){
+      const text=Array.from(p.getElementsByTagNameNS('*','t'),t=>t.textContent).join('').trim()
+      if(!text)continue
+      let line=''
+      for(const token of text.match(/\S{1,55}\s*/gu)||[]){
+        if(line&&ctx.measureText(line+token).width>1010){lines.push(line);line=''}
+        line+=token
+      }
+      lines.push(line)
+      if(lines.length>10000)throw Error('Large document')
+    }
+  }
+  for(let i=0;i<lines.length;i+=40)pages.push(lines.slice(i,i+40))
+  for(const key of Object.keys(parts))if(/^word\/media\/.+\.(png|jpe?g|webp|gif|bmp)$/i.test(key))pages.push(new Blob([parts[key]]))
+  if(!pages.length)throw Error('No preview')
+  return {numPages:pages.length,render:async n=>{
+    const page=pages[n-1],output=document.createElement('canvas')
+    if(page instanceof Blob){
+      const image=await createImageBitmap(page)
+      output.width=image.width;output.height=image.height
+      output.getContext('2d').drawImage(image,0,0)
+      image.close()
+    }else{
+      output.width=1160;output.height=1600
+      const pen=output.getContext('2d')
+      pen.fillStyle='white';pen.fillRect(0,0,1160,1600)
+      pen.fillStyle='#15364b';pen.font=ctx.font
+      page.forEach((text,i)=>pen.fillText(text,70,85+i*36,1020))
+    }
+    return output
+  }}
+}
+
+async function documentViewer(data,ext,patientNumber,checking=false){
+  const isPdf=ext==='pdf'
+  const confirm=$('#confirmUpload')
+  let pages,failed=false
+  if(ext==='docx')$('.doc-view h2').insertAdjacentHTML('afterend','<small>Word preview · Plain text and common images only. Check the original for layout and other content.</small>')
   const panel=$('.doc-view'),box=$('.doc-window'),sheet=$('.doc-sheet'),status=$('#docStatus')
   const active=()=>panel.isConnected&&dialog.open&&docUrl===url
   const url=docUrl
@@ -811,14 +961,16 @@ async function documentViewer(data,isPdf,patientNumber){
     window.removeEventListener('afterprint',clearPrint)
     window.removeEventListener('keydown',shortcut)
     clearPrint()
+    pages?.destroy?.()
     task?.destroy()
     sheet.replaceChildren()
   }
   function enable(ready){
     busy=!ready
+    if(confirm)confirm.disabled=busy||failed
     controls.forEach(b=>b.disabled=busy)
     $('#prevDoc').disabled=busy||page===1
-    $('#nextDoc').disabled=busy||page===pdf?.numPages
+    $('#nextDoc').disabled=busy||page===(pdf||pages)?.numPages
     $('#zoomOut').disabled=busy||level===0
     $('#zoomIn').disabled=busy||level===levels.length-1
   }
@@ -858,6 +1010,7 @@ async function documentViewer(data,isPdf,patientNumber){
     try{
       let next
       if(pdf)next=await renderPage(n,2600)
+      else if(pages)next=await pages.render(n)
       else{
         next=new Image()
         next.alt='Patient document'
@@ -868,13 +1021,15 @@ async function documentViewer(data,isPdf,patientNumber){
       page=n
       source=next
       sheet.replaceChildren(source)
-      if(pdf)$('#pageValue').textContent=page+' / '+pdf.numPages
+      if(pdf||pages)$('#pageValue').textContent=page+' / '+(pdf||pages).numPages
+      failed=false
       status.textContent=''
       enable(true)
       layout(true)
     }catch{
       if(!active())return
-      status.textContent='Unable to preview this page. Download the original to open it in a compatible viewer.'
+      failed=true
+      status.textContent=checking?'Cannot preview this page. Cancel and choose a readable file.':'Unable to preview this page. Download the original to open it in a compatible viewer.'
       if(source)enable(true)
     }
   }
@@ -892,7 +1047,7 @@ async function documentViewer(data,isPdf,patientNumber){
         let canvas
         if(pdf)canvas=await renderPage(all?i:page,size,angle)
         else{
-          const w=source.naturalWidth,h=source.naturalHeight
+          const w=source.naturalWidth||source.width,h=source.naturalHeight||source.height
           const scale=Math.min(1,4000/Math.max(w,h))
           canvas=document.createElement('canvas')
           canvas.width=Math.ceil((angle%180?h:w)*scale)
@@ -957,7 +1112,19 @@ async function documentViewer(data,isPdf,patientNumber){
       $('#docPages').hidden=pdf.numPages===1
       if(pdf.numPages>1)$('#printDoc').textContent='Print all'
     }catch{
-      if(active())status.textContent='Unable to preview this PDF. Download it to open and print in a compatible viewer.'
+      if(active())status.textContent=checking?'Cannot preview this PDF. Choose an unlocked, readable PDF.':'Unable to preview this PDF. Download it to open and print in a compatible viewer.'
+      return
+    }
+  }
+  if(ext==='docx'||ext==='heic'){
+    try{
+      pages=await documentPages(data,ext)
+      if(!active()){pages.destroy?.();return}
+      $('#docPages').hidden=pages.numPages===1
+      $('#printDoc').textContent='Print page'
+      $('#printPage').hidden=true
+    }catch{
+      if(active())status.textContent=checking?'Cannot preview this file. Cancel and select a PDF or photo.':'Download the original to view in a compatible app.'
       return
     }
   }
@@ -1498,7 +1665,7 @@ function userManual(selected='',opened=[]){
       'In Differential diagnosis, type a name or ICD-10 code. Select the name alone or choose Include to record its code too. Start another line for another diagnosis. This is a limited list. Verify codes against your clinic’s coding standard.',
       'If a diagnosis is missing, type its name. Checked names become searchable by all staff when the visit is saved. Untick any wording meant only for this visit. Keep patient details in Additional comments.'],
     ['Laboratory and radiology','Select the tests performed or mark None when no tests were done. For radiology, select X-ray or ultrasound before choosing the area.','Upload lab results in the laboratory section. Compare extracted values and units against the original, correct any errors and confirm. Put repeat reports from the same day in order.'],
-    ['Upload and send documents','Check the company requirements above. Open the correct visit, choose Add document and select the document type and file. Check that every page is legible and belongs to the patient. Open the filename to zoom, scroll, rotate or print an image or PDF. Fit shows the full page. Rotation applies to the printout and leaves the saved original unchanged.','Select the files for the manager. Check the recipient and ROMIF before sending. If the app warns that ROMIF is missing, verify whether you may proceed. Check the Outlook draft before sending. The manual does not send files automatically.'],
+    ['Upload and send documents','Check the company requirements above. Open the correct visit, choose Add document and select the document type and file. Check the patient, date and file in the preview before confirming. For a new or edited visit, select Save visit to attach confirmed files. Check that every page is legible and belongs to the patient. Open the filename to zoom, scroll, rotate or print an image or PDF. Fit shows the full page. Rotation applies to the printout and leaves the saved original unchanged.','Select the files for the manager. Check the recipient and ROMIF before sending. If the app warns that ROMIF is missing, verify whether you may proceed. Check the Outlook draft before sending. The manual does not send files automatically.'],
     ['Correct a saved record','Open the visit, choose Edit and enter the correction. Explain the reason before saving. The audit records who made the change and the original and revised values.','Check incomplete records on the main page. Use the link to open the visit and fill in the missing details.'],
     ['Daily SITREP and statistics','Open Client reports and choose SLS or DOS and the month. Each saved visit appears automatically. Edit a row or add report notes, enter a reason and save. Review before downloading Word, printing or opening a confidential Outlook draft. Check the approved recipient. This provisional layout omits clinical details.','Open the daily SITREP on the register. Check medical and dental totals and follow-ups. Enter the morning and evening fridge and logger temperatures for medication and bloods. Review the email before sending.','Use the report archive for earlier days. Open Statistics to filter activity by date or company and compare months.','In Statistics, open Symptoms or Diagnoses. Choose a term to review monthly visits and recorded medication quantities. Each visit counts once per term. Avoid adding totals across terms or combining prescribed and used amounts. Check unmatched visits and stock on hand before ordering.','For stock planning, choose Statistics → Medications. Select a date range or the last 3, 6 or 12 complete months. Search by medicine, strength or unit and open a row for monthly quantities and totals. Each average includes months without recorded quantities. Check for gaps in coverage and keep used and prescribed amounts separate.'],
     ['Company records and staff access','Use Companies to find patients by employer. Managers and admins can open company details, maintain contacts, archive or restore companies and delete unused companies. Anyone can edit the document requirements above.','Use your own PIN. Choose Switch staff when handing over the PC or Lock when stepping away. Managers and admins can review activity in the audit.']
@@ -2084,6 +2251,11 @@ async function submitVisit(force=false,skipReminder=false){
     if(cleanCompany(original.company).toUpperCase()===v.company.toUpperCase())v.employee=original.employee
   }
   if(window.saving)return
+  if(v.staged.length){
+    const target=uploadTarget()
+    const changed=v.staged.filter(item=>item.confirmedFor!==target.key)
+    if(changed.length)return reviewFiles(changed,()=>submitVisit(force,skipReminder))
+  }
   window.saving=true
   try{await saveWithFiles({...v,id:edit,parent,pid:patient})}
   finally{window.saving=false}
@@ -2557,6 +2729,7 @@ async function action(a,id){
       if(confirm('Save encrypted register copies to '+id+'? Confirm this account is approved for patient data.'))await showBackup('select',true,id)
       break
     case 'chooseFiles':main.querySelector('.file-slot[data-kind="'+id+'"] input').click();break
+    case 'reviewFile':await reviewFiles([$('form').staged.find(x=>x.uid===id)]);break
     case 'unstage':{
       const staged=$('form').staged
       const pos=staged.findIndex(x=>x.uid===id)
@@ -2567,7 +2740,6 @@ async function action(a,id){
     case 'labUpload':uploadDialog(id,uploadKinds.lab);break
     case 'imagingUpload':uploadDialog(id,uploadKinds.imaging);break
     case 'upload':uploadDialog(id);break
-    case 'attach':await attach(id);break
     case 'emailPicker':emailPicker();break
     case 'draftEmail':await draftEmail();break
     case 'labOrder':orderLabs(id);break

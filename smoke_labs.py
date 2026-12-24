@@ -47,12 +47,13 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         p.fill('[name=complaint]','Testing')
         p.select_option('#companyChoice','CTG')
         p.set_input_files('[data-kind=lab] input',str(out/'sample.png'))
+        click('Confirm document')
         click('Save visit')
         for ext in ['png','pdf']:
             if ext=='pdf':
                 click('＋ Lab results')
                 p.set_input_files('#attachment',str(out/'sample.pdf'))
-                click('Save document')
+                click('Confirm and save')
                 p.locator('#labOrder article').last.locator('summary').click()
                 p.wait_for_selector('#labOrder canvas')
                 p.locator('#labOrder .earlier').last.click()

@@ -50,7 +50,10 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     def upload_section(label):
         with p.expect_file_chooser() as chooser:
             click('＋ Upload '+label)
-        chooser.value.set_files(dict(name='test.pdf',mimeType='application/pdf',buffer=b'%PDF-1.7 example'))
+        chooser.value.set_files(dict(name='test.pdf',mimeType='application/pdf',buffer=p.pdf()))
+        p.wait_for_selector('#confirmUpload:enabled')
+        assert 'test.pdf' in p.inner_text('.upload-check')
+        click('Confirm document')
     p.wait_for_selector('#clock')
     assert p.evaluate("dashboardDate('2026-12-05')")=='05 December 2026'
     start=p.inner_text('#clock')
@@ -114,6 +117,10 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     p.get_by_text('Ultrasound · Renal',exact=True).click()
     click('Apply selections')
     click('Save visit')
+    # Adding DOB since the initial reviews requires checking both again.
+    for confirm in ['Confirm document','Confirm and save visit']:
+        assert '15/06/1990' in p.inner_text('.upload-check')
+        click(confirm)
     p.get_by_text('Review lab results',exact=True).wait_for()
     click('Cancel')
     assert p.locator('[data-act=extractLab]').count()==1
@@ -309,7 +316,16 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     assert p.input_value('dialog select')=='Examination notes'
     assert not {'Treatment','Follow-up'}.intersection(p.locator('dialog select option').all_text_contents())
     p.set_input_files('#attachment',dict(name='test.png',mimeType='image/png',buffer=p.screenshot()))
-    click('Save document')
+    assert 'Mohammed Van Holt' in p.inner_text('.upload-check')
+    assert 'MSS20261222.01RD' in p.inner_text('.upload-check')
+    click('Rotate right')
+    click('Zoom in')
+    assert p.inner_text('#zoomValue')=='125%'
+    p.click('#cancelUpload')
+    assert not p.locator('.documents').get_by_text('Examination Notes.png',exact=False).count()
+    click('＋ Add document')
+    p.set_input_files('#attachment',dict(name='test.png',mimeType='image/png',buffer=p.screenshot()))
+    click('Confirm and save')
     filename='Mohammed Van Holt - MSS20261222.01RD - Examination Notes.png'
     click(filename)
     assert p.get_by_text('Download file').get_attribute('download')==filename

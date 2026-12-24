@@ -634,3 +634,16 @@ nav button{padding-inline:9px}
 .back-button{flex:none;color:var(--green);padding:9px 15px}
 .visit-card{scroll-margin-top:60px}
 @media print{.page-return{display:none}}
+
+.upload-check>div:first-child{display:grid;gap:4px;overflow-wrap:anywhere}
+.upload-check strong{color:var(--green)}
+.upload-check small{font-size:14px}
+.upload-check .doc-window{height:clamp(170px,calc(93dvh - 300px),68dvh)}
+.upload-check .doc-footer{background:#edf6f5;padding:10px;border-radius:8px}
+.upload-check .doc-footer span{flex:1 1 235px;font-size:14px}
+.upload-check .actions{margin:0 0 0 auto;gap:6px}
+.upload-check button:disabled{opacity:.5;cursor:default}
+@media(max-width:600px){
+  .upload-check .doc-window{height:clamp(155px,calc(92dvh - 330px),60dvh)}
+  .upload-check .doc-footer{padding:7px}
+}

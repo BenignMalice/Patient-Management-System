@@ -294,7 +294,7 @@ class Handler(BaseHTTPRequestHandler):
         files['/client_reports.js']=('client_reports.js','text/javascript')
         files['/staff.js']=('staff.js','text/javascript')
         files['/labs.js']=('labs.js','text/javascript')
-        for asset in ('tesseract.min.js','worker.min.js','tesseract-core-lstm.wasm.js','pdf.min.mjs','pdf.worker.min.mjs','eng.traineddata.gz'):
+        for asset in ('tesseract.min.js','worker.min.js','tesseract-core-lstm.wasm.js','browser.js','libheif-bundle.mjs','pdf.min.mjs','pdf.worker.min.mjs','eng.traineddata.gz'):
             if (ROOT/'ocr'/asset).is_file():
                 files['/ocr/'+asset]=('ocr/'+asset,'application/octet-stream' if asset.endswith('.gz') else 'text/javascript')
         if self.path not in files:
