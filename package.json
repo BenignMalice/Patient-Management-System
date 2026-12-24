@@ -1,5 +1,6 @@
 {
   "dependencies": {
+    "@e965/xlsx": "^0.20.3",
     "@tesseract.js-data/eng": "^1.0.0",
     "fflate": "^0.8.4",
     "libheif-js": "^1.23.7",

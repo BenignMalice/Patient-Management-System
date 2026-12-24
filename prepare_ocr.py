@@ -5,14 +5,14 @@ import sys
 root=Path(sys.argv[1] if len(sys.argv)>1 else 'node_modules')
 out=Path('ocr')
 out.mkdir(exist_ok=True)
-for source in ('tesseract.js/dist/tesseract.min.js','tesseract.js/dist/worker.min.js',
+for source in ('@e965/xlsx/xlsx.mjs','tesseract.js/dist/tesseract.min.js','tesseract.js/dist/worker.min.js',
                'tesseract.js-core/tesseract-core-lstm.wasm.js',
                '@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz',
                'fflate/esm/browser.js','libheif-js/libheif-wasm/libheif-bundle.mjs',
                'pdfjs-dist/build/pdf.min.mjs','pdfjs-dist/build/pdf.worker.min.mjs'):
     copyfile(root/source,out/Path(source).name)
 with (out/'NOTICE.txt').open('w',encoding='utf-8') as notice:
-    for license_path in ('fflate/LICENSE','libheif-js/LICENSE','libheif-js/libheif-wasm/LICENSE',
+    for license_path in ('@e965/xlsx/LICENSE','fflate/LICENSE','libheif-js/LICENSE','libheif-js/libheif-wasm/LICENSE',
                          'tesseract.js/LICENSE.md','tesseract.js-core/LICENSE','pdfjs-dist/LICENSE',
                          'tesseract.js/dist/worker.min.js.LICENSE.txt','tesseract.js/dist/tesseract.min.js.LICENSE.txt',
                          '@tesseract.js-data/eng/package.json'):

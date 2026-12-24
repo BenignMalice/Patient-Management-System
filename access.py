@@ -322,7 +322,13 @@ def log_change(con,crypt,actor,action,payload,db,details):
         event={'move':'Rescheduled follow-up','miss':'Did not attend','reopen':'Reopened follow-up'}[data['op']]
         target=reference(visit)+' · Due '+'/'.join(visit['followDate'].split('-')[::-1])
     elif action=='attach':
-        vid,category=payload.partition(b'\n')[0].decode().split('|')
+        header=payload.partition(b'\n')[0]
+        if header.startswith(b'{'):
+            meta=json.loads(header)
+            vid=meta['visit']['id']
+            category=', '.join(f['category'] for f in meta['files'])
+        else:
+            vid,category=header.decode().split('|')
         event='Attached '+category
         target=reference(next(v for v in db['visits'] if v['id']==vid))
     elif action in ('confirm-labs','merge','lab-order','temperatures'):

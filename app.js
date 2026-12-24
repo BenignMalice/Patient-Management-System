@@ -587,7 +587,10 @@ function results(){
   $('#count').textContent=rows.length?rows.length+' patient '+(rows.length===1?'file':'files')+' · Select a name to view all visits':''
   $('#results').innerHTML=rows.length?table(['Name / patient no.','Company','MSS number','Visit date','Visits','Status'],rows):'<p>No matching files.</p>'
 }
-const docTypes={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',heic:'image/heic',pdf:'application/pdf',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}
+const docTypes={
+  xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  xlsb:'application/vnd.ms-excel.sheet.binary.macroEnabled.12',xls:'application/vnd.ms-excel',
+  csv:'text/csv',txt:'text/plain',gif:'image/gif',bmp:'image/bmp',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',heic:'image/heic',pdf:'application/pdf',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}
 const localFiles=new Map()
 const filesFor=v=>db.demo?(localFiles.get(v.id)||[]):(v.documents||[])
 function nameDemoFiles(pid){
@@ -658,7 +661,17 @@ const uploadKinds={
   lab:'Laboratory results',imaging:'Radiology report',admission:'Admission',surgery:'Surgery',
   medevac:'Medevac',other:'Other'
 }
-const fileAccept='.pdf,.docx,.heic,.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp,image/heic,application/pdf'
+const fileAccept=Object.keys(docTypes).map(ext=>'.'+ext).concat(Object.values(docTypes)).join(',')
+const fileFormats='Word (DOCX), Excel (XLSX, XLS, XLSB), CSV, TXT, PDF, JPEG, PNG, GIF, BMP, WebP or HEIC'
+const fileExt=file=>file.name.split('.').pop().toLowerCase()
+function checkFiles(files,existing=[]){
+  if(files.some(f=>!f.size||f.size>15*1024*1024||!Object.hasOwn(docTypes,fileExt(f))))return 'Choose '+fileFormats+' up to 15 MB each.'
+  if([...existing,...files].reduce((n,f)=>n+f.size,0)>60*1024*1024)return 'Choose up to 60 MB per save.'
+}
+function fileBatch(visit,items){
+  const files=items.map(({file,category})=>({category,size:file.size,ext:fileExt(file)}))
+  return new Blob([JSON.stringify({visit,files})+'\n',...items.map(x=>x.file)])
+}
 function fileSlot(key,visit){
   const category=uploadKinds[key]
   const saved=visit?filesFor(visit).filter(f=>f.category===category||(key==='notes'&&['Treatment','Follow-up'].includes(f.category))||(key==='report'&&f.category==='Doctor report')):[]
@@ -685,14 +698,8 @@ function initFiles(staged){
       const files=Array.from(input.files)
       input.value=''
       const key=input.closest('.file-slot').dataset.kind
-      if(files.some(f=>!f.size||f.size>15*1024*1024||!Object.hasOwn(docTypes,f.name.split('.').pop().toLowerCase()))){
-        notice('Choose PDF, DOCX, JPEG, PNG, WebP or HEIC files up to 15 MB each.')
-        return
-      }
-      if([...staged.map(x=>x.file),...files].reduce((n,f)=>n+f.size,0)>60*1024*1024){
-        notice('Choose up to 60 MB per save. Add remaining files from the saved visit.')
-        return
-      }
+      const error=checkFiles(files,staged.map(x=>x.file))
+      if(error)return notice(error)
       if(files.length)reviewFiles(files.map(file=>({file,key,uid:crypto.randomUUID()}))).catch(fail)
     }
   }
@@ -708,8 +715,7 @@ function demoFile(id,file,category){
 async function saveWithFiles(data){
   const {staged,...visit}=data
   if(staged.length&&!db.demo){
-    const files=staged.map(x=>({category:uploadKinds[x.key],size:x.file.size}))
-    await api('save-files',new Blob([JSON.stringify({visit,files})+'\n',...staged.map(x=>x.file)]))
+    await api('save-files',fileBatch(visit,staged.map(({file,key})=>({file,category:uploadKinds[key]}))))
   }else{
     await api('save',JSON.stringify(visit))
     if(db.demo){
@@ -794,26 +800,37 @@ function uploadDialog(id,category='Examination notes'){
   modal('<h2>Add document</h2><p>'+esc(db.patients[patient].name)+' · '+esc(db.patients[patient].patientNumber)+' · '+esc(v.number)+' · '+esc(displayDate(v.date))+'</p>'+
     (db.demo?'<p>Use fictional files only. Files stay in this tab and disappear on refresh or reset.</p>':'')+
     field('category',category,Object.values(uploadKinds),'select',true,'Document type')+
-    '<p><label>Choose a scan, photo or report<input id="attachment" type="file" accept=".pdf,.docx,.heic,.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp,image/heic,application/pdf"></label></p>'+
+    '<p><label>Choose one or more files for this document type<input id="attachment" type="file" multiple accept="'+fileAccept+'"></label></p>'+
     '<p>Saving a lab report opens automatic extraction and review for JPEG, PNG, WebP or PDF (up to 4 pages).</p>'+
-    '<p>PDF, DOCX, JPEG, PNG, WebP or HEIC · Up to 15 MB each</p><div class="actions">'+btn('close','Cancel')+'</div>')
+    '<p>'+fileFormats+' · 15 MB each, 60 MB total</p><div class="actions">'+btn('close','Cancel')+'</div>')
   $('#attachment').onchange=e=>{
-    const file=e.target.files[0],category=$('dialog select').value
+    const files=Array.from(e.target.files),category=$('dialog select').value
     e.target.value=''
-    if(!file)return
-    if(!category)return fail(Error('Choose the document type first.'))
-    previewUpload(file,category,uploadTarget(v),'Confirm and save',()=>attach(id,file,category)).catch(fail)
+    if(!files.length)return
+    const error=checkFiles(files)
+    if(error||!category)return fail(Error(error||'Choose the document type first.'))
+    const target=uploadTarget(v)
+    function next(i){
+      const last=i===files.length-1
+      const count=files.length===1?'':' · '+(i+1)+' of '+files.length
+      const label=last?(files.length===1?'Confirm and save':'Confirm and save all'):'Confirm and continue'
+      return previewUpload(files[i],category+count,target,label,()=>{
+        if(last)return attach(id,files,category)
+        return next(i+1)
+      })
+    }
+    next(0).catch(fail)
   }
 }
-async function attach(id,file,category){
+async function attach(id,files,category){
   if(db.demo){
-    demoFile(id,file,category)
+    for(const file of files)demoFile(id,file,category)
   }else{
-    await api('attach',new Blob([id+'|'+category+'\n',file]))
+    await api('attach',fileBatch({id},files.map(file=>({file,category}))))
   }
   historyPage(patient)
   document.getElementById('visit-'+id)?.scrollIntoView()
-  if(!reviewUploads(id,1))notice(db.demo?'Attached temporarily in this tab':'Document saved')
+  if(!reviewUploads(id,files.length))notice(db.demo?'Attached temporarily in this tab':files.length===1?'Document saved':'Documents saved')
 }
 let docUrl,disposeViewer
 function releaseDoc(){
@@ -868,9 +885,92 @@ function viewerTools(){
     '<div class="doc-window" tabindex="0" aria-label="Scrollable document"><div class="doc-sheet"></div></div><p id="docStatus" role="status">Opening document…</p>')
 }
 
+const sheetTypes=['xlsx','xlsb','xls','csv']
+function plainText(bytes){
+  const text=new TextDecoder('utf-8',{fatal:true}).decode(bytes)
+  if(!text.trim()||/[\x00-\x08\x0b\x0e-\x1f]/.test(text))throw Error('Invalid text')
+  return text
+}
+
+// Render only formatted strings to canvas. Never load links or evaluate formulas.
+async function spreadsheetPages(bytes,ext){
+  const reader=await import('/ocr/xlsx.mjs')
+  const csv=ext==='csv'
+  if(!csv){
+    const signature=ext==='xls'?[208,207,17,224,161,177,26,225]:[80,75,3,4]
+    if(!signature.every((b,i)=>bytes[i]===b))throw Error('Invalid workbook')
+    if(ext!=='xls'){
+      const {unzipSync}=await import('/ocr/browser.js')
+      let size=0,workbook=false
+      unzipSync(bytes,{filter:entry=>{
+        size+=entry.originalSize
+        if(size>64000000||/vbaproject\.bin$|\/macrosheets\//i.test(entry.name))throw Error('Unsupported workbook')
+        if(entry.name==='xl/workbook.'+(ext==='xlsb'?'bin':'xml'))workbook=true
+        return false
+      }})
+      if(!workbook)throw Error('Missing workbook')
+    }
+  }
+  const book=reader.read(csv?plainText(bytes):bytes,{type:csv?'string':'array',raw:csv,bookVBA:true,cellHTML:false,cellFormula:true})
+  if(book.vbaraw)throw Error('Macros')
+  const pages=[],sheets=[]
+  for(const [index,name] of book.SheetNames.entries()){
+    const source=book.Sheets[name]
+    if(!source||source['!type']==='macro')throw Error('Unsupported sheet')
+    const tiles=new Map()
+    for(const ref of Object.keys(source)){
+      if(!/^[A-Z]+[0-9]+$/.test(ref))continue
+      const cell=source[ref]
+      const text=String(cell.w??cell.v??(cell.f?'='+cell.f:''))
+      if(!text)continue
+      const {r,c}=reader.utils.decode_cell(ref)
+      const row=r-r%22,col=c-c%6,key=row+':'+col
+      if(!tiles.has(key))tiles.set(key,{row,col,cells:new Map()})
+      tiles.get(key).cells.set(ref,text)
+    }
+    const label=name+(book.Workbook?.Sheets?.[index]?.Hidden?' (hidden)':'')
+    sheets.push({label,page:pages.length+1})
+    if(!tiles.size)tiles.set('empty',{row:0,col:0,cells:new Map()})
+    for(const tile of [...tiles.values()].sort((a,b)=>a.row-b.row||a.col-b.col)){
+      pages.push({...tile,label})
+    }
+  }
+  if(!pages.length)throw Error('Empty workbook')
+  return {numPages:pages.length,sheets,render:n=>{
+    const {row,col,cells,label}=pages[n-1]
+    const positions=Array.from(cells.keys(),key=>reader.utils.decode_cell(key))
+    const columns=Math.max(2,...positions.map(p=>p.c-col+1))
+    const rows=Math.max(1,...positions.map(p=>p.r-row+1))
+    const canvas=document.createElement('canvas')
+    canvas.width=148+columns*252;canvas.height=156+rows*47
+    const ctx=canvas.getContext('2d')
+    ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height)
+    ctx.fillStyle='#15364b';ctx.font='bold 30px sans-serif'
+    ctx.fillText(label,32,49,canvas.width-64)
+    ctx.fillStyle='#006e63';ctx.fillRect(24,78,canvas.width-48,46)
+    ctx.font='bold 22px sans-serif';ctx.fillStyle='white'
+    for(let i=0;i<columns;i++)ctx.fillText(reader.utils.encode_col(col+i),128+i*252,109)
+    ctx.font='21px sans-serif'
+    for(let j=0;j<rows;j++){
+      const y=124+j*47
+      ctx.fillStyle=j%2?'#f0f5f7':'white';ctx.fillRect(24,y,canvas.width-48,47)
+      ctx.fillStyle='#426277';ctx.fillText(String(row+j+1),32,y+31,78)
+      for(let i=0;i<columns;i++){
+        const x=116+i*252
+        ctx.strokeStyle='#d5e0e5';ctx.strokeRect(x,y,252,47)
+        const text=cells.get(reader.utils.encode_cell({r:row+j,c:col+i}))||''
+        ctx.fillStyle='#102e40'
+        ctx.fillText(text.length>32?text.slice(0,31)+'…':text,x+10,y+31,232)
+      }
+    }
+    return canvas
+  }}
+}
+
 // Render locally. Do not mount Word markup or request external relationships.
 async function documentPages(data,ext){
   const bytes=new Uint8Array(await data.arrayBuffer())
+  if(sheetTypes.includes(ext))return spreadsheetPages(bytes,ext)
   if(ext==='heic'){
     const factory=(await import('/ocr/libheif-bundle.mjs')).default
     const lib=await factory()
@@ -891,20 +991,27 @@ async function documentPages(data,ext){
       }
     }
   }
-  const {unzipSync}=await import('/ocr/browser.js')
-  let total=0
-  const parts=unzipSync(bytes,{filter:entry=>{
-    if(!/^word\/(document|header\d+|footer\d+)\.xml$|^word\/media\/[^/]+$/i.test(entry.name))return false
-    total+=entry.originalSize
-    if(total>32000000||entry.originalSize>16000000)throw Error('Large document')
-    return true
-  }})
-  if(!parts['word/document.xml'])throw Error('Missing document')
-  const pages=[]
+  let parts={}
+  const pages=[],lines=[]
+  if(ext==='txt'){
+    for(const line of plainText(bytes).split(/\r?\n/)){
+      if(lines.length>10000)throw Error('Large document')
+      lines.push(...(line.match(/.{1,66}/gu)||['']))
+    }
+  }else{
+    const {unzipSync}=await import('/ocr/browser.js')
+    let total=0
+    parts=unzipSync(bytes,{filter:entry=>{
+      if(!/^word\/(document|header\d+|footer\d+)\.xml$|^word\/media\/[^/]+$/i.test(entry.name))return false
+      total+=entry.originalSize
+      if(total>32000000||entry.originalSize>16000000)throw Error('Large document')
+      return true
+    }})
+    if(!parts['word/document.xml'])throw Error('Missing document')
+  }
   const canvas=document.createElement('canvas')
   const ctx=canvas.getContext('2d')
   ctx.font='25px sans-serif'
-  const lines=[]
   for(const key of Object.keys(parts).filter(k=>k.endsWith('.xml')).sort()){
     const xml=new DOMParser().parseFromString(new TextDecoder().decode(parts[key]),'application/xml')
     if(xml.querySelector('parsererror'))throw Error('Invalid document')
@@ -945,6 +1052,10 @@ async function documentViewer(data,ext,patientNumber,checking=false){
   const isPdf=ext==='pdf'
   const confirm=$('#confirmUpload')
   let pages,failed=false
+  if(sheetTypes.includes(ext)){
+    $('.doc-view').classList.add('sheet-preview')
+    $('.doc-view h2').insertAdjacentHTML('afterend','<small>Check every sheet for other patients. Long cells may be shortened. Formulas are not recalculated.</small>')
+  }
   if(ext==='docx')$('.doc-view h2').insertAdjacentHTML('afterend','<small>Word preview · Plain text and common images only. Check the original for layout and other content.</small>')
   const panel=$('.doc-view'),box=$('.doc-window'),sheet=$('.doc-sheet'),status=$('#docStatus')
   const active=()=>panel.isConnected&&dialog.open&&docUrl===url
@@ -969,6 +1080,7 @@ async function documentViewer(data,ext,patientNumber,checking=false){
     busy=!ready
     if(confirm)confirm.disabled=busy||failed
     controls.forEach(b=>b.disabled=busy)
+    if(panel.querySelector('#docSheet'))panel.querySelector('#docSheet').disabled=busy
     $('#prevDoc').disabled=busy||page===1
     $('#nextDoc').disabled=busy||page===(pdf||pages)?.numPages
     $('#zoomOut').disabled=busy||level===0
@@ -1019,6 +1131,7 @@ async function documentViewer(data,ext,patientNumber,checking=false){
       }
       if(!active())return
       page=n
+      if($('#docSheet'))$('#docSheet').value=pages.sheets.findLast(item=>item.page<=n).page
       source=next
       sheet.replaceChildren(source)
       if(pdf||pages)$('#pageValue').textContent=page+' / '+(pdf||pages).numPages
@@ -1116,11 +1229,19 @@ async function documentViewer(data,ext,patientNumber,checking=false){
       return
     }
   }
-  if(ext==='docx'||ext==='heic'){
+  if(sheetTypes.includes(ext)||['docx','heic','txt'].includes(ext)){
     try{
       pages=await documentPages(data,ext)
       if(!active()){pages.destroy?.();return}
       $('#docPages').hidden=pages.numPages===1
+      if(pages.sheets?.length>1){
+        const select=document.createElement('select')
+        select.id='docSheet'
+        select.setAttribute('aria-label','Worksheet')
+        for(const item of pages.sheets)select.add(new Option(item.label,item.page))
+        select.onchange=()=>show(Number(select.value))
+        $('#docPages').prepend(select)
+      }
       $('#printDoc').textContent='Print page'
       $('#printPage').hidden=true
     }catch{
@@ -1665,7 +1786,7 @@ function userManual(selected='',opened=[]){
       'In Differential diagnosis, type a name or ICD-10 code. Select the name alone or choose Include to record its code too. Start another line for another diagnosis. This is a limited list. Verify codes against your clinic’s coding standard.',
       'If a diagnosis is missing, type its name. Checked names become searchable by all staff when the visit is saved. Untick any wording meant only for this visit. Keep patient details in Additional comments.'],
     ['Laboratory and radiology','Select the tests performed or mark None when no tests were done. For radiology, select X-ray or ultrasound before choosing the area.','Upload lab results in the laboratory section. Compare extracted values and units against the original, correct any errors and confirm. Put repeat reports from the same day in order.'],
-    ['Upload and send documents','Check the company requirements above. Open the correct visit, choose Add document and select the document type and file. Check the patient, date and file in the preview before confirming. For a new or edited visit, select Save visit to attach confirmed files. Check that every page is legible and belongs to the patient. Open the filename to zoom, scroll, rotate or print an image or PDF. Fit shows the full page. Rotation applies to the printout and leaves the saved original unchanged.','Select the files for the manager. Check the recipient and ROMIF before sending. If the app warns that ROMIF is missing, verify whether you may proceed. Check the Outlook draft before sending. The manual does not send files automatically.'],
+    ['Upload and send documents','Choose Word (DOCX), Excel (XLSX, XLS, XLSB), CSV, plain text, PDF or image files. Only attach patient-specific spreadsheets. Review hidden sheets too. Check the company requirements above. Open the correct visit, choose Add document and select the document type and file. Check the patient, date and file in the preview before confirming. For a new or edited visit, select Save visit to attach confirmed files. Check that every page is legible and belongs to the patient. Open the filename to zoom, scroll, rotate or print an image or PDF. Fit shows the full page. Rotation applies to the printout and leaves the saved original unchanged.','Select the files for the manager. Check the recipient and ROMIF before sending. If the app warns that ROMIF is missing, verify whether you may proceed. Check the Outlook draft before sending. The manual does not send files automatically.'],
     ['Correct a saved record','Open the visit, choose Edit and enter the correction. Explain the reason before saving. The audit records who made the change and the original and revised values.','Check incomplete records on the main page. Use the link to open the visit and fill in the missing details.'],
     ['Daily SITREP and statistics','Open Client reports and choose SLS or DOS and the month. Each saved visit appears automatically. Edit a row or add report notes, enter a reason and save. Review before downloading Word, printing or opening a confidential Outlook draft. Check the approved recipient. This provisional layout omits clinical details.','Open the daily SITREP on the register. Check medical and dental totals and follow-ups. Enter the morning and evening fridge and logger temperatures for medication and bloods. Review the email before sending.','Use the report archive for earlier days. Open Statistics to filter activity by date or company and compare months.','In Statistics, open Symptoms or Diagnoses. Choose a term to review monthly visits and recorded medication quantities. Each visit counts once per term. Avoid adding totals across terms or combining prescribed and used amounts. Check unmatched visits and stock on hand before ordering.','For stock planning, choose Statistics → Medications. Select a date range or the last 3, 6 or 12 complete months. Search by medicine, strength or unit and open a row for monthly quantities and totals. Each average includes months without recorded quantities. Check for gaps in coverage and keep used and prescribed amounts separate.'],
     ['Company records and staff access','Use Companies to find patients by employer. Managers and admins can open company details, maintain contacts, archive or restore companies and delete unused companies. Anyone can edit the document requirements above.','Use your own PIN. Choose Switch staff when handing over the PC or Lock when stepping away. Managers and admins can review activity in the audit.']

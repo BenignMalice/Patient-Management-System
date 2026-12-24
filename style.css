@@ -647,3 +647,11 @@ nav button{padding-inline:9px}
   .upload-check .doc-window{height:clamp(155px,calc(92dvh - 330px),60dvh)}
   .upload-check .doc-footer{padding:7px}
 }
+
+#docSheet{max-width:100%;min-width:0}
+.sheet-preview.upload-check .doc-window{height:clamp(160px,calc(92dvh - 395px),63dvh)}
+@media(max-width:600px){
+  .sheet-preview.upload-check .doc-window{height:clamp(145px,calc(93dvh - 460px),55dvh)}
+  .sheet-preview.upload-check:has(#docSheet) .doc-window{height:clamp(145px,calc(93dvh - 510px),55dvh)}
+  .sheet-preview #docSheet{width:100%}
+}

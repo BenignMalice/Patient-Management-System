@@ -11,7 +11,24 @@ LIMIT=15*1024*1024
 BATCH_LIMIT=4*LIMIT
 CATEGORIES=('Patient details','ROMIF','Admission','Surgery','Medevac','Examination notes','Doctor report','Medical Report','Laboratory results','Radiology report','Other')
 
-def identify(data):
+def identify(data,ext=None):
+    if ext in ('csv','txt'):
+        try:
+            text=data.decode('utf-8-sig')
+        except UnicodeDecodeError:
+            raise ValueError('Save text and CSV files as UTF-8.') from None
+        require(text.strip() and not re.search(r'[\x00-\x08\x0b\x0e-\x1f]',text),'Choose a readable text file.')
+        return ext
+    if data.startswith((b'GIF87a',b'GIF89a')):
+        return 'gif'
+    if data.startswith(b'BM') and len(data)>=26 and int.from_bytes(data[2:6],'little')==len(data):
+        return 'bmp'
+    if data.startswith(bytes.fromhex('d0cf11e0a1b11ae1')):
+        # Legacy Excel compound files have a Workbook or Book directory entry.
+        def entry(name):
+            return (name+'\x00').encode('utf-16le') in data
+        if (entry('Workbook') or entry('Book')) and not (entry('_VBA_PROJECT_CUR') or entry('VBA')):
+            return 'xls'
     if data.startswith(b'\xff\xd8\xff'):
         return 'jpg'
     if data.startswith(b'\x89PNG\r\n\x1a\n'):
@@ -25,11 +42,17 @@ def identify(data):
     if data.startswith(b'PK\x03\x04'):
         try:
             with zipfile.ZipFile(io.BytesIO(data)) as z:
-                if 'word/document.xml' in z.namelist() and not any(x.lower().endswith('vbaproject.bin') for x in z.namelist()):
+                names=z.namelist()
+                require(not any(x.lower().endswith('vbaproject.bin') or '/macrosheets/' in x.lower() for x in names),
+                        'Choose a document without macros.')
+                if 'word/document.xml' in names:
                     return 'docx'
+                for kind,suffix in [('xlsx','xml'),('xlsb','bin')]:
+                    if 'xl/workbook.'+suffix in names and any(n.startswith('xl/worksheets/') and n.endswith('.'+suffix) for n in names):
+                        return kind
         except zipfile.BadZipFile:
             pass
-    raise ValueError('Choose a PDF, DOCX, JPEG, PNG, WebP or HEIC file.')
+    raise ValueError('Choose a supported PDF, Word, spreadsheet, text or image file.')
 
 def unpack_visit(payload):
     # UTF-8 JSON metadata followed by contiguous binary attachments.
@@ -44,23 +67,30 @@ def unpack_visit(payload):
         category=spec['category']
         require(category in CATEGORIES and type(size) is int and 0<size<=LIMIT,
                 'Choose a supported document up to 15 MB.')
-        files.append((category,memoryview(payload)[start:start+size]))
+        files.append((category,memoryview(payload)[start:start+size],spec.get('ext')))
         start+=size
     require(start==len(payload) and files,'Incomplete file transfer. Please select the files again.')
     return meta['visit'],files
 
 
 def attach(con,db,payload,crypt):
+    if payload.startswith(b'{'):
+        visit,files=unpack_visit(payload)
+        for category,content,ext in files:
+            store(con,db,visit['id'],category,bytes(content),crypt,ext)
+        return
     header,_,data=payload.partition(b'\n')
     require(0<len(data)<=LIMIT and len(header)<256,'Choose a file up to 15 MB.')
     visit_id,category=header.decode('ascii').split('|')
     store(con,db,visit_id,category,data,crypt)
 
 
-def store(con,db,visit_id,category,data,crypt):
+def store(con,db,visit_id,category,data,crypt,ext=None):
     visit=next((v for v in db['visits'] if v['id']==visit_id),None)
     require(visit is not None and category in CATEGORIES,'Select a saved visit and document category.')
-    doc=dict(id=uuid.uuid4().hex,category=category,ext=identify(data),size=len(data),
+    actual=identify(data,ext)
+    require(ext is None or actual==ext or (actual=='jpg' and ext=='jpeg'),'The file contents do not match its extension.')
+    doc=dict(id=uuid.uuid4().hex,category=category,ext=actual,size=len(data),
              created=datetime.datetime.now().isoformat(timespec='seconds'))
     con.execute('CREATE TABLE IF NOT EXISTS documents(id TEXT PRIMARY KEY, content BLOB NOT NULL)')
     con.execute('INSERT INTO documents VALUES(?,?)',(doc['id'],crypt(data,True)))

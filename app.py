@@ -247,8 +247,8 @@ def update(path, action, payload, version,remote=False,actor=None):
                     details=access.visit_edit(data,previous,db['patients'][visit['pid']],old,visit,files)
                 if files:
                     visit_id=data.get('id') or db['visits'][-1]['id']
-                    for category,content in files:
-                        documents.store(con,db,visit_id,category,bytes(content),crypt)
+                    for category,content,ext in files:
+                        documents.store(con,db,visit_id,category,bytes(content),crypt,ext)
                 if not PRACTICE:
                     outlook.schedule(db)
                     if live and actor and action!='merge':
@@ -294,7 +294,7 @@ class Handler(BaseHTTPRequestHandler):
         files['/client_reports.js']=('client_reports.js','text/javascript')
         files['/staff.js']=('staff.js','text/javascript')
         files['/labs.js']=('labs.js','text/javascript')
-        for asset in ('tesseract.min.js','worker.min.js','tesseract-core-lstm.wasm.js','browser.js','libheif-bundle.mjs','pdf.min.mjs','pdf.worker.min.mjs','eng.traineddata.gz'):
+        for asset in ('tesseract.min.js','worker.min.js','tesseract-core-lstm.wasm.js','xlsx.mjs','browser.js','libheif-bundle.mjs','pdf.min.mjs','pdf.worker.min.mjs','eng.traineddata.gz'):
             if (ROOT/'ocr'/asset).is_file():
                 files['/ocr/'+asset]=('ocr/'+asset,'application/octet-stream' if asset.endswith('.gz') else 'text/javascript')
         if self.path not in files:
@@ -313,7 +313,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(403,b'{}')
         try:
             size=int(self.headers.get('Content-Length',0))
-            maximum={'/attach':documents.LIMIT+256,'/save-files':documents.BATCH_LIMIT+1000000}
+            maximum={'/attach':documents.BATCH_LIMIT+1000000,'/save-files':documents.BATCH_LIMIT+1000000}
             require(0<=size<=maximum.get(self.path,10000000),'File exceeds size limit.')
             ACTIVE=time.monotonic()
             version=self.headers.get('X-Version')

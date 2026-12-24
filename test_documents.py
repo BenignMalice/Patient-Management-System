@@ -9,6 +9,36 @@ import backups
 import documents
 
 class DocumentTest(TestCase):
+    def test_mixed_attachments_are_atomic(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(app,'crypt',lambda b,encrypt:b[::-1]):
+            path=Path(tmp)/'register.sqlite'
+            visit=app.update(path,'save',json.dumps(dict(name='Example',company='SLS',kind='Medical',
+                             date='2026-10-10',complaint='Check',country='')),'0')['visits'][0]
+            def batch(files):
+                meta=dict(visit={'id':visit['id']},files=[dict(ext=ext,size=len(data),category='Other') for ext,data in files])
+                return json.dumps(meta).encode()+b'\n'+b''.join(data for ext,data in files)
+            files=[('txt',b'Visit notes'),('csv',b'Name,Value\nExample,23'),('pdf',b'%PDF-1.7 synthetic')]
+            with self.assertRaises(ValueError):
+                app.update(path,'attach',batch(files+[('xlsx',b'%PDF- wrong extension')]),'1')
+            saved=app.update(path,'attach',batch(files),'1')['visits'][0]['documents']
+            self.assertEqual([doc['ext'] for doc in saved],['txt','csv','pdf'])
+            for doc,(ext,data) in zip(saved,files):
+                self.assertTrue(doc['filename'].endswith('.'+ext))
+                self.assertEqual(app.update(path,'document',doc['id'].encode(),None),data)
+
+    def test_excel_containers(self):
+        import io,zipfile
+        for ext,part in [('xlsx','xml'),('xlsb','bin')]:
+            data=io.BytesIO()
+            with zipfile.ZipFile(data,'w') as archive:
+                archive.writestr('xl/workbook.'+part,b'workbook')
+                archive.writestr('xl/worksheets/sheet1.'+part,b'sheet')
+            self.assertEqual(documents.identify(data.getvalue()),ext)
+            with zipfile.ZipFile(data,'a') as archive:
+                archive.writestr('xl/vbaProject.bin',b'placeholder')
+            with self.assertRaises(ValueError):
+                documents.identify(data.getvalue())
+
     def test_roundtrip(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(app,'crypt',lambda b,encrypt:b[::-1]):
             root=Path(tmp).resolve()
