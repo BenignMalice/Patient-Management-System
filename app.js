@@ -991,7 +991,7 @@ function uploadDialog(id,category='Examination notes'){
     field('category',category,Object.values(uploadKinds),'select',true,'Document type')+
     '<p><label>Choose one or more files for this document type<input id="attachment" type="file" multiple accept="'+fileAccept+'"></label></p>'+
     '<p>Saving a lab report opens automatic extraction and review for JPEG, PNG, WebP or PDF (up to 4 pages).</p>'+
-    '<p>'+fileFormats+' · 15 MB each, 60 MB total</p><div class="actions">'+btn('close','Cancel')+'</div>')
+    '<div class="actions">'+btn('close','Cancel')+'</div>')
   $('#attachment').onchange=e=>{
     const files=Array.from(e.target.files),category=$('dialog select').value
     e.target.value=''
