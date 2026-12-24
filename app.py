@@ -393,6 +393,7 @@ class Handler(BaseHTTPRequestHandler):
         files={'/':('index.html','text/html'),'/app.js':('app.js','text/javascript'),'/style.css':('style.css','text/css')}
         files['/client_reports.js']=('client_reports.js','text/javascript')
         files['/staff.js']=('staff.js','text/javascript')
+        files['/medications.js']=('medications.js','text/javascript')
         files['/work.js']=('work.js','text/javascript')
         files['/clinic.js']=('clinic.js','text/javascript')
         files['/ocr/pdf-lib.min.js']=('ocr/pdf-lib.min.js','text/javascript')

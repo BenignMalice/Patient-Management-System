@@ -2,6 +2,14 @@
 
 Extract the complete ZIP into a local folder on Windows 11 x64 with Microsoft Edge installed. Launch the appropriate command file. No Windows administrator access, Python installation or Excel installation is needed. This is unsigned pilot software. Follow your organisation’s software approval process.
 
+## Version 1.3.0 · Medication selection
+
+The starting list comes from Products.xls, filtered to the Medications category with positive Physical Stock. Of 357 matching rows, 338 are selectable. One duplicate and 18 supply or non-medication rows were excluded. The picker is a snapshot and does not track current availability. It does not import pricing, barcodes, quantities, fluids or other product categories.
+
+Search by name, strength or MSS product reference. Each form and strength has a separate option. Check all suggestions against the actual packaging. Of the 338 products, 278 have a proposed strength from the file. The other 60 show **Verify strength** and require manual entry because the source was incomplete, ambiguous or inconsistent. Package volume alone is insufficient. Verify the specific product and formulation before use. The supplied strengths have not been independently clinically validated.
+
+Choose **Other (type name)** for a missing product. Enter the medication and formulation without any patient information. Saving the visit remembers the combination for all staff. Changing a saved visit does not delete previously learned options. Choose **Medication list** as manager or admin to review and import additional rows. The phone demo keeps additions in that browser session only.
+
 ## Version 1.2.0 · Clinical examination
 
 The full Windows package contains all recognition files. Extract into a new local folder, use Practice.cmd and fictional records first, then update both PCs together. Keep a verified live backup before changing versions.

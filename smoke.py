@@ -206,7 +206,14 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     p.locator('.treatment-options input[value=Medications]:not(:checked)').wait_for()
     meds.check()
     rows=p.locator('#medRows fieldset')
-    rows.first.locator('select').select_option(label='Paracetamol')
+    rows.first.locator('.med-search').fill('MSS00107')
+    rows.first.locator('.med-matches button').click()
+    assert rows.first.locator('.med-verification').is_visible()
+    assert rows.first.locator('.strength').input_value()==''
+    rows.first.locator('.med-search').fill('Paracetamol 500mg')
+    rows.first.locator('.med-matches button').first.click()
+    assert rows.first.locator('.strength').input_value()=='500 mg'
+    rows.first.locator('.strength').fill('')
     click('Apply medications')
     assert p.locator('dialog').is_visible()
     rows.first.locator('.used').fill('2')
@@ -254,7 +261,7 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     details=p.locator('.visit-details[open]').first
     for key,value in [('firstName','Mohammed'),('lastName','Van Holt'),('country','Kenya'),('employee','00123')]:
         assert details.locator(f'[data-visit-field={key}] dd').inner_text()==value
-    assert 'Paracetamol · 500 mg' in details.locator('[data-visit-field=medications]').inner_text()
+    assert 'Paracetamol (Tabs) · 500 mg' in details.locator('[data-visit-field=medications]').inner_text()
     assert 'Example diagnosis' in p.locator('.visit-focus').first.inner_text()
     click('View calendar')
     assert p.locator('.agenda article').count()==1

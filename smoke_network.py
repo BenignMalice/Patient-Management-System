@@ -257,7 +257,7 @@ with ExitStack() as stack:
     click(a,'Use “Example only” for this visit only')
     a.locator('.treatment-options').get_by_label('Medications',exact=True).check()
     med=a.locator('#medRows fieldset').first
-    med.locator('select').select_option(label='Paracetamol')
+    med.locator('select').select_option(label='Paracetamol (Tabs) · 500 mg · MSS00285')
     med.locator('.strength').fill('500 mg')
     med.locator('.unit').fill('tablets')
     med.locator('.used').fill('2')
@@ -286,7 +286,7 @@ with ExitStack() as stack:
     assert a.input_value('#age')==a.evaluate("ageToday('1990-06-15')")
     a.once('dialog',lambda d:d.accept())
     click(a,'Cancel')
-    wait_until(b,"db.medicationCatalogue?.some(r=>r.name==='Paracetamol'&&r.strength==='500 mg')")
+    wait_until(b,"db.medicationCatalogue?.some(r=>r.name==='Paracetamol (Tabs)'&&r.strength==='500 mg')")
     assert a.evaluate('db.symptomTerms')==['Dry mouth']
     assert a.evaluate("db.diagnosisTerms")==['Example syndrome']
     click(a,'Patient register')
@@ -329,7 +329,7 @@ with ExitStack() as stack:
     assert 'since yesterday' not in b.inner_text('#metrics')
     assert b.locator('tr').filter(has_text='Nausea').locator('td').all_inner_texts()==['Nausea','1','1','0','1']
     click(b,'Dry mouth')
-    assert b.locator('#termDetail tr').last.locator('td').all_inner_texts()==['Paracetamol','500 mg','tablets','2','8']
+    assert b.locator('#termDetail tr').last.locator('td').all_inner_texts()==['Paracetamol (Tabs)','500 mg','tablets','2','8']
     click(b,'Diagnoses')
     assert b.locator('[data-term]').count()==2
     assert 'Visit specific text' not in b.inner_text('#metrics')

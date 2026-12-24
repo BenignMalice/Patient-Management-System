@@ -22,8 +22,8 @@ class UpdateTests(unittest.TestCase):
             key=Ed25519PrivateKey.generate()
             (folder/'trusted.pub').write_bytes(publish_release.public(key))
             package=folder/'test.mssupdate'
-            publish_release.publish(package,key,Path(__file__).parent,'1.3.0','Test')
-            self.assertEqual(releases.status(base)['available'],'1.3.0')
+            publish_release.publish(package,key,Path(__file__).parent,'1.4.0','Test')
+            self.assertEqual(releases.status(base)['available'],'1.4.0')
             live=sqlite3.connect(releases.home()/'register.sqlite')
             live.execute('CREATE TABLE register(id, content)')
             live.close()
@@ -35,7 +35,7 @@ class UpdateTests(unittest.TestCase):
             self.assertEqual(releases.active(base)[0],base)
             releases.switch(base,package)
             current=releases.active(base)[0]
-            self.assertEqual(current.name,'1.3.0')
+            self.assertEqual(current.name,'1.4.0')
             with self.assertRaises(ValueError):releases.switch(base,package)
             (current/'app.js').write_bytes(b'changed')
             with self.assertRaises(ValueError):releases.active(base)

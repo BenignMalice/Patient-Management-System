@@ -8,14 +8,14 @@ import tempfile
 import zipfile
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
-VERSION='1.2.0'
+VERSION='1.3.0'
 SCHEMA=1
-REQUIRED={'app.py','releases.py','app.js','index.html','work.js','workspace_items.py','style.css','register.py','access.py','network.py','clinic.js','labs.js','documents.py','staff.js','backups.py','client_reports.js','client_reports.py','outlook.py','sitrep.py','medication_mail.py','recovery.py','ocr/pdf.min.mjs','ocr/eng.traineddata.gz'}
+REQUIRED={'app.py','releases.py','app.js','medications.js','index.html','work.js','workspace_items.py','style.css','register.py','access.py','network.py','clinic.js','labs.js','documents.py','staff.js','backups.py','client_reports.js','client_reports.py','outlook.py','sitrep.py','medication_mail.py','recovery.py','ocr/pdf.min.mjs','ocr/eng.traineddata.gz'}
 REQUIRED.update(['draft.ps1', 'medication.ps1', 'ocr/NOTICE.txt', 'ocr/browser.js', 'ocr/eng.traineddata.gz', 'ocr/libheif-bundle.mjs', 'ocr/pdf-lib-license.txt', 'ocr/pdf-lib.min.js', 'ocr/pdf.min.mjs', 'ocr/pdf.worker.min.mjs', 'ocr/tesseract-core-lstm.wasm.js', 'ocr/tesseract.min.js', 'ocr/worker.min.js', 'ocr/xlsx.mjs', 'outlook.ps1'])
 from prepare_handwriting import FILES
 REQUIRED.update({'examination.py','examination.js','handwriting.js','prepare_handwriting.py'})
 REQUIRED.update('ocr/'+name for name in FILES)
-NOTES='Clinical examination, vital signs history and offline recognition of examination notes.'
+NOTES='Searchable medication strengths, shared new medication entries, allergy checkbox and consolidated examination uploads.'
 
 def home():
     return Path(os.environ['LOCALAPPDATA'])/'MSS Patient Register'
