@@ -138,16 +138,16 @@ function timeline(){
   const person=db.patients[patient]
   noteView('Viewed patient timeline',person.patientNumber)
   modal('<div class="row"><h2>Patient timeline</h2>'+btn('close','Close')+'</div><p>'+esc(person.name+' · '+person.patientNumber)+'</p>'+
-    '<div class="actions">'+['All','Medical','Dental','Trauma','Follow-up','Investigations','Documents'].map(k=>'<button type="button" data-line="'+k+'">'+k+'</button>').join('')+'</div><div id="patientLine"></div>')
+    '<div class="actions">'+['All','Medical','Dental','Trauma','Follow-up','Vital signs','Investigations','Documents'].map(k=>'<button type="button" data-line="'+k+'">'+k+'</button>').join('')+'</div><div id="patientLine"></div>')
   function draw(filter){
     const vs=mine(patient).filter(v=>filter==='All'||filter===v.kind||filter==='Follow-up'&&v.follow||
-      filter==='Investigations'&&(examDone(v.lab)||examDone(v.imaging)||filesFor(v).some(f=>isLab(f)||f.category==='Radiology report'))||filter==='Documents'&&filesFor(v).length)
+      filter==='Vital signs'&&vitalSummary(v)||filter==='Investigations'&&(examDone(v.lab)||examDone(v.imaging)||filesFor(v).some(f=>isLab(f)||f.category==='Radiology report'))||filter==='Documents'&&filesFor(v).length)
     for(const b of dialog.querySelectorAll('[data-line]')){
       b.classList.toggle('primary',filter===b.dataset.line)
       b.onclick=()=>draw(b.dataset.line)
     }
     $('#patientLine').innerHTML=vs.map(v=>'<article><small>'+esc(displayDate(v.date)+' · '+(v.arrival||'')+' · '+v.number)+'</small><h3>'+esc(v.kind)+(v.follow?' · Follow-up':'')+'</h3><strong>'+esc(v.complaint)+'</strong><p>'+esc(v.diagnosis||'Diagnosis not recorded')+'</p>'+
-     [v.lab,v.imaging].filter(examDone).map(x=>tag(x)).join(' ')+'<div class="actions">'+btn('openWork','Open visit',v.id)+filesFor(v).map(f=>btn('viewDoc',f.category,f.id,'link')).join('')+'</div></article>').join('')||'<p>No matching visits.</p>'
+     (vitalSummary(v)?'<p>'+esc(vitalSummary(v))+'</p>':'')+[v.lab,v.imaging].filter(examDone).map(x=>tag(x)).join(' ')+'<div class="actions">'+btn('openWork','Open visit',v.id)+filesFor(v).map(f=>btn('viewDoc',f.category,f.id,'link')).join('')+'</div></article>').join('')||'<p>No matching visits.</p>'
   }
   draw('All')
 }
@@ -237,6 +237,8 @@ function mergeFields(v={},p={}){
     allergies:p.allergies,mssNumber:v.number,visitDate:displayDate(v.date),company:v.company?companyLabel(v.company):'',
     visitType:v.kind,followDate:displayDate(v.followDate),medications:medicationText(v.medications||[]),today:displayDate(today()),staff:operator.name}
   for(const k of Object.keys(contactFields))values[k]=p[k]
+  for(const k of Object.keys(examLabels))values[k]=v[k]
+  values.bmi=bmiOf(v)
   for(const k of ['employee','arrival','discharge','priority','complaint','diagnosis','treatment','consultant','nurse','lab','imaging','comments','sickDays'])values[k]=v[k]
   return values
 }
@@ -354,7 +356,7 @@ async function checkLocalBuild(){
   return info
 }
 async function releaseInfo(){
-  let info={version:'1.1.0',notes:'Visit drafts, contacts, templates, timeline and quality control.'}
+  let info={version:'1.2.0',notes:'Clinical examination, vital signs and review of notes.'}
   if(!db.demo)info=await checkLocalBuild()
   modal('<div class="row"><h2>App updates</h2>'+btn('close','Close')+'</div><p>'+tag('Installed · '+info.version)+'</p><p>'+esc(info.notes)+'</p>'+
     (db.demo?'<p>Installation and rollback are available in the Windows package.</p>':

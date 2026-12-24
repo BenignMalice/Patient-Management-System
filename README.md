@@ -2,6 +2,24 @@
 
 Extract the complete ZIP into a local folder on Windows 11 x64 with Microsoft Edge installed. Launch the appropriate command file. No Windows administrator access, Python installation or Excel installation is needed. This is unsigned pilot software. Follow your organisation’s software approval process.
 
+## Version 1.2.0 · Clinical examination
+
+The full Windows package contains all recognition files. Extract into a new local folder, use Practice.cmd and fictional records first, then update both PCs together. Keep a verified live backup before changing versions.
+
+* Enter one timed set of observations per visit. Use systolic/diastolic pressure, °C, kg and cm. Blood glucose requires a unit. Height and weight calculate BMI. Leave missing observations blank. Record additional readings with times in the narrative. The chart uses the structured set only and keeps glucose units separate. Chart bars show successive readings at equal spacing. They do not represent elapsed time or clinical thresholds.
+* Record history, findings, assessment and plan or a transcription. The permanent patient file links observations across MSS numbers. Open **Vital signs history** to compare readings or filter **Patient timeline** by vital signs. Visit exports and Word merge fields include examination entries.
+* Save a PDF of up to four pages or a supported photo as **Examination notes**. The review opens after the attachment is saved. The original stays attached if review is closed. Select **Read examination notes** to retry. For mixed uploads, finish laboratory review first. Work in the review window is temporary until confirmed.
+* Match the name, date of birth, date and visit number against the original. Recognised mismatched MSS or PAT numbers block import. Missing or misread identifiers can defeat these checks. If the wrong document was saved, close the review and remove the attachment with an explanation. Separately check and correct any information already saved to the visit.
+* PDF text and printed labels can suggest readings. Select **Locate on page** where available. Conflicting values are omitted. On Windows use **Select handwritten line** and drag a close rectangle around one upright English line. Avoid printed rules and other lines. Read, correct or reject each suggestion. Append only text you verified. Use **Mark illegible passage** and clarify unclear information with the author. Never use a guess to determine medication, dose, allergy status or care.
+* Managers and admins can use **Form layouts and terminology** to save the last selected rectangle under a generic form label or add a verified abbreviation or spelling reference. Saved positions contain relative coordinates only. Match page, orientation and framing before using them. These shared references never train the model or silently replace text. Do not enter patient details here.
+* Review every selected field against the original, including units and decimal points. Selected fields replace their displayed prior values. Give an edit reason and confirm. The application records reviewer, time, source and changes. The review cannot alter demographics, medication orders or allergy fields. Use the standard edit workflow for those changes.
+
+### Offline recognition assets
+
+For a source build run the normal OCR preparation below and then `python prepare_handwriting.py` on the build machine. The script verifies pinned file hashes. The distributed Windows package needs no network service for inference. Photos, line crops and recognition inputs stay on the device processing them. The clinic database stores originals and confirmed entries and shares these through the configured clinic connection.
+
+The offline worker uses Microsoft TrOCR small handwritten (Xenova ONNX quantisation, revision 02bea33ca09a70e2e2d91140a7e6e1a729606a5b) and ONNX Runtime Web 1.20.1. See ocr/trocr-license.txt and ocr/ort-license.txt. The English model has no clinic-specific validation. It may produce confident, plausible errors even on unreadable input. Validate on representative de-identified forms before clinical use. For testing, `python smoke_exam.py` exercises synthetic PDF, photo and line recognition with local Chromium. No patient data is needed.
+
 ## Version 1.1.0
 
 Extract the initial ZIP into a new local folder, close the previous app and use the new launchers on both PCs. Continue under the same Windows account to use the existing register. Check the last backup before switching. Re-run **Enable hourly backups.cmd** if the application folder changed. Start with **Practice.cmd** and fictional records.

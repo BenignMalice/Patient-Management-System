@@ -88,7 +88,7 @@ with ExitStack() as stack:
     b.fill('#topicSearch','zzzznoresult')
     assert b.is_visible('#noTopics')
     b.fill('#topicSearch','')
-    assert b.locator('#manualTopics details:visible').count()==28
+    assert b.locator('#manualTopics details:visible').count()==29
     click(b,'Patient register')
     assert 'Manager' in b.inner_text('#connection')
     entry(b,'Demo','2025-12-15')
@@ -212,7 +212,7 @@ with ExitStack() as stack:
     assert 'Quarterly' not in a.inner_text('main')
     click(a,'User manual')
     assert not a.locator('#managerGuide').count()
-    assert a.locator('#manualTopics details').count()==15
+    assert a.locator('#manualTopics details').count()==16
     for term in ('automatic extraction','Confirm and save all','four-digit year','monthly client reports'):
         a.fill('#topicSearch',term)
         assert a.locator('#manualTopics details:visible').filter(has_text=term).count()==1,term

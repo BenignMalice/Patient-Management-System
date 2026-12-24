@@ -919,7 +919,7 @@ async function saveWithFiles(data){
 function documentList(v){
   const files=orderedDocuments(v)
   return '<div class="documents"><div class="actions"><b>Documents ('+files.length+')</b>'+btn('generate','Generate document',v.id)+btn('upload','＋ Add document',v.id)+btn('labUpload','＋ Lab results',v.id)+btn('imagingUpload','＋ Radiology report',v.id)+'</div>'+
-    files.map(f=>labPosition(v,f)+'<div class="actions">'+btn('viewDoc',f.filename,f.id,'link')+'<small>'+esc(displayStamp(f.created))+' · '+Math.ceil(f.size/1024)+' KB</small>'+btn('removeDocument','Remove',f.id,'remove-file-button')+'</div>'+docHistory(v,f)+labSummary(f)).join('')+'</div>'
+    files.map(f=>labPosition(v,f)+'<div class="actions">'+btn('viewDoc',f.filename,f.id,'link')+'<small>'+esc(displayStamp(f.created))+' · '+Math.ceil(f.size/1024)+' KB</small>'+btn('removeDocument','Remove',f.id,'remove-file-button')+'</div>'+docHistory(v,f)+examButton(f)+labSummary(f)).join('')+'</div>'
 }
 function removeDocument(id){
   const visit=mine(patient).find(v=>filesFor(v).some(f=>f.id===id))
@@ -929,6 +929,7 @@ function removeDocument(id){
   const target=[owner.patientNumber,visit.number,displayDate(visit.date)].join(' · ')
   modal('<h2>Remove document?</h2><p><strong>'+esc(owner.name)+'</strong><br>'+esc(target)+'</p>'+
     '<p class="remove-file"><strong>'+esc(file.filename)+'</strong><br>'+esc(file.category)+' · Uploaded '+esc(displayStamp(file.created))+'</p>'+
+    (file.examReview?'<p><strong>Verified fields remain in the visit. Check and correct them separately if this was the wrong document.</strong></p>':'')+
     (file.labs?'<p><strong>This also removes the reviewed results linked to this report from the visit.</strong></p>':'')+
     '<p>Keep the original if you need to upload it to another visit. Previously sent emails and downloaded files are unaffected.</p>'+
     '<label>Reason for removal (required)<textarea id="removeReason" maxlength="500" required placeholder="Example: Attached to the wrong visit"></textarea></label>'+
@@ -1789,6 +1790,7 @@ function visitDetails(v,identity){
   const patientInfo=field('firstName',identity.firstName)+field('lastName',identity.lastName)+field('country',identity.country)+
     field('company',companyLabel(v.company))+((v.employee||isSLS(v.company))?field('employee'):'')
   return '<details class="visit-details" open><summary>Visit details</summary><div class="visit-grid"><div>'+
+    examDetails(v,field,group)+
     group('Treatment & advice','M5 6h14a2 2 0 0 1 2 2v11H3V8a2 2 0 0 1 2-2ZM9 6V3h6v3M9 13h6M12 10v6',treatments,'visit-care')+
     group('Investigations','M9 3h6M10 3v7L4 20q-.5 1 1 1h14q1.5 0 1-1l-6-10V3M8 14h8',field('lab')+field('imaging')+(labOutstanding(v)?field('labPending','Pending review','Laboratory status'):''),'visit-pair')+
     (v.comments?'<div class="visit-comment"><span>Additional comments</span>'+esc(v.comments)+'</div>':'')+
@@ -1808,7 +1810,7 @@ function historyPage(id){
   if(db.demo)nameDemoFiles(id)
   page(head(p.name,(vs.some(v=>filesFor(v).length)?btn('emailPicker','Email documents to manager'):'')+(operator.role==='Staff'?'':btn('link','Link another file'))+btn('problem','＋ New Visit','','primary'))+
   `<div class="actions">${tag(patientRef(p))}${p.formerNumbers?.length?'<small>Also searchable by '+esc(p.formerNumbers.join(', '))+'</small>':''}</div><p>${demographics(p)} · ${vs.length} visit${vs.length===1?'':'s'} · ${episodes} episode${episodes===1?'':'s'}</p>`+
-  allergyNotice(p.allergies)+contactSummary(p)+'<div class="actions clinical-tools">'+btn('timeline','Patient timeline')+btn('labHistory','Laboratory history')+btn('patientFiles','Patient documents')+'</div>'+
+  allergyNotice(p.allergies)+contactSummary(p)+'<div class="actions clinical-tools">'+btn('timeline','Patient timeline')+btn('vitalHistory','Vital signs history')+btn('labHistory','Laboratory history')+btn('patientFiles','Patient documents')+'</div>'+
   vs.map(v=>`<section class="visit-card" id="visit-${v.id}">${visitHeader(v)}
   ${previousVisitSummary(byId.get(v.previousVisitId||v.appointmentId))}
   ${visitSummary(v)}
@@ -2028,6 +2030,7 @@ function userManual(selected='',opened=[]){
     ['Find or register a patient','Open Daily register to view all visits for one date. Choose another date or use the day arrows. Select Clinical notes or Tests to jump across the sheet. Select a name to open the visit with details expanded. Use Back to return to the same day and scroll position. Use Documents for all files attached to that visit, or open reports directly under Tests. Close the viewer to return to the same row. Follow-ups have their own row.','Search by name, PAT number, MSS number, company or company number. Check similar names against date of birth before creating a file.','Enter a date of birth for an exact age. If unknown, leave it blank and enter age today in whole years. The estimate increases each year on the entry anniversary. A confirmed birth date replaces the estimate.','For a new patient, choose ＋ New patient. Enter their personal details and select their company. If it is missing, choose ＋ Add new company and enter its name. Saving the visit adds it to the list. Enter the company number for SLS.'],
     ['Stock checks','Open Low stock for the last manual balances. A manager or admin can record an item including its strength and unit, quantity and alert threshold. Update the same item name after a physical count. No stock is deducted automatically.'],
     ['Visit drafts, contacts and timeline','Changes to the visit form are saved as a shared draft every 30 seconds. Save draft & exit stores the current form immediately. Only confirmed uploads and applied medication entries are included. Demo attachments are temporary. Resume through Visit drafts. Discarding a saved draft needs a reason.','Open Emergency contact and next of kin in Patient details to enter separate contact information. Patient timeline filters this PAT file across all MSS numbers.'],
+    ['Clinical examination and vital signs','Record the visit observations, units and time. Enter blood pressure as 120/80. Height in cm and weight in kg calculate BMI. Open Vital signs history to compare measurements across visits. Glucose units are charted separately.','Attach Examination notes as an image or PDF of up to four pages. Review opens after saving. Reopen it with Read examination notes. On Windows, select a single handwritten line on a clear upright page, check the suggestion and append corrected text. Use short, tightly cropped lines. Managers and admins can save a generic line position or add a spelling reference under Form layouts and terminology on Windows. Never include patient information. Check positioning on each new scan. Mark illegible passages and clarify them with the clinician.','Check identity, date, all numbers and units against the original. Expand abbreviations only after confirming their meaning. Review each field before ticking it. Enter a reason for the edit and confirm. No text from the scan updates allergies, prescriptions or demographics automatically. If a document is removed, review and correct any information already copied into the visit.'],
     ['Word templates','Managers and administrators add trusted blank DOCX files in Word templates. Include placeholders such as {{patientName}} or {{mssNumber}}. Use Generate document on a saved visit, choose the template and check every field. Changes apply to the document only. Confirm before downloading or previewing and attaching it.'],
     ['Allergies and clinic activity','Check the patient and allergy history at every visit, including before prescribing. A blank entry means unknown. Record the substance and reaction, or explicitly record No known allergies after checking. This is a visible warning, not an automated interaction check.','Open a clinic activity count to see the matching visits. Medical includes trauma. Pending labs includes outstanding reports or reports awaiting review. Use Results still pending when only some tests have returned. Missing files checks notes and test reports for today.'],
     ['Reviewing results and documents','Laboratory history compares reviewed values across MSS visits. Verify specimen dates and check units, methods and original reference ranges before comparing. Read selected area lets you drag around complete missed rows. Review added rows against the full report.','Open Patient documents for local text search, combined PDFs and a complete file export. Keep downloaded PDFs secure. Office and image previews may omit content. Check every page. Link a new revision to an earlier attachment of the same type. Confirm sending only after checking Outlook Sent Items.'],
@@ -2535,7 +2538,7 @@ function form(pid='',eid='',fid='',prefill=null,resume=null){
     grid(slot('patient'),slot('romif'))+'<div id="similar"></div></section><section><h2>Visit</h2><p id="number"></p>'+
     grid(f('date',null,'date',true),f('arrival'),f('discharge'),f('kind',kinds,'select',true),f('priority',['1','2','3','4']))+
     grid(withFiles(complaint,'notes'),withFiles(clinicalField(false,f('diagnosis',null,'area')),'report'))+
-    grid(treatmentField(values))+
+    grid(treatmentField(values))+'</section>'+examinationForm(values)+'<section><h2>Care team</h2>'+
     grid(pick('consultant'),pick('nurse'))+'</section><section><h2>Investigations & disposition</h2>'+
     grid(exam('lab'),exam('imaging'))+
     grid('<label>Lab follow-through<select name="labPending"><option value="">Automatic</option><option value="1" '+(values.labPending==='1'?'selected':'')+'>Results still pending</option><option value="0" '+(values.labPending==='0'?'selected':'')+'>Complete without report</option></select></label>', '<label>Sick leave days issued<input type="number" min="0" max="999" step="1" name="sickDays" value="'+esc(values.sickDays)+'"></label>')+grid(...['admission','surgery','medevac'].map(k=>withFiles(f(k,['Yes','No','N/A']),k)))+
@@ -2554,6 +2557,7 @@ function form(pid='',eid='',fid='',prefill=null,resume=null){
     $('#dueEntry').insertAdjacentHTML('beforeend','<small>'+ (src.missed?'Did not attend. Reschedule in Calendar.':'Attended. Schedule another return on the follow-up visit.')+'</small>')
   }
   if(previous)$('form').elements.complaint.placeholder='How is the patient feeling today? Describe changes and any new symptoms.'
+  bindVitals()
   initClinicalFields(values)
   initFiles(prefill?.staged||[])
   initMedications(values)
@@ -3233,6 +3237,8 @@ async function action(a,id){
     case 'keepDraft':await keepDraft(true);home();break
     case 'resumeDraft':await resumeDraft(id);break
     case 'deleteDraft':await removeWork('draft',id);break
+    case 'readExam':await readExam(id);break
+    case 'vitalHistory':vitalHistory();break
     case 'timeline':timeline();break
     case 'templates':await templateLibrary();break
     case 'generate':await templateLibrary(id);break

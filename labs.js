@@ -621,7 +621,7 @@ function orderLabs(day,queue=[]){
       }else await api('lab-order',JSON.stringify({pid,day,ids,confirmed:true,editReason}))
       if(!dialog.open||!list.isConnected)return
       historyPage(pid)
-      const pending=ids.filter(id=>queue.includes(id))
+      const pending=ids.filter(id=>queue.includes(id)).concat(queue.filter(id=>!ids.includes(id)))
       if(pending.length)reviewLab(pending[0],pending.slice(1)).catch(fail)
       else notice('Lab report order confirmed.')
     }catch(e){fail(e)}finally{save.disabled=false}
@@ -632,9 +632,15 @@ function reviewUploads(visitId,count){
   if(!count)return false
   const visit=mine(patient).find(v=>v.id===visitId)
   // Both upload paths append attachments in selection order. Never reopen older files on edit.
-  const added=filesFor(visit).slice(-count).filter(isLab)
+  const batch=filesFor(visit).slice(-count)
+  const notes=batch.filter(readableExam).map(f=>f.id)
+  const added=batch.filter(isLab)
+  if(notes.length&&!added.length){
+    readExam(notes[0],notes.slice(1)).catch(fail)
+    return true
+  }
   if(!added.length)return false
-  const queue=added.filter(readableLab).map(f=>f.id)
+  const queue=added.filter(readableLab).map(f=>f.id).concat(notes)
   if(dailyLabs(patient,visit.date).files.length>1){
     orderLabs(visit.date,queue)
     return true
@@ -704,6 +710,7 @@ function labEditor(container,r){
 async function reviewLab(id,remaining=[]){
   const v=mine(patient).find(x=>filesFor(x).some(d=>d.id===id))
   const f=filesFor(v).find(d=>d.id===id)
+  if(readableExam(f))return readExam(id,remaining)
   const {files,ranks,confirmed}=dailyLabs(v.pid,v.date)
   if(files.length>1&&!confirmed)return orderLabs(v.date,[id,...remaining])
   const position=files.length>1?'Report '+ranks.get(id)+' of '+files.length+' · ':''

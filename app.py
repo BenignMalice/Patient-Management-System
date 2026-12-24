@@ -1,6 +1,6 @@
 import datetime, base64, network, http.client
 import threading
-import workspace_items, releases
+import examination, workspace_items, releases, prepare_handwriting
 import access, medication_mail, client_reports
 import backups, documents, outlook, sitrep
 from register import aliases, assign_patient_numbers, procedure_lists, edit_procedure_list
@@ -246,6 +246,8 @@ def update(path, action, payload, version,remote=False,actor=None):
                     def order(ids):
                         return '\n'.join(f'{i}. {names.get(key,key)}' for i,key in enumerate(ids,1))
                     details=access.explanation(data,[access.change('Lab report order',order(previous),order(data['ids']))])
+            elif action=='confirm-exam':
+                details=examination.confirm(db,json.loads(payload),actor)
             elif action=='confirm-labs':
                 data=json.loads(payload)
                 previous=documents.confirm_labs(db,data)
@@ -362,7 +364,7 @@ class Handler(BaseHTTPRequestHandler):
         pass
     def reply(self,code,content,mime='application/json'):
         self.send_response(code)
-        self.send_header('Content-Type',mime+'; charset=utf-8')
+        self.send_header('Content-Type',mime if mime=='application/wasm' else mime+'; charset=utf-8')
         self.send_header('Cache-Control','no-store')
         self.send_header('Referrer-Policy','no-referrer')
         self.send_header('X-Content-Type-Options','nosniff')
@@ -377,6 +379,12 @@ class Handler(BaseHTTPRequestHandler):
         files['/work.js']=('work.js','text/javascript')
         files['/clinic.js']=('clinic.js','text/javascript')
         files['/ocr/pdf-lib.min.js']=('ocr/pdf-lib.min.js','text/javascript')
+        files['/examination.js']=('examination.js','text/javascript')
+        files['/handwriting.js']=('handwriting.js','text/javascript')
+        for name in prepare_handwriting.FILES:
+            if (ROOT/'ocr'/name).is_file():
+                mime='text/javascript' if name.endswith('.mjs') else 'application/wasm' if name.endswith('.wasm') else 'application/octet-stream'
+                files['/ocr/'+name]=('ocr/'+name,mime)
         files['/labs.js']=('labs.js','text/javascript')
         for asset in ('tesseract.min.js','worker.min.js','tesseract-core-lstm.wasm.js','xlsx.mjs','browser.js','libheif-bundle.mjs','pdf.min.mjs','pdf.worker.min.mjs','eng.traineddata.gz'):
             if (ROOT/'ocr'/asset).is_file():
@@ -447,7 +455,7 @@ class Handler(BaseHTTPRequestHandler):
         except access.Denied as e:
             return self.reply(403,json.dumps(dict(error=str(e))).encode())
         except Exception as e:
-            msg=str(e) if type(e)==ValueError and self.path in ('/work','/stock-count','/sent-record','/revision-link','/client-word','/client-report','/appointment','/requirements','/procedure-list','/company','/medication-status','/save','/save-files','/merge','/import','/masked','/lists','/preview','/attach','/remove-document','/document','/email','/temperatures','/confirm-labs','/lab-order') else 'Operation failed. Check the register format, Windows account and storage.'
+            msg=str(e) if type(e)==ValueError and self.path in ('/confirm-exam','/work','/stock-count','/sent-record','/revision-link','/client-word','/client-report','/appointment','/requirements','/procedure-list','/company','/medication-status','/save','/save-files','/merge','/import','/masked','/lists','/preview','/attach','/remove-document','/document','/email','/temperatures','/confirm-labs','/lab-order') else 'Operation failed. Check the register format, Windows account and storage.'
             return self.reply(400,json.dumps(dict(error=msg)).encode())
         if isinstance(result,bytes):
             return self.reply(200,result,'application/octet-stream')

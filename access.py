@@ -2,6 +2,7 @@
 from contextlib import closing
 from datetime import datetime
 from register import fields, capitalise_words
+import examination
 from workspace_items import CONTACTS
 import hashlib
 import json
@@ -12,7 +13,7 @@ import threading
 import time
 
 PRIVILEGED={'procedure-list','company','import','masked','lists','preview','backup-status','backup-now','backup-select','merge'}
-VIEWS={'Viewed patient timeline','Generated visit document','Viewed quality control','Viewed client report','Requested client report print','Opened patient','Opened visit editor','Searched register','Viewed companies','Viewed user manual','Viewed calendar',
+VIEWS={'Viewed vital signs history','Opened examination review','Viewed patient timeline','Generated visit document','Viewed quality control','Viewed client report','Requested client report print','Opened patient','Opened visit editor','Searched register','Viewed companies','Viewed user manual','Viewed calendar',
        'Viewed statistics','Viewed monthly comparison','Viewed SITREP','Viewed SITREP archive',
        'Viewed daily register','Viewed incomplete files','Opened register','Viewed visit details','Exported patient PDF','Searched patient documents','Downloaded document','Requested document print'}
 ACCOUNT_ACTIONS={'accounts','account','audit','view','logout','change-pin'}
@@ -209,7 +210,7 @@ def patient_names(con,crypt):
     return {p['patientNumber']:p['name'] for p in decode(row[0],crypt)['patients'].values() if 'patientNumber' in p}
 
 # Keep original values in the encrypted activity table, separate from the clinical API.
-FIELD_NAMES={**CONTACTS,
+FIELD_NAMES={**CONTACTS,**examination.LABELS,
     'allergies':'Allergies','sickDays':'Sick leave days','labPending':'Laboratory results pending',
     'firstName': 'First name',
     'lastName': 'Last name',
@@ -286,7 +287,7 @@ def visit_edit(data,previous,patient,old,new,attached):
         if previous['name']!=patient['name'] and not any(x['field'] in ('First name','Last name') for x in changed):
             changed.append(change('Patient name',previous['name'],patient['name']))
     if data.get('id'):
-        for key in (*fields,'treatmentChoices','followDate','sickDays','labPending'):
+        for key in (*fields,*examination.LABELS,'treatmentChoices','followDate','sickDays','labPending'):
             if (old.get(key) or '')!=(new.get(key) or ''):
                 if key=='followDate' and bool(old.get(key))!=bool(new.get(key)):
                     changed.append(change('Follow-up required','Yes' if old.get(key) else 'No','Yes' if new.get(key) else 'No'))
@@ -300,7 +301,7 @@ def visit_edit(data,previous,patient,old,new,attached):
 
 def log_change(con,crypt,actor,action,payload,db,details):
     target=''
-    event={'import':'Imported register','masked':'Imported aliases','lists':'Imported lists',
+    event={'confirm-exam':'Reviewed examination notes','import':'Imported register','masked':'Imported aliases','lists':'Imported lists',
            'lab-order':'Confirmed lab order','confirm-labs':'Saved reviewed lab results',
            'temperatures':'Saved temperatures','merge':'Linked patient files'}.get(action)
     def reference(v):
@@ -339,9 +340,9 @@ def log_change(con,crypt,actor,action,payload,db,details):
             vid,category=header.decode().split('|')
         event='Attached '+category
         target=reference(next(v for v in db['visits'] if v['id']==vid))
-    elif action in ('confirm-labs','merge','lab-order','temperatures'):
+    elif action in ('confirm-exam','confirm-labs','merge','lab-order','temperatures'):
         data=json.loads(payload)
-        if action=='confirm-labs':
+        if action in ('confirm-labs','confirm-exam'):
             visit=next(v for v in db['visits'] if v['id']==data['visit'])
             report=next(d for d in visit['documents'] if d['id']==data['document'])
             target=reference(visit)+' · '+report['filename']

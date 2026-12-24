@@ -45,6 +45,28 @@ class Clinic(unittest.TestCase):
             self.assertEqual(record['changes'][0]['field'],'Allergies')
             with self.assertRaises(sqlite3.IntegrityError):con.execute('DELETE FROM activity')
 
+    def test_exam_review(self):
+        self.update('attach',(self.v['id']+'|Examination notes\n').encode()+b'%PDF- example')
+        v=self.db['visits'][0]
+        req=dict(pid=self.pid,visit=v['id'],document=v['documents'][0]['id'],confirmed=True,
+                 editReason='Verified original',values=dict(bp='125/89',examNotes='Synthetic note'))
+        for invalid in [dict(confirmed=False),dict(document='other'),dict(pid='another'),dict(editReason=''),
+                        dict(values={'spo2':'110'}),dict(values={'glucose':'5.2'}),dict(values={'name':'Incorrect'})]:
+            with self.assertRaises(ValueError):
+                self.update('confirm-exam',{**req,**invalid})
+        self.update('confirm-exam',req)
+        visit=self.db['visits'][0]
+        self.assertEqual(visit['bp'],'125/89')
+        self.assertEqual(visit['documents'][0]['examReview']['reviewer'],'Tester')
+        self.assertEqual(len(self.db['visits']),1)
+        with closing(sqlite3.connect(self.path)) as con:
+            entry=access.decode(con.execute('SELECT content FROM activity ORDER BY id DESC').fetchone()[0],self.crypt)
+            self.assertEqual(entry['reason'],'Verified original')
+            self.assertEqual(entry['patientName'],'Alex Example')
+            self.assertEqual(entry['changes'][0]['after'],'125/89')
+        self.update('save',dict(self.fields,id=v['id'],pid=self.pid,bp='121/80',editReason='Correction'))
+        self.assertEqual(self.db['visits'][0]['examNotes'],'Synthetic note')
+
     def test_counts(self):
         count=dict(name='Test medication 2 mg tablets',quantity='3',minimum='5')
         with self.assertRaises(ValueError):

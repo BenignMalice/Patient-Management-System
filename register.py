@@ -1,5 +1,6 @@
 import re, uuid, datetime as dt, io, zipfile
 
+import examination
 from workspace_items import contacts,CONTACTS
 
 def uid():
@@ -248,6 +249,8 @@ def appointment_change(db,data):
 def save(db, a):
     # Stock is retained only for historical workbook data. Leave it untouched on edits.
     v = {k:str(a.get(k,'')).strip() for k in fields if k!='stock'}
+    current=next((x for x in db['visits'] if x['id']==a.get('id')),{}) if a.get('id') else {}
+    v.update(examination.checked(a,current))
     symptoms=symptom_additions(db,a,v['complaint'])
     additions=diagnosis_additions(db,a,v['diagnosis'])
     for key in ('lab','imaging'):

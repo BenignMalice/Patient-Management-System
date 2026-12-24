@@ -76,7 +76,7 @@ def handle(con,crypt,db,actor,payload,version):
     data=json.loads(payload)
     op,kind,key=data['op'],data['type'],data.get('key','')
     manager=actor['role'] in ('Manager','Admin')
-    require(kind in ('draft','template','quality') and (kind!='quality' or manager),'Restricted work area.')
+    require(kind in ('draft','template','quality','guide') and (kind!='quality' or manager),'Restricted work area.')
     if op=='list':
         entries=[]
         for (raw,) in con.execute('SELECT content FROM work_items WHERE id LIKE ?',(kind+'-%',)):
@@ -124,6 +124,19 @@ def handle(con,crypt,db,actor,payload,version):
             total+=size
         require(total<=documents.BATCH_LIMIT,'Draft files exceed 60 MB.')
         item.update(title=title,values=values,files=files,base=base,day=values.get('date',''),attachments=len(files))
+    elif kind=='guide':
+        title=data['title'].strip()
+        require(not old and 0<len(title)<=80 and title.isprintable(),'Choose a short, non-patient label.')
+        item.update(title=title)
+        if 'box' in data:
+            box=data['box']
+            require(isinstance(box,list) and len(box)==4 and all(type(x) in (int,float) and 0<=x<=1 for x in box)
+                    and box[2]>0 and box[3]>0 and box[0]+box[2]<=1.00001 and box[1]+box[3]<=1.00001,'Check the selected line.')
+            item.update(box=box)
+        else:
+            term=data.get('term','').strip()
+            require(0<len(term)<=120 and term.isprintable(),'Enter a short reference term.')
+            item.update(term=term)
     elif kind=='template':
         title=data['title'].strip()
         require(0<len(title)<=100,'Enter a template name.')

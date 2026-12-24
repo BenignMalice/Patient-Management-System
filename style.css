@@ -762,3 +762,27 @@ dialog:has(.procedure-editor){width:min(580px,95vw);padding:20px;max-height:94dv
 #qcRows .actions,.work-item .actions,#patientLine .actions{margin-top:10px}
 .old-draft{white-space:pre-wrap;overflow-wrap:anywhere}
 @media(max-width:600px){.work-tools{display:grid;grid-template-columns:1fr 1fr;gap:6px}.work-tools button{font-size:13px;padding:9px 4px}}
+
+/* Examination and vital sign review */
+.vital-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:12px 18px;align-items:end}
+.vital-grid label{min-width:0;margin:0}
+.bmi-box{background:#e6f5f0;border-radius:10px;color:#165d57;padding:10px 16px;font-size:.9rem}
+.bmi-box strong{display:block;font-size:1.3rem}
+.vital-table,.vital-bars{overflow:auto}
+.vital-table th{min-width:95px}
+.vital-table td{white-space:nowrap}
+.vital-bars{display:flex;gap:14px;align-items:flex-end;padding:16px 8px;background:#f2f8fa;margin:10px 0 22px;border-radius:12px}
+.vital-bars div{min-width:88px;text-align:center}
+.vital-bars i{display:block;min-height:2px;background:#08776d;margin:5px auto;width:42px;border-radius:5px 5px 0 0}
+.note-source{position:sticky;top:0;background:white;z-index:2;padding-bottom:8px}
+#notePages{max-height:51vh;overflow:auto;background:#e7eef4;margin:8px 0}
+#notePages canvas{display:block;max-width:none;border-bottom:5px solid #c8d8e6}
+#notePages.drawing canvas{touch-action:none;cursor:crosshair}
+.note-field{padding:8px 0;border-bottom:1px solid #d5e1e8;overflow-wrap:anywhere}
+.note-field small{white-space:pre-wrap}
+.note-field label:has(input[type=checkbox]){display:flex;align-items:center;gap:6px;color:#076b61}
+.note-field textarea{min-height:105px}
+#noteReview,#noteReview details{min-width:0}
+#examError{color:#9c3232}
+.exam-review button{font-size:.9rem;padding:9px 11px}
+@media(max-width:760px){.note-source{position:relative}.vital-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#notePages{max-height:48vh}}

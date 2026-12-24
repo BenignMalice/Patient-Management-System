@@ -341,6 +341,7 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     p.set_input_files('#attachment',dict(name='test.png',mimeType='image/png',buffer=p.screenshot()))
     click('Confirm and save')
     filename='Mohammed Van Holt - MSS20261222.01RD - Examination Notes.png'
+    p.click('.exam-review [data-act=close]')
     click(filename)
     assert p.get_by_text('Download file').get_attribute('download')==filename
     assert p.locator('dialog img').evaluate('async e=>{await e.decode();return e.naturalWidth>0}')
@@ -575,6 +576,7 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     fill('diagnosis','Migraine, unspecified [G43.9]')
     click('Save visit')
     p.wait_for_selector('.documents')
+    p.click('.exam-review [data-act=close]')
     assert 'Examination Notes.pdf' in p.locator('.documents').first.inner_text()
     assert 'headache.' in p.inner_text('.previous-visit')
     click('Follow up')

@@ -396,7 +396,7 @@ async function clinicalPages(pdf,p,vs){
   const lines=[p.name,demographics(p),p.formerNumbers?.join(', '),'Allergies · '+(p.allergies||'Not recorded')]
   for(const v of vs){
     lines.push('#'+displayDate(v.date)+'   '+v.number+'   '+companyLabel(v.company))
-    for(const [k,title] of Object.entries({...labels,sickDays:'Sick days',labPending:'Lab status'})){
+    for(const [k,title] of Object.entries({...labels,...examLabels,sickDays:'Sick days',labPending:'Lab status'})){
       if(typeof v[k]==='string'&&v[k]&&k!=='stock')lines.push(title+' · '+(k==='labPending'?(v[k]==='1'?'Pending':'Complete'):k==='followDate'?displayDate(v[k]):v[k]))
     }
     lines.push(v.follow?'Follow-up':'New visit',v.followDate?'Planned return · '+displayDate(v.followDate)+(v.attendedVisit?' · Attended':v.missed?' · Did not attend':''):'',medicationText(v.medications))

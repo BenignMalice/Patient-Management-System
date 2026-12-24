@@ -1,0 +1,101 @@
+"""Local synthetic browser checks for clinic features."""
+import app, tempfile, threading
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+app.crypt=lambda data,protect:data
+app.PRACTICE=True
+with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'practice.sqlite') as s,sync_playwright() as pw:
+    threading.Thread(target=s.serve_forever,daemon=True).start()
+    browser=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox'])
+    p=browser.new_page()
+    p.set_default_timeout(25000)
+    p.on('pageerror',lambda e: print('Error',e,flush=True))
+    p.goto(s.origin+'/#'+app.TOKEN)
+    p.fill('#staffName','Test Admin')
+    p.fill('#newPin','0391')
+    p.fill('#repeatPin','0391')
+    def click(text):
+        p.get_by_role('button',name=text,exact=True).first.click()
+    click('Create administrator')
+    p.wait_for_selector('#daily')
+    p.click('[data-act=new]')
+    p.fill('[name=firstName]','Example')
+    p.select_option('#companyChoice','CTG')
+    p.fill('[name=complaint]','Example & notes')
+    from reportlab.pdfgen.canvas import Canvas
+    p.fill('[name=weightKg]','72')
+    p.fill('[name=heightCm]','180')
+    assert p.inner_text('#examBMI')=='22.2'
+    p.fill('[name=bp]','120/81')
+    p.fill('[name=examFindings]','Fictional finding')
+    click('Save visit')
+    p.wait_for_selector('.clinical-tools')
+    p.click('[data-act=upload]')
+    file=Path(tmp)/'test.pdf'
+    c=Canvas(str(file),pagesize=(520,230))
+    c.setFont('Helvetica',18)
+    c.drawString(15,200,'Patient name: Example')
+    c.drawString(15,166,'BP: 115/75   Pulse: 80   SpO2: 96%')
+    c.drawString(15,128,'Temp: 37.0 C   RR: 16   Glucose: 5.2 mmol/L')
+    c.setFont('Times-Italic',42)
+    c.drawString(12,38,'Pain for two days')
+    c.save()
+    p.set_input_files('#attachment',str(file))
+    p.click('#confirmUpload')
+    p.wait_for_selector('#commitExam')
+    assert p.input_value('[name=check_bp]')=='115/75'
+    assert p.input_value('[name=check_pulse]')=='80'
+    assert p.input_value('[name=check_glucoseUnit]')=='mmol/L'
+    assert not p.locator('[data-accept]:checked').count()
+    p.click('#selectLine')
+    box=p.locator('#notePages canvas').bounding_box()
+    p.mouse.move(box['x']+2,box['y']+box['height']*.65)
+    p.mouse.down()
+    p.mouse.move(box['x']+box['width']*.63,box['y']+box['height']*.93)
+    p.mouse.up()
+    p.wait_for_selector('#lineText')
+    print('Synthetic italic line:',p.input_value('#lineText'),flush=True)
+    p.click('#guides summary')
+    p.once('dialog',lambda d:d.accept('Sample form line'))
+    p.click('#newLayout')
+    p.wait_for_selector('[data-crop]')
+    p.click('#guides summary')
+    p.fill('#lineText','Pain for two days')
+    p.click('#copyLine')
+    for k in ['examNotes','pulse']:p.check('[data-accept='+k+']')
+    p.fill('#examReason','Checked source')
+    p.click('#commitExam')
+    assert 'verify' in p.inner_text('#examError')
+    p.check('#verifyNote')
+    p.click('#commitExam')
+    p.wait_for_selector('.exam-review',state='hidden')
+    assert p.evaluate("db.visits[0].bp==='120/81' && db.visits[0].pulse==='80' && db.visits[0].examNotes==='Pain for two days'")
+    assert 'Test Admin' in p.inner_text('.documents')
+    p.click('[data-act=follow]')
+    assert p.input_value('[name=pulse]')==''
+    p.fill('[name=pulse]','92')
+    p.fill('[name=complaint]','Fictional return')
+    click('Save visit')
+    p.click('[data-act=vitalHistory]')
+    p.select_option('#measure','pulse')
+    assert p.locator('.vital-bars b').all_text_contents()==['80','92']
+    assert p.locator('.vital-table tbody tr').count()==2
+    assert p.evaluate("examIdentity('MSS20010101.99',db.patients[patient],db.visits[0]).blocked")
+    assert p.evaluate("examCandidates('BP 120/80 BP 110/70').conflicts.has('bp')")
+    p.click('dialog [data-act=close]')
+    from PIL import Image,ImageDraw,ImageFont
+    img=Image.new('RGB',(1100,380),'white')
+    pen=ImageDraw.Draw(img)
+    font=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',44)
+    for i,text in enumerate(('BP: 122/80   Pulse: 83','Respiratory rate: 18','Temperature: 37.0 C')):
+        pen.text((45,35+100*i),text,fill='black',font=font)
+    image=Path(tmp)/'scan.png'
+    img.save(image)
+    p.locator('[data-act=upload]').first.click()
+    p.set_input_files('#attachment',str(image))
+    p.click('#confirmUpload')
+    p.wait_for_selector('#commitExam')
+    assert p.input_value('[name=check_pulse]')=='83',p.inner_text('#noteReview')
+    p.click('.exam-review [data-act=close]')
+    assert p.evaluate("db.visits.at(-1).pulse==='92'")
+    print('Examination UI passed')
