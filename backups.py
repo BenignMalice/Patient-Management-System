@@ -28,7 +28,7 @@ def accounts():
     return sorted(str(p) for p in roots if p.is_absolute())
 
 
-def snapshot(source, folder, now):
+def snapshot(source, folder, now,allow_empty=False):
     folder.mkdir(exist_ok=True)
     label = datetime.fromtimestamp(now, timezone.utc).strftime('%d %m %Y-%H%M%SZ')
     final = folder / f'MSS-{label}-{uuid.uuid4().hex[:8]}.sqlite'
@@ -39,7 +39,7 @@ def snapshot(source, folder, now):
                 src.backup(dst)
                 if dst.execute('PRAGMA integrity_check').fetchall() != [('ok',)]:
                     raise sqlite3.DatabaseError('Invalid snapshot')
-                if not dst.execute('SELECT 1 FROM register WHERE id=1 AND length(content)>0').fetchone():
+                if not allow_empty and not dst.execute('SELECT 1 FROM register WHERE id=1 AND length(content)>0').fetchone():
                     raise sqlite3.DatabaseError('No saved register')
         temp.replace(final)
     finally:

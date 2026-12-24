@@ -1,5 +1,6 @@
 import datetime, base64, network, http.client
 import threading
+import workspace_items, releases
 import access, medication_mail, client_reports
 import backups, documents, outlook, sitrep
 from register import aliases, assign_patient_numbers, procedure_lists, edit_procedure_list
@@ -125,6 +126,12 @@ def update(path, action, payload, version,remote=False,actor=None):
         con.execute('BEGIN IMMEDIATE')
         row=con.execute('SELECT content FROM register WHERE id=1').fetchone()
         db=json.loads(crypt(row[0],False)) if row else empty()
+        if action=='work':
+            result=workspace_items.handle(con,crypt,db,actor,payload,version)
+            if not row and 'rev' in result:
+                # Allow a backup before the first visit is completed.
+                con.execute('INSERT INTO register VALUES(1,?)',(crypt(json.dumps(db).encode(),True),))
+            return result
         if action=='medication-status':
             require(live and actor and str(db['version'])==version,'Reload the register before checking this email.')
             return medication_mail.resolve(con,crypt,db,actor,json.loads(payload))
@@ -297,12 +304,19 @@ def update(path, action, payload, version,remote=False,actor=None):
                         return person['name']+' · '+person['patientNumber']
                     details=access.explanation(data,[access.change('Linked patient files',file_label('source'),file_label('target'),'Visit ownership')])
                     before_alert=db['patients'][data['target']].get('allergies','')
+                    before=dict(db['patients'][data['target']])
                     merge(db,data)
+                    for key,label in workspace_items.CONTACTS.items():
+                        current=db['patients'][data['target']].get(key,'')
+                        if current!=before.get(key,''):
+                            details['changes'].append(access.change(label,before.get(key,''),current))
+                            details['fields']+=', '+label
                     after_alert=db['patients'][data['target']].get('allergies','')
                     if before_alert!=after_alert:
                         details['changes'].append(access.change('Allergies',before_alert,after_alert))
                         details['fields']+=', Allergies'
                 else:
+                    workspace_items.consume(con,crypt,data,db,actor)
                     previous=db['patients'].get(data.get('pid'))
                     existing_companies=company_names(db)
                     old,visit=save(db,data)
@@ -360,6 +374,7 @@ class Handler(BaseHTTPRequestHandler):
         files={'/':('index.html','text/html'),'/app.js':('app.js','text/javascript'),'/style.css':('style.css','text/css')}
         files['/client_reports.js']=('client_reports.js','text/javascript')
         files['/staff.js']=('staff.js','text/javascript')
+        files['/work.js']=('work.js','text/javascript')
         files['/clinic.js']=('clinic.js','text/javascript')
         files['/ocr/pdf-lib.min.js']=('ocr/pdf-lib.min.js','text/javascript')
         files['/labs.js']=('labs.js','text/javascript')
@@ -378,17 +393,21 @@ class Handler(BaseHTTPRequestHandler):
             # Host.process_request_thread verifies the paired manager certificate and IP first.
             if self.headers.get('X-MSS-Client')!='manager-v1' or self.headers.get('Origin'):
                 return self.reply(403,b'{}')
+            if self.headers.get('X-MSS-Version')!=releases.VERSION:
+                return self.reply(409,b'{"error":"Clinic and manager versions must match."}')
         elif self.headers.get('Origin')!=self.server.origin or not secrets.compare_digest(self.headers.get('X-Session',''),TOKEN):
             return self.reply(403,b'{}')
         try:
             size=int(self.headers.get('Content-Length',0))
-            maximum={'/attach':documents.BATCH_LIMIT+1000000,'/save-files':documents.BATCH_LIMIT+1000000}
+            maximum={'/work':86000000,'/attach':documents.BATCH_LIMIT+1000000,'/save-files':documents.BATCH_LIMIT+1000000}
             require(0<=size<=maximum.get(self.path,10000000),'File exceeds size limit.')
             ACTIVE=time.monotonic()
             version=self.headers.get('X-Version')
             session=self.headers.get('X-Staff','')
             payload=self.rfile.read(size)
             require(len(payload)==size,'Incomplete request.')
+            if self.path=='/build' and not remote:
+                return self.reply(200,json.dumps(releases.status(ROOT)).encode())
             if manager:
                 try:
                     code,data=manager.request(self.path,payload,version,session)
@@ -403,6 +422,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(code,data,'application/octet-stream' if self.path in ('/document','/client-word') else 'application/json')
             if self.path=='/ping':
                 return self.reply(200,b'{}')
+            if self.path=='/compatibility':
+                return self.reply(200,json.dumps(dict(version=releases.VERSION)).encode())
             mode='Manager' if remote else self.server.mode
             action=self.path[1:]
             actor,response=self.server.gate.check(self.server.path,crypt,mode,action,session,payload)
@@ -426,7 +447,7 @@ class Handler(BaseHTTPRequestHandler):
         except access.Denied as e:
             return self.reply(403,json.dumps(dict(error=str(e))).encode())
         except Exception as e:
-            msg=str(e) if type(e)==ValueError and self.path in ('/stock-count','/sent-record','/revision-link','/client-word','/client-report','/appointment','/requirements','/procedure-list','/company','/medication-status','/save','/save-files','/merge','/import','/masked','/lists','/preview','/attach','/remove-document','/document','/email','/temperatures','/confirm-labs','/lab-order') else 'Operation failed. Check the register format, Windows account and storage.'
+            msg=str(e) if type(e)==ValueError and self.path in ('/work','/stock-count','/sent-record','/revision-link','/client-word','/client-report','/appointment','/requirements','/procedure-list','/company','/medication-status','/save','/save-files','/merge','/import','/masked','/lists','/preview','/attach','/remove-document','/document','/email','/temperatures','/confirm-labs','/lab-order') else 'Operation failed. Check the register format, Windows account and storage.'
             return self.reply(400,json.dumps(dict(error=msg)).encode())
         if isinstance(result,bytes):
             return self.reply(200,result,'application/octet-stream')
@@ -472,7 +493,9 @@ def run():
             print('Minimise this window to keep sharing. Close it to stop sharing.')
         if manager:
             s.manager=network.Manager(network.settings(folder/'manager','manager',crypt))
-            if s.manager.request('/ping',b'',None)[0]!=200:raise ValueError('Cannot reach the clinic host.')
+            code,info=s.manager.request('/compatibility',b'',None)
+            if code!=200 or json.loads(info).get('version')!=releases.VERSION:
+                raise ValueError('Clinic and manager builds must match. Check both versions and install the same approved package.')
             print('Connected to clinic. Close this console to end manager access.')
         if not PRACTICE and not manager:
             threading.Thread(target=medication_mail.monitor,args=(s.path,crypt),daemon=True).start()

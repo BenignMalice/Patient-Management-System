@@ -749,3 +749,16 @@ dialog:has(.procedure-editor){width:min(580px,95vw);padding:20px;max-height:94dv
 #fileTerm{flex:1;min-width:150px}#fileMatches{display:grid;gap:6px;margin:14px 0}
 @media(max-width:600px){.tiles{grid-template-columns:repeat(3,minmax(0,1fr))}.tiles button{padding:9px;font-size:12px}}
 @media print{body:has([data-act=printManagement]) header,body:has([data-act=printManagement]) button{display:none!important}.clinic-table{overflow:visible}.clinic-table td,.clinic-table th{white-space:normal;font-size:10pt;padding:4px}}
+.work-tools{margin:16px 0;flex-wrap:wrap}
+.work-tools button{font-size:14px}
+.draft-tools{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:center;background:#e6f3f3;padding:10px 14px;border-radius:10px;color:#164c50}
+.contacts{background:#fff;border:1px solid #d6e3ec;border-radius:10px;padding:12px 16px;margin:15px 0;overflow-wrap:anywhere}
+.contacts summary{color:#006963;font-weight:650;cursor:pointer}
+.contacts .grid{margin-top:12px}
+#patientLine{margin:18px 0 0 9px;border-left:2px solid #bed5dc}
+#patientLine article{position:relative;padding:0 10px 24px 20px}
+#patientLine article::before{content:"";position:absolute;left:-7px;top:4px;width:12px;height:12px;background:#00766d;border-radius:50%;box-shadow:0 0 0 3px white}
+#patientLine h3{margin:4px 0 10px}#patientLine p{margin:6px 0}
+#qcRows .actions,.work-item .actions,#patientLine .actions{margin-top:10px}
+.old-draft{white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:600px){.work-tools{display:grid;grid-template-columns:1fr 1fr;gap:6px}.work-tools button{font-size:13px;padding:9px 4px}}

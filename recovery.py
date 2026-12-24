@@ -13,7 +13,7 @@ import medication_mail
 
 # Only rebuild known tables. Never copy triggers, views or arbitrary SQL from a backup.
 TABLES = {
-    'register': 'id,content', 'identities': 'id,content', 'activity': 'id,content',
+    'register': 'id,content', 'work_items':'id,content', 'identities': 'id,content', 'activity': 'id,content',
     'documents': 'id,content', 'medication_mail': 'visit,state,updated,origin',
     'medication_updates': 'id,visit,state,updated,content'
 }
@@ -67,8 +67,8 @@ def stage(rows,folder,crypt):
         path=Path(work)/'register.sqlite'
         with closing(sqlite3.connect(path)) as con,con:
             medication_mail.setup(con)
-            for name in ('register','activity','identities','documents'):
-                kind='TEXT' if name=='documents' else 'INTEGER'
+            for name in ('register','activity','identities','documents','work_items'):
+                kind='TEXT' if name in ('documents','work_items') else 'INTEGER'
                 con.execute(f'CREATE TABLE {name}(id {kind} PRIMARY KEY,content BLOB NOT NULL)')
             con.execute('CREATE TABLE revision(id INTEGER PRIMARY KEY, version INTEGER)')
             for name,fields,data in rows:

@@ -1,5 +1,7 @@
 import re, uuid, datetime as dt, io, zipfile
 
+from workspace_items import contacts,CONTACTS
+
 def uid():
     return uuid.uuid4().hex
 
@@ -334,6 +336,7 @@ def save(db, a):
             valid=value in ('','0','1') if key=='labPending' else isinstance(value,str) and (not value or bool(re.fullmatch(r'[0-9]{1,3}',value)))
             require(valid,'Check sick days and pending results.')
             v[key]=value
+    contacts(patient,a)
     patient.update(dob=dob,gender=gender,email=email,phone=phone)
     old_date=next((x.get('followDate','') for x in visits if x['id']==a.get('id')),'')
     requested=a.get('followRequired','Yes' if old_date else 'No')
@@ -403,6 +406,13 @@ def merge(db,a):
     require(source!=target and source in db['patients'] and target in db['patients'],'Choose two files.')
     assign_patient_numbers(db)
     former=db['patients'][source]
+    for prefix in ('kin','emergency','companyEmergency'):
+        keys=[k for k in CONTACTS if k.startswith(prefix)]
+        incoming={k:former[k] for k in keys if former.get(k)}
+        existing={k:db['patients'][target][k] for k in keys if db['patients'][target].get(k)}
+        require(not existing or not incoming or incoming==existing,
+                'Review and reconcile the emergency contacts and next of kin before linking these files.')
+        db['patients'][target].update(incoming)
     db['patients'][target].setdefault('formerNumbers',[]).extend(
         [former['patientNumber'],*former.get('formerNumbers',[])])
     dest=db['patients'][target]

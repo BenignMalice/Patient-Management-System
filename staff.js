@@ -49,6 +49,7 @@ async function startAccess(){
         (operator.role!=='Staff'?btn('procedures','Test & exam lists')+btn('accounts','Staff access'):'')+
         (info.audit?btn('audit','Activity audit'):'')+btn('ownPin','Change PIN')+btn('switch','Switch staff','','primary')
       home()
+      checkLocalBuild().catch(()=>{})
       linkState(db.mode==='Standalone'?'':'Connected')
       showBackup().catch(fail)
     }catch(e){
@@ -69,7 +70,7 @@ async function startAccess(){
 }
 async function switchStaff(expired=false){
   if(switching)return
-  if(!expired&&$('form')&&!confirm('Discard this unsaved form and switch staff?'))return
+  if(!expired&&$('form')?.record)await keepDraft()
   switching=true
   document.body.hidden=true
   dialog.close()

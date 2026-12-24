@@ -2,6 +2,7 @@
 from contextlib import closing
 from datetime import datetime
 from register import fields, capitalise_words
+from workspace_items import CONTACTS
 import hashlib
 import json
 import re
@@ -11,7 +12,7 @@ import threading
 import time
 
 PRIVILEGED={'procedure-list','company','import','masked','lists','preview','backup-status','backup-now','backup-select','merge'}
-VIEWS={'Viewed client report','Requested client report print','Opened patient','Opened visit editor','Searched register','Viewed companies','Viewed user manual','Viewed calendar',
+VIEWS={'Viewed patient timeline','Generated visit document','Viewed quality control','Viewed client report','Requested client report print','Opened patient','Opened visit editor','Searched register','Viewed companies','Viewed user manual','Viewed calendar',
        'Viewed statistics','Viewed monthly comparison','Viewed SITREP','Viewed SITREP archive',
        'Viewed daily register','Viewed incomplete files','Opened register','Viewed visit details','Exported patient PDF','Searched patient documents','Downloaded document','Requested document print'}
 ACCOUNT_ACTIONS={'accounts','account','audit','view','logout','change-pin'}
@@ -208,7 +209,7 @@ def patient_names(con,crypt):
     return {p['patientNumber']:p['name'] for p in decode(row[0],crypt)['patients'].values() if 'patientNumber' in p}
 
 # Keep original values in the encrypted activity table, separate from the clinical API.
-FIELD_NAMES={
+FIELD_NAMES={**CONTACTS,
     'allergies':'Allergies','sickDays':'Sick leave days','labPending':'Laboratory results pending',
     'firstName': 'First name',
     'lastName': 'Last name',
@@ -279,7 +280,7 @@ def visit_edit(data,previous,patient,old,new,attached):
         if 'firstName' not in previous:
             parts=previous['name'].split()
             previous=dict(previous,firstName=parts[0] if parts else '',lastName=' '.join(parts[1:]))
-        for key in ('firstName','lastName','dob','reportedAge','ageRecordedOn','gender','country','email','phone','allergies'):
+        for key in ('firstName','lastName','dob','reportedAge','ageRecordedOn','gender','country','email','phone','allergies',*CONTACTS):
             if (previous.get(key) or '')!=(patient.get(key) or ''):
                 changed.append(change(FIELD_NAMES[key],previous.get(key) or '',patient.get(key) or ''))
         if previous['name']!=patient['name'] and not any(x['field'] in ('First name','Last name') for x in changed):

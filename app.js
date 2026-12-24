@@ -5,7 +5,7 @@ function formatEntry(event){
   const input=event.target
   if(event.isComposing||!(input instanceof HTMLInputElement)||input.readOnly)return
   const email=input.type==='email'
-  if(!email&&!input.matches('#staffName,[name=firstName],[name=lastName],[name=country],[name=consultant],[name=nurse],[name=company],[data-company-key=name],[data-company-key=fullName],[data-company-key=title]'))return
+  if(!email&&!input.matches('[name=emergencyName],[name=kinName],[name=kinCountry],[name=emergencyCountry],#staffName,[name=firstName],[name=lastName],[name=country],[name=consultant],[name=nurse],[name=company],[data-company-key=name],[data-company-key=fullName],[data-company-key=title]'))return
   const original=input.value
   let value=email?original.toLowerCase():original.replace(/(^|[\s'’\-])\p{L}/gu,s=>s.toUpperCase())
   if(input.name==='company'||(input.dataset.companyKey==='name'&&!input.closest('fieldset'))){
@@ -638,8 +638,9 @@ function home(){
     ${btn('dayList','Daily register')}${btn('new','＋ New patient','','primary')}</div>
     <p id="count" role="status"></p><div id="results"></div></section>`+
   (!db.lists.country&&operator.role!=='Staff'?'<section><h2>Set up your register</h2><p>Import the original workbook before adding visits, or load only the country and staff lists for testing.</p>'+btn('setup','Choose workbook')+'</section>':'')+
-  operations()+companyAlerts()+'<div id="mailWarnings">'+mailWarnings()+'</div>'+incompleteNotice()+
+  workTools()+operations()+companyAlerts()+'<div id="mailWarnings">'+mailWarnings()+'</div>'+incompleteNotice()+
   `<section class="daily" id="daily" data-day="${db.demo?today():db.sitrepThrough}">${reportCard(today())}</section>`)
+  draftCount().catch(()=>notice('Draft list unavailable'))
   updateDashboard()
   const filter=$('#gapFilter')
   if(filter)filter.oninput=()=>{
@@ -917,7 +918,7 @@ async function saveWithFiles(data){
 
 function documentList(v){
   const files=orderedDocuments(v)
-  return '<div class="documents"><div class="actions"><b>Documents ('+files.length+')</b>'+btn('upload','＋ Add document',v.id)+btn('labUpload','＋ Lab results',v.id)+btn('imagingUpload','＋ Radiology report',v.id)+'</div>'+
+  return '<div class="documents"><div class="actions"><b>Documents ('+files.length+')</b>'+btn('generate','Generate document',v.id)+btn('upload','＋ Add document',v.id)+btn('labUpload','＋ Lab results',v.id)+btn('imagingUpload','＋ Radiology report',v.id)+'</div>'+
     files.map(f=>labPosition(v,f)+'<div class="actions">'+btn('viewDoc',f.filename,f.id,'link')+'<small>'+esc(displayStamp(f.created))+' · '+Math.ceil(f.size/1024)+' KB</small>'+btn('removeDocument','Remove',f.id,'remove-file-button')+'</div>'+docHistory(v,f)+labSummary(f)).join('')+'</div>'
 }
 function removeDocument(id){
@@ -1807,7 +1808,7 @@ function historyPage(id){
   if(db.demo)nameDemoFiles(id)
   page(head(p.name,(vs.some(v=>filesFor(v).length)?btn('emailPicker','Email documents to manager'):'')+(operator.role==='Staff'?'':btn('link','Link another file'))+btn('problem','＋ New Visit','','primary'))+
   `<div class="actions">${tag(patientRef(p))}${p.formerNumbers?.length?'<small>Also searchable by '+esc(p.formerNumbers.join(', '))+'</small>':''}</div><p>${demographics(p)} · ${vs.length} visit${vs.length===1?'':'s'} · ${episodes} episode${episodes===1?'':'s'}</p>`+
-  allergyNotice(p.allergies)+'<div class="actions clinical-tools">'+btn('labHistory','Laboratory history')+btn('patientFiles','Patient documents')+'</div>'+
+  allergyNotice(p.allergies)+contactSummary(p)+'<div class="actions clinical-tools">'+btn('timeline','Patient timeline')+btn('labHistory','Laboratory history')+btn('patientFiles','Patient documents')+'</div>'+
   vs.map(v=>`<section class="visit-card" id="visit-${v.id}">${visitHeader(v)}
   ${previousVisitSummary(byId.get(v.previousVisitId||v.appointmentId))}
   ${visitSummary(v)}
@@ -2026,6 +2027,8 @@ function userManual(selected='',opened=[]){
   const topics=[
     ['Find or register a patient','Open Daily register to view all visits for one date. Choose another date or use the day arrows. Select Clinical notes or Tests to jump across the sheet. Select a name to open the visit with details expanded. Use Back to return to the same day and scroll position. Use Documents for all files attached to that visit, or open reports directly under Tests. Close the viewer to return to the same row. Follow-ups have their own row.','Search by name, PAT number, MSS number, company or company number. Check similar names against date of birth before creating a file.','Enter a date of birth for an exact age. If unknown, leave it blank and enter age today in whole years. The estimate increases each year on the entry anniversary. A confirmed birth date replaces the estimate.','For a new patient, choose ＋ New patient. Enter their personal details and select their company. If it is missing, choose ＋ Add new company and enter its name. Saving the visit adds it to the list. Enter the company number for SLS.'],
     ['Stock checks','Open Low stock for the last manual balances. A manager or admin can record an item including its strength and unit, quantity and alert threshold. Update the same item name after a physical count. No stock is deducted automatically.'],
+    ['Visit drafts, contacts and timeline','Changes to the visit form are saved as a shared draft every 30 seconds. Save draft & exit stores the current form immediately. Only confirmed uploads and applied medication entries are included. Demo attachments are temporary. Resume through Visit drafts. Discarding a saved draft needs a reason.','Open Emergency contact and next of kin in Patient details to enter separate contact information. Patient timeline filters this PAT file across all MSS numbers.'],
+    ['Word templates','Managers and administrators add trusted blank DOCX files in Word templates. Include placeholders such as {{patientName}} or {{mssNumber}}. Use Generate document on a saved visit, choose the template and check every field. Changes apply to the document only. Confirm before downloading or previewing and attaching it.'],
     ['Allergies and clinic activity','Check the patient and allergy history at every visit, including before prescribing. A blank entry means unknown. Record the substance and reaction, or explicitly record No known allergies after checking. This is a visible warning, not an automated interaction check.','Open a clinic activity count to see the matching visits. Medical includes trauma. Pending labs includes outstanding reports or reports awaiting review. Use Results still pending when only some tests have returned. Missing files checks notes and test reports for today.'],
     ['Reviewing results and documents','Laboratory history compares reviewed values across MSS visits. Verify specimen dates and check units, methods and original reference ranges before comparing. Read selected area lets you drag around complete missed rows. Review added rows against the full report.','Open Patient documents for local text search, combined PDFs and a complete file export. Keep downloaded PDFs secure. Office and image previews may omit content. Check every page. Link a new revision to an earlier attachment of the same type. Confirm sending only after checking Outlook Sent Items.'],
     ['Choose a date, month or year',
@@ -2105,6 +2108,7 @@ function userManual(selected='',opened=[]){
       'Verify identity using multiple details such as date of birth and contact information. A similar name alone is insufficient. If uncertain, keep the files separate.',
       'Open the file whose PAT number and personal details should remain. Choose Link another file, find the duplicate and check both histories. Enter the reason and confirm only when certain.',
       'The visits move to the retained file. The old PAT number stays searchable. Linking cannot be undone in the app.'],
+    ['Quality and updates','Quality control flags possible discrepancies. Open the affected visits to review, or acknowledge with an explanation. Reopen a finding if required. These checks do not edit or renumber visits. App updates checks local signed packages. Follow the Windows release and rollback procedures in README.md.'],
     ['Management statistics','Open Statistics and choose Management. Use filters for the report period, then Print / Save PDF. Returns use the preceding matching visit for each PAT file. The forecast and activity prompts use the three months before the end month. Check coverage before relying on either.'],
     ['Check OneDrive backups on Windows',
       'Open Backups or Backup alert. Verify the clinic PC’s approved OneDrive destination, last local backup time and filename. Use Back up now if needed.',
@@ -2186,7 +2190,7 @@ function companyField(value='',editing=false){
 }
 const isSLS=company=>company?.trim().toUpperCase()==='SLS'
 
-const personalFields=['allergies','firstName','lastName','dob','gender','email','phone','country']
+const personalFields=[...Object.keys(contactFields),'allergies','firstName','lastName','dob','gender','email','phone','country']
 function reasonInput(id){
   return '<label>Reason for edit (required)<textarea required maxlength="500" name="editReason" id="'+id+'" placeholder="Example: Incorrect spelling of name"></textarea></label><small>Visible to managers and administrators in the audit. Avoid repeating confidential details.</small>'
 }
@@ -2497,7 +2501,7 @@ function initClinicalFields(values){
   diagnosis.oninput=()=>{remember();suggest()}
   remember()
 }
-function form(pid='',eid='',fid='',prefill=null){
+function form(pid='',eid='',fid='',prefill=null,resume=null){
   if(pid)noteView('Opened visit editor',db.patients[pid].patientNumber)
   patient=pid;edit=eid;parent=fid
   const vs=mine(pid), src=vs.find(v=>v.id===(eid||fid))||vs[0]||{}
@@ -2509,6 +2513,9 @@ function form(pid='',eid='',fid='',prefill=null){
   if(person){values.dob=person.dob||'';values.gender=person.gender||''}
   values.followRequired=values.followDate?'Yes':'No'
   if(person)Object.assign(values,patientNames(person,pid))
+  const originalValues={...values}
+  if(person)for(const k of Object.keys(contactFields))originalValues[k]=person[k]||''
+  if(resume)Object.assign(values,prefill)
   const f=(k,o=null,t='text',r=false)=>field(k,values[k],o,t,r)
   const pick=k=>f(k,db.lists[k]||[],db.lists[k]?.length?'select':'list')
   const slot=key=>fileSlot(key,eid?src:null)
@@ -2522,9 +2529,9 @@ function form(pid='',eid='',fid='',prefill=null){
     '<form autocomplete="off"><section><h2>Patient details</h2>'+(person?tag(patientRef(person)):'<p>A permanent patient number is assigned when you save.</p>')+(pid?'<p>Name, birth date, gender, country and contact details apply to every visit in this file. Company and SLS company number apply to this visit.</p>':'')+
     grid(f('firstName',null,'text',true),f('lastName'))+
     grid(field('dob',values.dob,null,'date',false,'Date of birth'),'<label><span id="ageLabel">Age today (years)</span><input id="age" type="text" inputmode="numeric" maxlength="3" pattern="[0-9]{1,3}" placeholder="If birth date unknown" aria-describedby="ageHint"><small id="ageHint"></small></label>',field('gender',['Male','Female'].includes(values.gender)?values.gender:'',['Male','Female'],'select',false,'Gender'))+
-    grid(field('email',person?person.email:values.email,null,'email',false,'Email address'),field('phone',person?person.phone:values.phone,null,'tel',false,'Phone number'))+
+    grid(field('email',values.email,null,'email',false,'Email address'),field('phone',values.phone,null,'tel',false,'Phone number'))+
     grid(pick('country'),companyField(values.company,!!eid),'<div id="slsNumber" hidden>'+field('employee',values.employee,null,'text',false,'SLS company number')+'</div>')+
-    allergyNotice(person?.allergies)+field('allergies',values.allergies,null,'area',false,'Allergies and reactions · leave blank if unknown, or record No known allergies if confirmed')+
+    contactEditor(values)+allergyNotice(person?.allergies)+field('allergies',values.allergies,null,'area',false,'Allergies and reactions · leave blank if unknown, or record No known allergies if confirmed')+
     grid(slot('patient'),slot('romif'))+'<div id="similar"></div></section><section><h2>Visit</h2><p id="number"></p>'+
     grid(f('date',null,'date',true),f('arrival'),f('discharge'),f('kind',kinds,'select',true),f('priority',['1','2','3','4']))+
     grid(withFiles(complaint,'notes'),withFiles(clinicalField(false,f('diagnosis',null,'area')),'report'))+
@@ -2553,7 +2560,7 @@ function form(pid='',eid='',fid='',prefill=null){
   initExamChoices()
   const el=$('form').elements
   const age=$('#age'),originalAge=estimatedAge(person)
-  age.value=person?originalAge:(prefill?.reportedAge||'')
+  age.value=resume&&prefill.reportedAge!==undefined?prefill.reportedAge:person?originalAge:(prefill?.reportedAge||'')
   let manualAge=age.value
   function preview(){
     const exact=!!el.dob.value
@@ -2572,7 +2579,7 @@ function form(pid='',eid='',fid='',prefill=null){
       const fullName=[el.firstName.value.trim(),el.lastName.value.trim()].filter(Boolean).join(' ')
       const changed=eid||ageChanged||fullName!==person.name||personalFields.some(k=>{
         if(k==='gender'&&!el[k].value&&!['Male','Female'].includes(values[k]))return false
-        return el[k].value.trim()!==String(values[k]||'')
+        return el[k].value.trim()!==String(originalValues[k]||'')
       })
       $('#reasonBlock').hidden=el.editReason.disabled=!changed
     }
@@ -2601,6 +2608,8 @@ function form(pid='',eid='',fid='',prefill=null){
     else if(changed){el.company.value='';el.company.focus()}
     preview()
   }
+  if(resume&&values.company&&!choice.value)choice.value=' '
+  if(resume&&$('#visitReason'))$('#visitReason').value=prefill.editReason||''
   choice.onchange=()=>chooseCompany(true)
   chooseCompany(false)
   $('form').oninput=e=>{
@@ -2615,6 +2624,7 @@ function form(pid='',eid='',fid='',prefill=null){
     $('#similar').innerHTML=q.length>=3&&Object.values(db.patients).some(p=>matches(q,p))?'<p>Possible existing patient. '+btn('duplicates','Review matches','','link')+'</p>':''
   }
   $('form').onsubmit=e=>{e.preventDefault();submitVisit().catch(fail)}
+  watchDraft(resume)
 }
 function draft(){
   const data=Object.fromEntries(new FormData($('form')))
@@ -2662,7 +2672,15 @@ async function submitVisit(force=false,skipReminder=false){
     if(changed.length)return reviewFiles(changed,()=>submitVisit(force,skipReminder))
   }
   window.saving=true
-  try{await saveWithFiles({...v,id:edit,parent,pid:patient})}
+  try{
+    const el=$('form')
+    if(el.pending)await el.pending
+    if(el.assignPatient)throw Error("Save this draft before submitting the visit.")
+    if(el.record.rev)Object.assign(v,{workId:el.record.key,workRev:el.record.rev})
+    await saveWithFiles({...v,id:edit,parent,pid:patient})
+    if(db.demo&&v.workId)await work('draft','delete',{key:v.workId})
+    el.record=null
+  }
   finally{window.saving=false}
   historyPage(patient||db.visits.at(-1).pid)
   if(!reviewUploads(edit||db.visits.at(-1).id,v.staged.length))notice('Visit saved')
@@ -3205,11 +3223,26 @@ function setup(){
   $('#file').onchange=()=>{workbook=null;$('#preview').innerHTML=''}
 }
 async function action(a,id){
+  if($('form')?.record&&['back','home','companies','manual','clients','calendar','stats'].includes(a))await keepDraft()
   const view={home:'Opened register',companies:'Viewed companies',manual:'Viewed user manual',calendar:'Viewed calendar',calDay:'Viewed calendar',
     stats:'Viewed statistics',reports:'Viewed SITREP archive',dayReport:'Viewed SITREP',reportEmail:'Viewed SITREP'}
   if(view[a])noteView(view[a],['dayReport','reportEmail','calDay'].includes(a)?displayDate(id):'')
   if(a==='tab')noteView(id==='Monthly comparison'?'Viewed monthly comparison':'Viewed statistics',id)
   switch(a){
+    case 'drafts':await visitDrafts();break
+    case 'keepDraft':await keepDraft(true);home();break
+    case 'resumeDraft':await resumeDraft(id);break
+    case 'deleteDraft':await removeWork('draft',id);break
+    case 'timeline':timeline();break
+    case 'templates':await templateLibrary();break
+    case 'generate':await templateLibrary(id);break
+    case 'fillTemplate':await fillTemplate(id);break
+    case 'removeTemplate':await removeWork('template',id);break
+    case 'downloadTemplate':await fillTemplate(id,true);break
+    case 'quality':await qualityReview();break
+    case 'acceptQC':await acknowledge(id);break
+    case 'reopenQC':await removeWork('quality',id);break
+    case 'release':await releaseInfo();break
     case 'labHistory':labTrends();break
     case 'patientFiles':patientDocuments();break
     case 'versionFile':documentRecord(id,false);break
@@ -3317,11 +3350,8 @@ async function action(a,id){
     case 'separate':await submitVisit(true);break
     case 'existing':
       modal('<h2>'+esc(db.patients[id].name)+'</h2><p>Use existing demographics. Choose New Visit for a different problem or follow up a specific visit.</p>'+btn('reuse','New Visit',id,'primary')+' '+btn('close','Back')+mine(id).map(v=>'<p>'+btn('reuseFollow',v.number,v.id)+' '+esc(displayDate(v.date)+' · '+v.complaint)+'</p>').join(''));break
-    case 'reuse':form(id,'','',draft());break
-    case 'reuseFollow':{
-      const v=db.visits.find(x=>x.id===id),d=draft()
-      form(v.pid,'',id,{...d,kind:v.kind,company:d.company||v.company});break
-    }
+    case 'reuse':await usePatient(id);break
+    case 'reuseFollow':await usePatient(db.visits.find(v=>v.id===id).pid,id);break
     case 'pick':picker(id);break
     case 'apply':applyProcedures(id);break
     case 'stats':stats();break
@@ -3348,7 +3378,7 @@ document.addEventListener('toggle',e=>{
 },true)
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]')
-  if(b&&$('form')&&['back','home','companies','clients','manual','stats','calendar','cancel','setup'].includes(b.dataset.act)&&!confirm('Leave this form and discard unsaved changes?'))return
+  if(b&&$('form')&&['back','home','companies','clients','manual','stats','calendar','cancel','setup'].includes(b.dataset.act)&&!confirm(['cancel','setup'].includes(b.dataset.act)?'Leave this form? Changes since the last draft save will be lost. Saved drafts remain available.':'Save changes as a draft and leave this form?'))return
   if(b&&db){b.disabled=true;action(b.dataset.act,b.dataset.id).catch(fail).finally(()=>b.disabled=false)}
 })
 setInterval(()=>{if(token&&operator)api('ping').catch(fail)},240000)

@@ -2,6 +2,25 @@
 
 Extract the complete ZIP into a local folder on Windows 11 x64 with Microsoft Edge installed. Launch the appropriate command file. No Windows administrator access, Python installation or Excel installation is needed. This is unsigned pilot software. Follow your organisation’s software approval process.
 
+## Version 1.1.0
+
+Extract the initial ZIP into a new local folder, close the previous app and use the new launchers on both PCs. Continue under the same Windows account to use the existing register. Check the last backup before switching. Re-run **Enable hourly backups.cmd** if the application folder changed. Start with **Practice.cmd** and fictional records.
+
+* **Visit drafts** saves changes every 30 seconds while connected. Wait for **Draft saved** or use **Save draft & exit** before leaving. Only applied entries and confirmed file selections are included. Staff can resume one another’s work. Confirm attachments again after resuming. Discarding a saved draft requires an audited reason. Concurrent changes can prevent saving. Review the latest record before copying any unsaved information. A draft does not reserve an MSS number, schedule a visit, count in reports or send mail.
+* **Emergency contact and next of kin** holds two independent contacts and a company emergency contact on the permanent patient file. Verify consent and contact details before use. Reconcile different contacts before linking files. **Patient timeline** shows visits across MSS numbers with filters for visit type, follow-ups, investigations and documents.
+* **Word templates** lets managers and administrators add trusted blank DOCX files. Try MSS-Visit-Template.docx in the app folder. Use the placeholder list for supported names. Ordinary paragraphs, tables, headers and footers are supported. Remove macros, external links, embedded objects and automatic Word fields. From a saved visit choose **Generate document**, then **Fill template**. Review values and assign custom fields or type text. Confirm the result before download or attachment. Verify the layout and content in Word before release. Downloads are outside the encrypted register.
+* **Quality control** is available to managers and administrators. Check possible duplicates, missing sequences, dates and times, SLS numbers and follow-up links. Historical imports can legitimately have gaps or unrelated namesakes. Open affected visits for corrections or acknowledge the exception with a reason. Select **Show acknowledged** to reopen a finding. No automatic corrections are made.
+
+## Offline application updates
+
+The initial pilot ZIP requires independent approval. Future application packages use Ed25519 signatures. There is no online update service. Keep the installation, publisher trust and update folders under appropriate Windows access controls. Use an approved Windows account on each PC. The manager workstation has no local staff database and relies on Windows permissions for maintenance.
+
+1. IT uses a separate protected publishing machine with Python and cryptography. Run `python publish_release.py --init X:\private\mss.pem` once. Safeguard the encrypted PEM and passphrase offline. Distribute only the public .pub file and communicate its SHA-256 fingerprint through an independent trusted channel.
+2. From a reviewed release tree, set VERSION and NOTES in releases.py, test the release and run `python publish_release.py X:\private\mss.pem`. This signs the approved application files and OCR assets. Deliver the generated .mssupdate file to each PC. The launcher, embedded runtime, recovery tools and installation scripts require a separately approved full distribution. Only same-schema updates are accepted.
+3. Run **Manage updates.cmd** on each PC. Enter the Admin PIN where the live register has accounts. On first use supply the trusted public key path and verified fingerprint. Copy packages into `%LOCALAPPDATA%\MSS Patient Register\Updates`. **App updates** checks this PC at sign-in and on request.
+4. Save all work and close all windows, including the host and manager consoles. Run **Manage updates.cmd**, choose install, check the release notes and type APPLY. A local snapshot of the existing clinic database is taken in the **Before update** folder before activation. An invalid signature, damaged package or failed snapshot stops installation.
+5. Start the same version on both PCs. Check **App updates**, a practice visit and the backup status. If necessary, close both apps and choose rollback on each updated PC. This switches application files and keeps current records. Use the separate recovery procedure for data restoration.
+
 ## Clinic activity and patient safety
 
 * **Allergies** follow the permanent PAT file across MSS episodes. Record the substance and reaction. Leave the field blank when status is unknown. Use “No known allergies” only after checking. The medication picker displays the entry, including the previous warning during a change. A prescriber must check allergy history, interactions and contraindications independently. Review the combined entry after linking files.

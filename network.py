@@ -151,7 +151,8 @@ class Manager:
             conn.connect()
             if hashlib.sha256(conn.sock.getpeercert(binary_form=True)).hexdigest().upper()!=self.pin:
                 raise ssl.SSLError('Unexpected clinic certificate.')
-            headers={'X-Staff':session,'X-Version':version or '', 'X-MSS-Client':'manager-v1'}
+            from releases import VERSION
+            headers={'X-MSS-Version':VERSION,'X-Staff':session,'X-Version':version or '', 'X-MSS-Client':'manager-v1'}
             conn.request('POST',path,payload,headers)
             response=conn.getresponse()
             return response.status,response.read()
