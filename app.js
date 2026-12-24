@@ -2648,7 +2648,7 @@ async function submitVisit(force=false,skipReminder=false){
   historyPage(patient||db.visits.at(-1).pid)
   if(!reviewUploads(edit||db.visits.at(-1).id,v.staged.length))notice('Visit saved')
 }
-const tests=['Full blood count','Blood glucose','HbA1c','Malaria rapid test','Malaria smear','Visa bloods','Urinalysis','Urine dipstick','Urine culture','Pregnancy test','Electrolytes','Renal function','Liver function','CRP','ESR','Troponin','D-dimer','Lipid profile','Blood group','HIV','Hepatitis B','Hepatitis C','Influenza','COVID-19','Stool examination','Blood culture']
+const tests=['Full blood count','Blood glucose','HbA1c','Malaria rapid test','Malaria smear','Typhoid','Dengue','Syphilis','Urinalysis','Pregnancy test','Electrolytes','Renal function','Liver function','CRP','ESR','Troponin','D-dimer','Lipid profile','Blood group','HIV','Hepatitis B','Hepatitis C','COVID-19']
 const exams=['Chest','Abdomen','Pelvis','Skull','Facial bones','Cervical spine','Thoracic spine','Lumbar spine','Ribs','Shoulder','Humerus','Elbow','Forearm','Wrist','Hand','Finger','Hip','Femur','Knee','Lower leg','Ankle','Foot','Toe','Peri-apical','Panoramic'].map(x=>'X-ray · '+x).concat(['Abdomen','Pelvis','Renal','Bladder','Obstetric','Thyroid','Breast','Soft tissue','Vascular Doppler','FAST','Musculoskeletal'].map(x=>'Ultrasound · '+x))
 const items=s=>unique(s.split(/[;\n]/).map(x=>x.trim()))
 const noExam=value=>value?.trim().toLowerCase()==='none'
