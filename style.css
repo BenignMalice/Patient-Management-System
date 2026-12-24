@@ -724,3 +724,7 @@ dialog:has(.procedure-editor){width:min(580px,95vw);padding:20px;max-height:94dv
   .procedure-tabs button{font-size:13px}
   .procedure-editor h2{font-size:19px}
 }
+
+#labRows fieldset.lab-check{border-color:#d6a049;background:#fffcf4}
+#labRows .lab-strip{display:block;width:auto;max-width:100%;max-height:74px;margin:6px 0 10px;border-radius:4px}
+@media(max-width:760px){dialog:has(.lab-review){scroll-padding-top:34vh}#labSource{top:-1px}}

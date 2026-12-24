@@ -2035,6 +2035,7 @@ function userManual(selected='',opened=[]){
       'Select the tests performed or mark None if no tests were done. For radiology, select X-ray or ultrasound before choosing the area.',
       'Choose Laboratory results as the document type to see the automatic extraction note. On a saved visit, ＋ Lab results selects this type for you.',
       'Check the file preview first. After you save the document or visit, the app automatically opens results review for JPEG, PNG, WebP and PDF reports. Split longer PDFs into files of up to four pages. Word and Excel files can be attached but do not trigger extraction.',
+      'Compare each suggestion with the report row shown above it and check the full original for missed tests. If readings disagree, fill in blank fields from the original. Never guess a value or unit.',
       'For repeat reports on the same day, check the collection times against the originals. Arrange them from earliest to latest and choose Confirm order.',
       'Compare the patient, visit, test names, values, units and ranges with the original. Correct errors and use ＋ Add row for missed results. If the report is illegible, get a clearer copy. Tick the verification box and choose Save reviewed results. If you closed the review, choose Extract results on the saved report.'],
     ['Upload and send documents',

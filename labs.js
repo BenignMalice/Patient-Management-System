@@ -7,35 +7,116 @@ const labLabels={
   potassium:'Potassium',cl:'Chloride',chloride:'Chloride',glucose:'Glucose',urea:'Urea',creatinine:'Creatinine',
   ph:'pH',pco2:'PCO2',po2:'PO2',be:'BE',hco3:'HCO3',thb:'tHb',so2:'SO2',haematocrit:'Haematocrit'
 }
+Object.assign(labLabels,{
+  neut:'Neutrophils',neu:'Neutrophils',neutrophils:'Neutrophils',lym:'Lymph',mon:'Mono',
+  eos:'Eosinophils',eosinophils:'Eosinophils',baso:'Basophils',basophils:'Basophils',
+  hematocrit:'Hematocrit',mchc:'MCHC',hba1c:'HbA1c',esr:'ESR',crp:'CRP',
+  alt:'ALT',ast:'AST',alp:'ALP',ggt:'GGT',bilirubin:'Bilirubin',albumin:'Albumin',
+  bun:'BUN',egfr:'eGFR',calcium:'Calcium',magnesium:'Magnesium',lactate:'Lactate',
+  cholesterol:'Cholesterol',hdl:'HDL',ldl:'LDL',triglycerides:'Triglycerides',tsh:'TSH',
+  'd-dimer':'D-dimer',troponin:'Troponin',fbs:'FBS',rbs:'RBS',inr:'INR',pt:'PT',aptt:'APTT',
+  malaria:'Malaria',dengue:'Dengue',typhoid:'Typhoid',syphilis:'Syphilis',hiv:'HIV',
+  hbsag:'HBsAg',hcv:'HCV','covid-19':'COVID-19',hcg:'hCG'
+})
+const labPhrases=new Map([
+  ['white blood cells','WBC'],['red blood cells','RBC'],['blood glucose','Blood glucose'],
+  ['fasting blood glucose','Fasting blood glucose'],['random blood glucose','Random blood glucose'],
+  ['total bilirubin','Total bilirubin'],['direct bilirubin','Direct bilirubin'],
+  ['total protein','Total protein'],['total cholesterol','Total cholesterol'],
+  ['uric acid','Uric acid'],['troponin i','Troponin I'],['troponin t','Troponin T'],
+  ['malaria rapid test','Malaria rapid test'],['malaria smear','Malaria smear'],
+  ['dengue ns1','Dengue NS1'],['dengue igg','Dengue IgG'],['dengue igm','Dengue IgM'],
+  ['pregnancy test','Pregnancy test'],['hepatitis b','Hepatitis B'],['hepatitis c','Hepatitis C']
+])
+const labUnit=/^(%|(?:[x×]?\s*10(?:[³⁶⁹]|\^?(?:12|9|6|3)|¹²)|[munpµμ]?mol|[munpµμ]?g|[mk]?i?u|meq|cells?)\s*\/\s*(?:[uµμmd]?l|mm³)|mm\s*hg|mm\s*\/\s*h(?:r)?|fl|pg|seconds?|sec|s)(?=\s|$|[([])/i
+const labRange=/^[([]?\s*([+−-]?\d+(?:[.,]\d+)?\s*(?:[-–—−]|to)\s*[+−-]?\d+(?:[.,]\d+)?|[<>≤≥]=?\s*\d+(?:[.,]\d+)?)(?=$|\s|[)\]])/i
+const labKey=s=>s.toLowerCase().replace(/[:+%#-]+$/,'')
+const labCenter=w=>(w.bbox.y0+w.bbox.y1)/2
 function labRows(words){
-  // Locate results on the same baseline, even when the OCR engine splits the columns into separate blocks.
-  const rows=[]
-  const used=new Set()
-  const center=w=>(w.bbox.y0+w.bbox.y1)/2
-  const sortedWords=words.slice().sort((a,b)=>a.bbox.x0-b.bbox.x0)
-  for(const label of words){
-    const key=label.text.toLowerCase().replace(/[:+%#-]+$/,'')
-    if(!Object.hasOwn(labLabels,key))continue
+  const rows=[],used=new Set()
+  const sorted=words.slice().sort((a,b)=>a.bbox.x0-b.bbox.x0)
+  for(const label of sorted){
+    if(used.has(label))continue
+    const key=labKey(label.text)
+    if(!Object.hasOwn(labLabels,key)&&!['white','red','blood','fasting','random','direct','total','uric','pregnancy','hepatitis'].includes(key))continue
     const height=label.bbox.y1-label.bbox.y0
-    const right=sortedWords.filter(w=>w.bbox.x0>=label.bbox.x1&&w.bbox.x0-label.bbox.x1<height*19&&
-      Math.abs(center(w)-center(label))<height*0.6&&!/^[|:]+$/.test(w.text))
+    const right=sorted.filter(w=>w.bbox.x0>=label.bbox.x1&&w.bbox.x0-label.bbox.x1<height*34&&
+      Math.abs(labCenter(w)-labCenter(label))<height*0.61&&!/^[|:=]+$/.test(w.text))
+    let test=labLabels[key]
+    for(const n of [2,1]){
+      const phrase=[key,...right.slice(0,n).map(w=>labKey(w.text))].join(' ')
+      if(right.length>=n&&labPhrases.has(phrase)){
+        test=labPhrases.get(phrase)
+        right.splice(0,n).forEach(w=>used.add(w))
+        break
+      }
+    }
+    if(!test)continue
+    const differential=['Gran','Lymph','Mono','Neutrophils','Eosinophils','Basophils'].includes(test)
     if(/^count$|^\(rel\)$/i.test(right[0]?.text))right.shift()
-    const result=right.shift()
-    if(!result||used.has(result)||!/^[-+<>]?\d+(?:[.,]\d+)?$/.test(result.text))continue
-    // A bare power of ten next to a volume unit can be a misread unit on an empty row.
-    if(/^10[369]?$/.test(result.text)&&/^[/^]/.test(right[0]?.text))continue
-    used.add(result)
-    const tail=right.map(w=>w.text).join(' ').split(/\s+(?:gran|lymph|mono|rbc|wbc|hb|hct|mcv|mch)\b/i)[0]
-    const unit=tail.match(/^(%|(?:10(?:[³⁶⁹]|\^[369])|mmol|µmol|umol|mg|g)\s*\/\s*(?:[uµμ]l|dl|l)|fl|pg)(?=\s|$)/i)?.[1]||''
-    const range=tail.slice(unit.length).trim().match(/^\(\s*(\d+(?:[.,]\d+)?\s*[-–]\s*\d+(?:[.,]\d+)?)\s*\)/)?.[1]||''
-    const differential=['gran','lymph','mono','granulocytes','lymphocytes','monocytes'].includes(key)
-    const suffix=!differential?'':unit==='%'||label.text.endsWith('%')?' (%)':unit.startsWith('10')?' (absolute)':''
-    rows.push({test:labLabels[key]+suffix,value:result.text,unit,range,uncertain:Math.min(label.confidence,result.confidence)<80||(differential&&!suffix)})
+    let marker=label.text.match(/[%#]$/)?.[0]
+    if(differential&&/^[%#]$/.test(right[0]?.text))marker=right.shift().text
+    const start=right[0]
+    if(!start||used.has(start)||start.bbox.x0-label.bbox.x1>height*23)continue
+    let token=right.shift(),value=token.text,unit='',flag=false
+    const tokens=[token]
+    function take(){
+      token=right.shift()
+      tokens.push(token)
+      return token.text
+    }
+    if(/^(?:[<>≤≥]=?|[-+−])$/.test(value)&&right.length)value+=take()
+    if(/^(?:not|non)$/i.test(value)&&/^(?:detected|reactive)$/i.test(right[0]?.text))value+=' '+take()
+    const qualitative=/^(?:positive|negative|reactive|non[- ]?reactive|(?:not )?detected|indeterminate|trace)$/i.test(value)
+    if(!qualitative){
+      // Avoid interpreting assay names (HIV 1 & 2) or a broken decimal as a result.
+      if(['HIV','HCV','HBsAg','COVID-19','Hepatitis B','Hepatitis C'].includes(test))continue
+      if(/^(?:[.,]\d*|[eE][+-]?\d+)$/.test(right[0]?.text))continue
+      const match=value.match(/^([<>≤≥]=?)?([+−-]?(?:\d+(?:[.,]\d+)?|[.,]\d+))([HL*↑↓])?(.*)$/)
+      if(!match)continue
+      value=(match[1]||'')+match[2]
+      flag=!!match[3]
+      if(match[4]){
+        if(match[4].match(labUnit)?.[1]!==match[4])continue
+        unit=match[4]
+      }
+      // Never use the first bound of an unbracketed range or a unit multiplier as a result.
+      if(/^(?:[-–—−]|to)(?:\d|$)/i.test(right[0]?.text)||/^10[369]?$/.test(value)&&/^[/^³⁶⁹]/.test(right[0]?.text))continue
+      if(/^[HL*↑↓]$/.test(right[0]?.text)){take();flag=true}
+    }
+    const tail=right.map(w=>w.text).join(' ')
+    const separate=unit?'':tail.match(labUnit)?.[1]||''
+    unit=unit||separate
+    const rest=tail.slice(separate.length).trim()
+    const range=rest.match(labRange)?.[1]||''
+    const suffix=!differential?'':unit==='%'||marker==='%'?' (%)':unit.includes('10')||marker==='#'?' (absolute)':''
+    const confidence=Math.min(label.confidence,...tokens.map(w=>w.confidence))
+    for(const w of tokens)used.add(w)
+    const end=right.find(w=>Object.hasOwn(labLabels,labKey(w.text))&&w.bbox.x0>token.bbox.x1)
+    rows.push({test:test+suffix,value,unit,range,confidence,
+      uncertain:confidence<80||flag||(differential&&!suffix)||(!unit&&!qualitative)||!!(rest&&!range&&!end),
+      x:label.bbox.x0,y:labCenter(label),height,right:end?Math.max(token.bbox.x1,end.bbox.x0-height*.65):right.at(-1)?.bbox.x1||token.bbox.x1})
   }
-  return rows
+  return rows.sort((a,b)=>a.y-b.y||a.x-b.x)
 }
 
-async function* labPages(blob,pdf){
+// PDF.js gives each run a baseline. Split the run into positioned words for the same parser.
+function pdfLabWords(items,viewport,util){
+  const words=[]
+  for(const item of items){
+    if(!item.str?.trim())continue
+    const m=util.transform(viewport.transform,item.transform)
+    if(m[0]<=0||Math.abs(m[1])>Math.abs(m[0])*0.1)continue
+    const height=Math.hypot(m[2],m[3]),step=item.width*viewport.scale/item.str.length
+    for(const match of item.str.matchAll(/\S+/gu)){
+      const x0=m[4]+step*match.index
+      words.push({text:match[0],confidence:100,bbox:{x0,x1:x0+step*match[0].length,y0:m[5]-height,y1:m[5]}})
+    }
+  }
+  return words
+}
+
+async function* labPages(blob,pdf,extract=false){
   if(pdf){
     const reader=await import('/ocr/pdf.min.mjs')
     reader.GlobalWorkerOptions.workerSrc='/ocr/pdf.worker.min.mjs'
@@ -51,6 +132,15 @@ async function* labPages(blob,pdf){
         canvas.width=viewport.width
         canvas.height=viewport.height
         await page.render({canvasContext:canvas.getContext('2d'),viewport}).promise
+        if(extract){
+          const content=await page.getTextContent().catch(()=>null)
+          if(content){
+            canvas.textItems=content.items
+            canvas.textWords=pdfLabWords(content.items,viewport,reader.Util)
+            const ops=await page.getOperatorList()
+            canvas.hasImages=ops.fnArray.some(n=>n===reader.OPS.paintImageXObject||n===reader.OPS.paintInlineImageXObject)
+          }
+        }
         yield canvas
         page.cleanup()
       }
@@ -69,40 +159,126 @@ async function* labPages(blob,pdf){
     yield canvas
   }
 }
-async function scanLab(blob,pdf,active,status,showPage){
-  if(!window.Tesseract)await new Promise((resolve,reject)=>{
-    const script=document.createElement('script')
-    script.src='/ocr/tesseract.min.js'
-    script.onload=resolve
-    script.onerror=reject
-    document.head.append(script)
-  })
-  const worker=await Tesseract.createWorker('eng',1,{
-    workerPath:'/ocr/worker.min.js',workerBlobURL:false,corePath:'/ocr/tesseract-core-lstm.wasm.js',
-    langPath:'/ocr',cacheMethod:'none',errorHandler:()=>{}
-  })
-  const rows=[],ids=new Set()
-  try{
-    await worker.setParameters({tessedit_pageseg_mode:'11'})
-    let page=0
-    for await(const canvas of labPages(blob,pdf)){
-      if(!active())break
-      if(showPage)showPage(canvas)
-      status.textContent='Reading page '+(++page)+' on this device…'
-      // Boost the contrast of the red instrument values while retaining the printed labels.
-      const ctx=canvas.getContext('2d'),pixels=ctx.getImageData(0,0,canvas.width,canvas.height)
-      const d=pixels.data
-      for(let i=0;i<d.length;i+=4){
-        if(d[i]>d[i+1]+22&&d[i]>d[i+2]+15)d[i]=d[i+1]=d[i+2]=Math.max(0,d[i+1]-65)
-      }
-      ctx.putImageData(pixels,0,0)
-      const {data}=await worker.recognize(canvas,{}, {blocks:true,text:true})
-      for(const id of data.text.match(/MSS\d{8}\.\d{2,}[A-Z]*/gi)||[])ids.add(id.toUpperCase())
-      const words=(data.blocks||[]).flatMap(b=>b.paragraphs.flatMap(p=>p.lines.flatMap(l=>l.words)))
-      rows.push(...labRows(words).map(r=>({...r,page})))
+function labIds(text,ids){
+  for(const match of text.matchAll(/\bMSS\s*(\d{8})\s*\.\s*(\d{2,})([a-z]*)\b/gi)){
+    ids.add('MSS'+match[1]+'.'+match[2]+match[3].toUpperCase())
+  }
+}
+function mergeLabReadings(rows,found){
+  for(const next of found){
+    const same=rows.find(r=>Math.abs(r.y-next.y)<Math.max(r.height,next.height)*0.65&&
+      Math.abs(r.x-next.x)<Math.max(r.height,next.height)*1.6)
+    if(!same){rows.push(next);continue}
+    same.uncertain ||= next.uncertain
+    same.right=Math.max(same.right,next.right)
+    if(same.test!==next.test||same.value!==next.value){
+      // A staff member must resolve conflicting readings from the original.
+      same.value=''
+      same.uncertain=true
+      same.conflict=true
+      same.uncertain ||= next.uncertain
+    same.right=Math.max(same.right,next.right)
+    if(same.test!==next.test)same.test=''
+      continue
     }
-    return {rows,ids}
-  }finally{await worker.terminate()}
+    for(const k of ['unit','range']){
+      if(same[k+'Conflict'])continue
+      if(!same[k])same[k]=next[k]
+      else if(next[k]&&same[k].replace(/\s/g,'')!==next[k].replace(/\s/g,'')){
+        same[k]=''
+        same[k+'Conflict']=true
+        same.uncertain=true
+      }
+    }
+  }
+}
+function labStrip(canvas,row){
+  const strip=document.createElement('canvas'),h=row.height
+  const x=Math.max(0,row.x-h*.5),y=Math.max(0,row.y-h)
+  const width=Math.min(canvas.width-x,row.right-x+h*.4),height=Math.min(canvas.height-y,2*h)
+  const scale=Math.min(1,1400/width,160/height)
+  strip.width=Math.ceil(width*scale)
+  strip.height=Math.ceil(height*scale)
+  strip.setAttribute('aria-label','Original report row')
+  strip.className='lab-strip'
+  strip.getContext('2d').drawImage(canvas,x,y,width,height,0,0,strip.width,strip.height)
+  return strip
+}
+function labContrast(original,angle){
+  const canvas=document.createElement('canvas')
+  canvas.width=angle%180?original.height:original.width
+  canvas.height=angle%180?original.width:original.height
+  const ctx=canvas.getContext('2d',{willReadFrequently:true})
+  ctx.translate(canvas.width/2,canvas.height/2)
+  ctx.rotate(angle*Math.PI/180)
+  ctx.drawImage(original,-original.width/2,-original.height/2)
+  return canvas
+}
+async function scanLab(blob,pdf,active,status,showPage){
+  let worker
+  const rows=[],ids=new Set(),emptyPages=[]
+  async function read(canvas,mode){
+    if(!window.Tesseract)await new Promise((resolve,reject)=>{
+      const script=document.createElement('script')
+      script.src='/ocr/tesseract.min.js'
+      script.onload=resolve
+      script.onerror=reject
+      document.head.append(script)
+    })
+    worker??=await Tesseract.createWorker('eng',1,{
+      workerPath:'/ocr/worker.min.js',workerBlobURL:false,corePath:'/ocr/tesseract-core-lstm.wasm.js',
+      langPath:'/ocr',cacheMethod:'none',errorHandler:()=>{}
+    })
+    if(!active())return []
+    await worker.setParameters({tessedit_pageseg_mode:mode})
+    const {data}=await worker.recognize(canvas,{}, {blocks:true,text:true})
+    labIds(data.text,ids)
+    const words=(data.blocks||[]).flatMap(b=>b.paragraphs.flatMap(p=>p.lines.flatMap(l=>l.words)))
+    return labRows(words)
+  }
+  try{
+    let page=0
+    for await(const canvas of labPages(blob,pdf,true)){
+      if(!active())break
+      showPage?.(canvas)
+      status.textContent='Reading page '+(++page)+' on this device…'
+      const found=[]
+      if(canvas.textItems){
+        labIds(canvas.textItems.map(t=>t.str).join(' '),ids)
+        const textRows=labRows(canvas.textWords)
+        found.push(...textRows.map(row=>({...row,source:'PDF text'})))
+      }
+      let original=canvas
+      // An embedded table can coexist with scanned content. Check raster pages as well.
+      if(!found.length||canvas.hasImages){
+        for(const angle of [0,90,270,180]){
+          if(!active())break
+          if(angle)status.textContent='Checking page '+page+' at '+angle+'°…'
+          original=angle?labContrast(canvas,angle):canvas
+          const enhanced=labContrast(original,0)
+          const ctx=enhanced.getContext('2d'),pixels=ctx.getImageData(0,0,enhanced.width,enhanced.height)
+          const d=pixels.data
+          for(let i=0;i<d.length;i+=4){
+            if(d[i]>d[i+1]+22&&d[i]>d[i+2]+15)d[i]=d[i+1]=d[i+2]=Math.max(0,d[i+1]-65)
+          }
+          ctx.putImageData(pixels,0,0)
+          mergeLabReadings(found,await read(enhanced,'11'))
+          if(!active())break
+          if(!angle||found.length){
+            status.textContent='Checking printed rows on page '+page+'…'
+            mergeLabReadings(found,await read(original,'6'))
+          }
+          if(found.length)break
+        }
+      }
+      if(!found.length)emptyPages.push(page)
+      for(const row of found.sort((a,b)=>a.y-b.y||a.x-b.x)){
+        if(rows.length>=100)throw Error('Too many results')
+        rows.push({...row,page,strip:labStrip(original,row)})
+      }
+    }
+    return {rows,ids,emptyPages}
+  }finally{await worker?.terminate()}
 }
 
 const labFields={test:'Test',value:'Result',unit:'Unit',range:'Reference range'}
@@ -227,11 +403,14 @@ function labSummary(f){
 }
 function labEditor(container,r){
   const row=document.createElement('fieldset')
-  row.innerHTML='<legend>'+esc(r.page?'Page '+r.page+' · OCR suggestion':'Manual review')+'</legend>'+
-    (r.uncertain?'<small>Uncertain reading or column. Check against the original.</small>':'')+
+  row.innerHTML='<legend>'+esc(r.page?'Page '+r.page+' · '+(r.source||'OCR')+' suggestion':'Manual review')+'</legend>'+
+    (r.conflict?'<small>Readings disagree. Check the original and enter the missing fields.</small>':
+      r.uncertain?'<small>Check the reading, units and column against the original.</small>':'')+
     '<div class="lab-inputs">'+Object.entries(labFields).map(([k,title])=>
       '<label>'+title+'<input autocomplete="off" maxlength="100" data-col="'+k+'" value="'+esc(r[k])+'" '+(['test','value'].includes(k)?'required':'')+'></label>').join('')+
     '</div><div class="row"><label><input type="checkbox" required>Checked against report</label><button type="button" class="link">Remove</button></div>'
+  if(r.strip)row.querySelector('.lab-inputs').before(r.strip)
+  if(r.uncertain)row.classList.add('lab-check')
   row.querySelector('button').onclick=()=>row.remove()
   row.querySelector('.lab-inputs').oninput=()=>row.querySelector('[type=checkbox]').checked=false
   container.append(row)
@@ -293,6 +472,11 @@ async function reviewLab(id,remaining=[]){
       }
       rows=scan.rows
       if(!scan.ids.size)warning='MSS number not verified. '+warning
+      if(rows.length){
+        const flagged=rows.filter(r=>r.uncertain).length
+        warning=rows.length+' suggested · '+flagged+' flagged for closer review. '+
+          (scan.emptyPages.length?'No suggestions on page '+scan.emptyPages.join(', ')+'. ':'')+warning
+      }
       if(!rows.length)warning='No supported results detected. Enter values manually. '+warning
     }catch{
       rows=[]

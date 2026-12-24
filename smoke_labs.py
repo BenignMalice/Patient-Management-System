@@ -20,6 +20,14 @@ def samples(out):
     pdf=Canvas(str(out/'sample.pdf'),pagesize=im.size)
     pdf.drawImage(ImageReader(im),0,0)
     pdf.save()
+    pdf=Canvas(str(out/'typed.pdf'))
+    for i,line in enumerate(['MSS20261224.03RD','Blood glucose 5.3 mmol/L 3.9 - 5.6',
+                             'HIV Non-reactive','Dengue NS1 Negative','CRP < 5 mg/L (< 10)',
+                             'Na+ 135 - 145','WBC (5 - 11.6)','Hb 13 . 5','HIV 1 & 2']):
+        pdf.drawString(40,760-30*i,line)
+    pdf.showPage()
+    pdf.drawString(40,760,'Blood glucose 6.7 mmol/L (3.9 - 5.6)')
+    pdf.save()
 
 app.crypt=lambda data,protect:data
 app.PRACTICE=True
@@ -40,6 +48,26 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         p.fill('#repeatPin','0391')
         p.get_by_role('button',name='Create administrator',exact=True).click()
         p.wait_for_selector('#daily')
+        p.evaluate("()=>{const el=document.createElement('input');el.type='file';el.id='scanner';document.body.append(el)}")
+        p.set_input_files('#scanner',str(out/'typed.pdf'))
+        result=p.evaluate('''async()=>{
+            const el=document.querySelector('#scanner')
+            const {rows,ids}=await scanLab(el.files[0],true,()=>true,{})
+            el.remove()
+            return [[...ids],rows.map(r=>[r.page,r.test,r.value,r.unit,r.range,r.source])]
+        }''')
+        assert result==[['MSS20261224.03RD'],[
+            [1,'Blood glucose','5.3','mmol/L','3.9 - 5.6','PDF text'],
+            [1,'HIV','Non-reactive','','','PDF text'],
+            [1,'Dengue NS1','Negative','','','PDF text'],
+            [1,'CRP','<5','mg/L','< 10','PDF text'],
+            [2,'Blood glucose','6.7','mmol/L','3.9 - 5.6','PDF text']]], result
+        assert p.evaluate('''()=>{
+            const r={x:10,y:15,height:12,test:'Hb',value:'13.1',unit:'g/dL',range:'',right:60}
+            const rows=[r]
+            mergeLabReadings(rows,[{...r,value:'13.7'}])
+            return [rows.length,r.conflict,r.value]
+        }''')==[1,True,'']
         def click(name):
             p.get_by_role('button',name=name,exact=True).first.click()
         click('＋ New patient')
@@ -63,6 +91,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
             p.wait_for_selector('#labRows fieldset')
             tests=p.locator('#labRows [data-col=test]').evaluate_all('els=>els.map(e=>e.value)')
             values=p.locator('#labRows [data-col=value]').evaluate_all('els=>els.map(e=>e.value)')
+            assert p.locator('#labRows .lab-strip').count()==len(tests)==10, (tests,values)
             assert values[tests.index('WBC')]=='8.27', (tests,values)
             assert values[tests.index('Gran (%)')]=='67.5' and '5.58' in values
             click('Save reviewed results')
