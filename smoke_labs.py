@@ -6,7 +6,29 @@ from reportlab.pdfgen.canvas import Canvas
 from reportlab.lib.utils import ImageReader
 from PIL import Image,ImageDraw,ImageFont,ImageChops
 
+def ruled_report(out):
+    im=Image.new('RGB',(1400,580),'white')
+    d=ImageDraw.Draw(im)
+    font=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',26)
+    d.text((36,22),'Laboratory Investigation Request and Results',font=font,fill='black')
+    xs=[24,160,262,510,676,788,942,1100,1212,1376]
+    for x in xs:d.line((x,80,x,548),fill='black',width=3)
+    for y in range(80,549,52):d.line((24,y,1376,y),fill='black',width=3)
+    for j,row in enumerate([
+    ['Blood gas','','','CBC / FBC'],
+    ['pH','','(7.35 - 7.45)','WBC','8.27','10³/µl'],
+    ['PCO2','','mmHg (35-45)','Gran count','67.5','%','Gran count','5.58','10³/µl'],
+    ['PO2','','mmHg (80-100)','Lymph','26.1','%','Lymph','2.16','10³/µl'],
+    ['BE','','(-2 to 2)','Mono','6.4','%','Mono','0.53','10³/µl'],
+    ['HCO3','','mmol/L (22-26)','RBC','4.56','10⁶/µl'],
+    ['Na+','138','mmol/L (135-145)','Hb','13.2','g/dL'],
+    ['K+','3.9','mmol/L (3.5-5)','MCV','88','fL'],
+    ['Cl','101','mmol/L (98-107)','MCH','28.6','pg']]):
+     for i,t in enumerate(row):d.text((xs[i]+8,89+j*52),t,font=font,fill='#a22' if i in (1,4,7) else 'black')
+    im.save(out/'grid.jpg',quality=90)
+
 def samples(out):
+    ruled_report(out)
     im=Image.new('RGB',(1400,510),'white')
     d=ImageDraw.Draw(im)
     font=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',27)
@@ -106,7 +128,25 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
             }""")
             assert len(readings)==len(expected) and {r[0] for r in readings}==set(expected), readings
             assert all(v==expected[k] or (not v and conflict) for k,v,conflict in readings), readings
-            assert sum(not v for k,v,c in readings)<=int(photo=='shade.jpg'), readings
+            # The shaded sample produces both 2:16 and 2.16. Require review
+            # for this punctuation disagreement as well as the conflicting Gran count.
+            permitted_blanks={'Gran (%)','Lymph'} if photo=='shade.jpg' else set()
+            assert {k for k,v,c in readings if not v}<=permitted_blanks, readings
+        p.evaluate("()=>{const el=document.createElement('input');el.type='file';el.id='grid';document.body.append(el)}")
+        p.set_input_files('#grid',str(out/'grid.jpg'))
+        grid=p.evaluate("""async()=>{
+            const el=document.querySelector('#grid')
+            const {rows}=await scanLab(el.files[0],false,()=>true,{})
+            el.remove()
+            return rows.map(r=>[r.test,r.value,r.unit,r.exponent,r.unclearNumber||r.conflict])
+        }""")
+        expected={k+(' (absolute)' if k in ('Gran','Lymph','Mono') else ''):v for k,v in expected.items()}
+        expected.update(Potassium='3.9',MCV='88',Chloride='101',MCH='28.6')
+        assert len(grid)==14 and {r[0] for r in grid}==set(expected),grid
+        assert all(v==expected[k] or (not v and flag) for k,v,u,e,flag in grid),grid
+        assert sum(bool(r[1]) for r in grid)>=12,grid
+        assert any(k=='WBC' and e and not u for k,v,u,e,f in grid),grid
+        assert any(k=='Sodium' and u=='mmol/L' for k,v,u,e,f in grid),grid
         assert p.evaluate('''()=>{
             const r={x:10,y:15,height:12,test:'Hb',value:'13.1',unit:'g/dL',range:'',right:60}
             const rows=[r]

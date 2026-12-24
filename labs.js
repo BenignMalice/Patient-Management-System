@@ -88,7 +88,10 @@ function labRows(words){
     if(/^(?:[<>≤≥]=?|[-+−])$/.test(value)&&right.length)value+=take()
     if(/^(?:not|non)$/i.test(value)&&/^(?:detected|reactive)$/i.test(right[0]?.text))value+=' '+take()
     const qualitative=/^(?:positive|negative|reactive|non[- ]?reactive|(?:not )?detected|indeterminate|trace)$/i.test(value)
-    if(!qualitative){
+    // A colon between digits can be an OCR error or a printed ratio.
+    const unclearNumber=/^\d+:\d+$/.test(value)
+    if(unclearNumber)value=''
+    if(!qualitative&&!unclearNumber){
       // Avoid interpreting assay names (HIV 1 & 2) or a broken decimal as a result.
       if(['HIV','HCV','HBsAg','COVID-19','Hepatitis B','Hepatitis C'].includes(test))continue
       if(/^(?:[.,]\d*|[eE][+-]?\d+)$/.test(right[0]?.text))continue
@@ -110,6 +113,9 @@ function labRows(words){
     const rest=tail.slice(separate.length).trim()
     const range=rest.match(labRange)?.[1]||''
     const suffix=!differential?'':unit==='%'||marker==='%'?' (%)':unit.includes('10')||marker==='#'?' (absolute)':''
+    // A flattened superscript must never turn a multiplier into a literal 103 or 106.
+    const exponent=/^[x×]?\s*10(?:[369]|12)\s*\//i.test(unit)
+    if(exponent)unit=''
     // A blank result cell may leave the previous measurement directly after the label.
     const underOtherHeader=otherColumns.some(w=>w.bbox.y1<label.bbox.y0&&
       label.bbox.y0-w.bbox.y1<height*55&&start.bbox.x0>=w.bbox.x0-height*.65&&
@@ -121,8 +127,8 @@ function labRows(words){
     const confidence=Math.min(label.confidence,...tokens.map(w=>w.confidence))
     for(const w of tokens)used.add(w)
     const end=right.find(w=>Object.hasOwn(labLabels,labKey(w.text))&&w.bbox.x0>token.bbox.x1)
-    rows.push({test:test+suffix,value,unit,range:ambiguous?'':range,confidence,ambiguous,header,
-      uncertain:ambiguous||confidence<80||flag||(differential&&!suffix)||(!unit&&!qualitative)||!!(rest&&!range&&!end),
+    rows.push({test:test+suffix,value,unit,range:ambiguous?'':range,confidence,ambiguous,header,exponent,unclearNumber,
+      uncertain:exponent||unclearNumber||ambiguous||confidence<80||flag||(differential&&!suffix)||(!unit&&!qualitative)||!!(rest&&!range&&!end),
       x:label.bbox.x0,y:labCenter(label),height,right:end?Math.max(token.bbox.x1,end.bbox.x0-height*.65):right.at(-1)?.bbox.x1||token.bbox.x1})
   }
   return rows.sort((a,b)=>a.y-b.y||a.x-b.x)
@@ -210,6 +216,8 @@ function mergeLabReadings(rows,found){
     same.uncertain ||= next.uncertain
     same.ambiguous ||= next.ambiguous
     same.header ||= next.header
+    same.exponent ||= next.exponent
+    same.unclearNumber ||= next.unclearNumber
     if(same.ambiguous)same.value=same.unit=same.range=''
 
     same.right=Math.max(same.right,next.right)
@@ -336,6 +344,41 @@ function correctLabLighting(page){
   ctx.putImageData(pixels,0,0)
   return copy
 }
+// Detect long printed rules before erasing either axis so crossings don't
+// break a vertical line into short segments. Only alter the OCR copy.
+function removeLabGrid(image){
+  const {data,width,height}=image
+  const lines=[]
+  function trace(length,count,step,stride){
+    const limit=Math.max(90,Math.ceil(length*.10))
+    for(let n=0;n<count;n++){
+      const offset=n*stride
+      let start=0
+      for(let i=0;i<=length;i++){
+        const pos=(offset+i*step)*4
+        if(i<length&&data[pos]<155&&data[pos+1]<155&&data[pos+2]<155)continue
+        if(i-start>=limit)lines.push([offset+start*step,step,i-start])
+        start=i+1
+      }
+    }
+  }
+  trace(width,height,1,width)
+  trace(height,width,width,1)
+  if(!lines.some(l=>l[1]===1)||!lines.some(l=>l[1]===width))return false
+  for(const [offset,step,length] of lines){
+    for(let n=0;n<length;n++){
+      const pos=4*(offset+n*step)
+      // Clear pale antialiasing at the rule edge without touching dark glyphs.
+      const across=4*(step===1?width:1)
+      for(const edge of [pos-across,pos+across]){
+        if(data[edge]>154&&data[edge+1]>154&&data[edge+2]>154)
+          data[edge]=data[edge+1]=data[edge+2]=255
+      }
+      data[pos]=data[pos+1]=data[pos+2]=255
+    }
+  }
+  return true
+}
 async function scanLab(blob,pdf,active,status,showPage){
   let worker
   const rows=[],ids=new Set(),emptyPages=[]
@@ -383,16 +426,26 @@ async function scanLab(blob,pdf,active,status,showPage){
           const balanced=correctLabLighting(original)
           const enhanced=rotateLab(balanced,0)
           const ctx=enhanced.getContext('2d'),pixels=ctx.getImageData(0,0,enhanced.width,enhanced.height)
+          const grid=removeLabGrid(pixels)
+          let table
+          if(grid){
+            status.textContent='Reading table cells on page '+page+'…'
+            table=rotateLab(balanced,0)
+            table.getContext('2d').putImageData(pixels,0,0)
+          }
           const d=pixels.data
           for(let i=0;i<d.length;i+=4){
-            if(d[i]>d[i+1]+22&&d[i]>d[i+2]+15)d[i]=d[i+1]=d[i+2]=Math.max(0,d[i+1]-65)
+            if(d[i]>d[i+1]+22&&d[i]>d[i+2]+15){
+              const boost=grid?d[i]-d[i+1]:65
+              d[i]=d[i+1]=d[i+2]=Math.max(0,d[i+1]-boost)
+            }
           }
           ctx.putImageData(pixels,0,0)
           mergeLabReadings(found,await read(enhanced,'11'))
           if(!active())break
           if(!angle||found.length){
             status.textContent='Checking printed rows on page '+page+'…'
-            mergeLabReadings(found,await read(balanced,'6'))
+            mergeLabReadings(found,await read(table||balanced,'6'))
           }
           if(found.length)break
         }
@@ -545,8 +598,10 @@ function labEditor(container,r){
   row.innerHTML='<legend>'+esc(r.page?'Page '+r.page+' · '+(r.source||'OCR')+' suggestion':'Manual review')+'</legend>'+
     (r.header?'<small>Multiple dates or times. Check the collection column against the original. Enter only the result for this visit or remove the row.</small>':
       r.ambiguous?'<small>Possible previous result or reference column. Enter the current result only if clear on the original. Otherwise remove this row.</small>':
+      r.unclearNumber?'<small>Unclear punctuation between digits. Check the original before entering the result.</small>':
       r.conflict?'<small>Readings disagree. Check the original and enter the missing fields.</small>':
-      r.uncertain?'<small>Check the reading, units and column against the original.</small>':'')+
+      r.uncertain&&!r.exponent?'<small>Check the reading, units and column against the original.</small>':'')+
+    (r.exponent?' <small>Check the printed exponent and verify the complete unit against the original.</small>':'')+
     '<div class="lab-inputs">'+Object.entries(labFields).map(([k,title])=>
       '<label>'+title+'<input autocomplete="off" maxlength="100" data-col="'+k+'" value="'+esc(r[k])+'" '+(['test','value'].includes(k)?'required':'')+'></label>').join('')+
     '</div><div class="row"><label><input type="checkbox" required>Checked against report</label><button type="button" class="link">Remove</button></div>'
