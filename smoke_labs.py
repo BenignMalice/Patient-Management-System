@@ -4,7 +4,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 from reportlab.pdfgen.canvas import Canvas
 from reportlab.lib.utils import ImageReader
-from PIL import Image,ImageDraw,ImageFont
+from PIL import Image,ImageDraw,ImageFont,ImageChops
 
 def samples(out):
     im=Image.new('RGB',(1400,510),'white')
@@ -17,6 +17,8 @@ def samples(out):
      for i,v in enumerate(cols):d.text(([430,625,740,1020,1230][i],165+j*53),v,font=font,fill='#aa2222' if i%2 else 'black')
     for x,t in [(32,'Na+'),(180,'138'),(270,'mmol/l')]:d.text((x,430),t,font=font,fill='black')
     im.save(out/'sample.png')
+    shade=Image.linear_gradient('L').rotate(90).resize(im.size).point(lambda v:75+int(v*.7))
+    ImageChops.multiply(im,shade.convert('RGB')).save(out/'shade.jpg',quality=84)
     im.rotate(-7,resample=Image.Resampling.BICUBIC,expand=True,fillcolor='white').save(out/'tilted.jpg',quality=80)
     pdf=Canvas(str(out/'sample.pdf'),pagesize=im.size)
     pdf.drawImage(ImageReader(im),0,0)
@@ -35,6 +37,18 @@ def samples(out):
     pdf.drawString(40,595,'RBC')
     pdf.drawString(210,595,'4.77')
     pdf.drawString(40,565,'WBC 5.2 6.7')
+    pdf.showPage()
+    for x,label in [(40,'Test'),(120,'18/12/2026'),(220,'23/12/2026')]:
+        pdf.drawString(x,710,label)
+    pdf.drawString(40,670,'WBC')
+    pdf.drawString(120,670,'8.1')
+    pdf.drawString(40,630,'Sodium')
+    pdf.drawString(220,630,'138')
+    pdf.showPage()
+    for x,label in [(40,'Test'),(120,'08:15'),(220,'14:00')]:
+        pdf.drawString(x,710,label)
+    pdf.drawString(40,670,'Glucose')
+    pdf.drawString(120,670,'5.6')
     pdf.save()
 
 app.crypt=lambda data,protect:data
@@ -62,6 +76,8 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
             const el=document.querySelector('#scanner')
             const {rows,ids}=await scanLab(el.files[0],true,()=>true,{})
             el.remove()
+            if(!rows.filter(r=>r.page>=3).every(r=>r.ambiguous&&r.header&&r.strip.height>0))
+                throw Error('Missing date or time column warning')
             return [[...ids],rows.map(r=>[r.page,r.test,r.value,r.unit,r.range,r.source])]
         }''')
         assert result==[['MSS20261224.03RD'],[
@@ -73,16 +89,24 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
             [2,'Hb','13.2','g/dL','','PDF text'],
             [2,'HCO3','22','mmol/L','','PDF text'],
             [2,'RBC','','','','PDF text'],
-            [2,'WBC','','','','PDF text']]], result
-        p.evaluate("()=>{const el=document.createElement('input');el.type='file';el.id='tilted';document.body.append(el)}")
-        p.set_input_files('#tilted',str(out/'tilted.jpg'))
-        tilted=p.evaluate('''async()=>{
-            const el=document.querySelector('#tilted')
-            const {rows}=await scanLab(el.files[0],false,()=>true,{})
-            el.remove()
-            return rows.map(r=>r.value)
-        }''')
-        assert sorted(tilted)==sorted(['8.27','67.5','5.58','26.1','2.16','6.4','0.53','4.56','13.2','138']),tilted
+            [2,'WBC','','','','PDF text'],
+            [3,'WBC','','','','PDF text'],
+            [3,'Sodium','','','','PDF text'],
+            [4,'Glucose','','','','PDF text']]], result
+        expected={'WBC':'8.27','Gran (%)':'67.5','Gran':'5.58','Lymph (%)':'26.1','Lymph':'2.16',
+                  'Mono (%)':'6.4','Mono':'0.53','RBC':'4.56','Hb':'13.2','Sodium':'138'}
+        for photo in ['tilted.jpg','shade.jpg']:
+            p.evaluate("()=>{const el=document.createElement('input');el.type='file';el.id='photo';document.body.append(el)}")
+            p.set_input_files('#photo',str(out/photo))
+            readings=p.evaluate("""async()=>{
+                const el=document.querySelector('#photo')
+                const {rows}=await scanLab(el.files[0],false,()=>true,{})
+                el.remove()
+                return rows.map(r=>[r.test,r.value,r.conflict])
+            }""")
+            assert len(readings)==len(expected) and {r[0] for r in readings}==set(expected), readings
+            assert all(v==expected[k] or (not v and conflict) for k,v,conflict in readings), readings
+            assert sum(not v for k,v,c in readings)<=int(photo=='shade.jpg'), readings
         assert p.evaluate('''()=>{
             const r={x:10,y:15,height:12,test:'Hb',value:'13.1',unit:'g/dL',range:'',right:60}
             const rows=[r]

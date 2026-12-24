@@ -44,6 +44,17 @@ function labRows(words){
   }).sort((a,b)=>a.bbox.x0-b.bbox.x0)
   const otherColumns=sorted.filter(w=>/^(previous|prior|prev\.?|historical|reference|normal|range)$/i.test(w.text))
 
+  // Multiple collection dates or times can surround empty result cells.
+  // Never assume the first populated column is the current specimen.
+  const stamps=sorted.filter(w=>/^(?:\d{1,4}[-/.]\d{1,2}[-/.]\d{2,4}|\d{1,2}:\d{2}(?::\d{2})?)$/.test(w.text))
+  const headers=[]
+  for(const stamp of stamps){
+    const height=stamp.bbox.y1-stamp.bbox.y0
+    const y=labCenter(stamp)
+    const group=headers.find(h=>Math.abs(h.y-y)<height*.6)
+    if(group)group.right=stamp.bbox.x1
+    else headers.push({x:stamp.bbox.x0,y,height,right:0})
+  }
   for(const label of sorted){
     if(used.has(label))continue
     const key=labKey(label.text)
@@ -103,12 +114,14 @@ function labRows(words){
     const underOtherHeader=otherColumns.some(w=>w.bbox.y1<label.bbox.y0&&
       label.bbox.y0-w.bbox.y1<height*55&&start.bbox.x0>=w.bbox.x0-height*.65&&
       start.bbox.x0<=w.bbox.x1+height*.4)
-    const ambiguous=underOtherHeader||(!separate&&!range&&/^[+−-]?(?:\d+(?:[.,]\d+)?|positive|negative|reactive|non-reactive)(?:\s|$)/i.test(tail))
+    const header=headers.filter(h=>h.right&&h.y<label.bbox.y0&&label.bbox.y0-h.y<height*55&&
+      start.bbox.x1>=h.x-height&&start.bbox.x0<=h.right+height).sort((a,b)=>b.y-a.y)[0]
+    const ambiguous=!!header||underOtherHeader||(!separate&&!range&&/^[+−-]?(?:\d+(?:[.,]\d+)?|positive|negative|reactive|non-reactive)(?:\s|$)/i.test(tail))
     if(ambiguous){value='';unit=''}
     const confidence=Math.min(label.confidence,...tokens.map(w=>w.confidence))
     for(const w of tokens)used.add(w)
     const end=right.find(w=>Object.hasOwn(labLabels,labKey(w.text))&&w.bbox.x0>token.bbox.x1)
-    rows.push({test:test+suffix,value,unit,range:ambiguous?'':range,confidence,ambiguous,
+    rows.push({test:test+suffix,value,unit,range:ambiguous?'':range,confidence,ambiguous,header,
       uncertain:ambiguous||confidence<80||flag||(differential&&!suffix)||(!unit&&!qualitative)||!!(rest&&!range&&!end),
       x:label.bbox.x0,y:labCenter(label),height,right:end?Math.max(token.bbox.x1,end.bbox.x0-height*.65):right.at(-1)?.bbox.x1||token.bbox.x1})
   }
@@ -196,6 +209,7 @@ function mergeLabReadings(rows,found){
     if(!same){rows.push(next);continue}
     same.uncertain ||= next.uncertain
     same.ambiguous ||= next.ambiguous
+    same.header ||= next.header
     if(same.ambiguous)same.value=same.unit=same.range=''
 
     same.right=Math.max(same.right,next.right)
@@ -204,12 +218,7 @@ function mergeLabReadings(rows,found){
       same.value=''
       same.uncertain=true
       same.conflict=true
-      same.uncertain ||= next.uncertain
-    same.ambiguous ||= next.ambiguous
-    if(same.ambiguous)same.value=same.unit=same.range=''
-
-    same.right=Math.max(same.right,next.right)
-    if(same.test!==next.test)same.test=''
+      if(same.test!==next.test)same.test=''
       continue
     }
     for(const k of ['unit','range']){
@@ -289,6 +298,44 @@ function rotateLab(original,angle){
   ctx.drawImage(original,-original.width/2,-original.height/2)
   return canvas
 }
+// Estimate local paper brightness from the lighter pixels in each tile.
+// Smoothly interpolate between tiles to avoid drawing seams through digits.
+function correctLabLighting(page){
+  const w=page.width,h=page.height,tile=64
+  const nx=Math.ceil(w/tile),ny=Math.ceil(h/tile)
+  const copy=rotateLab(page,0),ctx=copy.getContext('2d')
+  const pixels=ctx.getImageData(0,0,w,h),d=pixels.data
+  const paper=new Float32Array(nx*ny),bin=new Uint16Array(256)
+  let dim=0
+  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
+    bin.fill(0)
+    let count=0
+    for(let y=j*tile;y<Math.min(h,(j+1)*tile);y+=2){
+      for(let x=i*tile;x<Math.min(w,(i+1)*tile);x+=2){
+        bin[d[4*(y*w+x)+1]]++
+        count++
+      }
+    }
+    let level=255,left=count*.15
+    while(level>0&&(left-=bin[level])>0)level--
+    if(level<210)dim++
+    paper[j*nx+i]=Math.max(60,level)
+  }
+  if(dim<paper.length*.08)return page
+  for(let y=0;y<h;y++){
+    const v=Math.max(0,Math.min(ny-1,y/tile-.5)),j=Math.floor(v)
+    const top=j*nx,bottom=Math.min(ny-1,j+1)*nx
+    for(let x=0;x<w;x++){
+      const u=Math.max(0,Math.min(nx-1,x/tile-.5)),i=Math.floor(u),k=Math.min(nx-1,i+1)
+      const a=paper[top+i]+(paper[top+k]-paper[top+i])*(u-i)
+      const b=paper[bottom+i]+(paper[bottom+k]-paper[bottom+i])*(u-i)
+      const gain=255/(a+(b-a)*(v-j)),offset=4*(y*w+x)
+      for(let c=0;c<3;c++)d[offset+c]*=gain
+    }
+  }
+  ctx.putImageData(pixels,0,0)
+  return copy
+}
 async function scanLab(blob,pdf,active,status,showPage){
   let worker
   const rows=[],ids=new Set(),emptyPages=[]
@@ -333,7 +380,8 @@ async function scanLab(blob,pdf,active,status,showPage){
           // Keep the text layer and raster in the same coordinate system.
           const tilt=found.length?0:labTilt(original)
           if(tilt)original=rotateLab(original,tilt)
-          const enhanced=rotateLab(original,0)
+          const balanced=correctLabLighting(original)
+          const enhanced=rotateLab(balanced,0)
           const ctx=enhanced.getContext('2d'),pixels=ctx.getImageData(0,0,enhanced.width,enhanced.height)
           const d=pixels.data
           for(let i=0;i<d.length;i+=4){
@@ -344,7 +392,7 @@ async function scanLab(blob,pdf,active,status,showPage){
           if(!active())break
           if(!angle||found.length){
             status.textContent='Checking printed rows on page '+page+'…'
-            mergeLabReadings(found,await read(original,'6'))
+            mergeLabReadings(found,await read(balanced,'6'))
           }
           if(found.length)break
         }
@@ -352,7 +400,20 @@ async function scanLab(blob,pdf,active,status,showPage){
       if(!found.length)emptyPages.push(page)
       for(const row of found.sort((a,b)=>a.y-b.y||a.x-b.x)){
         if(rows.length>=100)throw Error('Too many results')
-        rows.push({...row,page,strip:labStrip(original,row)})
+        let strip=labStrip(original,row)
+        if(row.header){
+          // Keep the date headings and the result cells at the same horizontal scale.
+          const bounds={x:Math.min(row.x,row.header.x),right:Math.max(row.right,row.header.right)}
+          const heading=labStrip(original,{...row.header,...bounds})
+          const cells=labStrip(original,{...row,...bounds})
+          strip.width=Math.max(heading.width,cells.width)
+          strip.height=heading.height+cells.height
+          const ctx=strip.getContext('2d')
+          ctx.drawImage(heading,0,0,strip.width,heading.height)
+          ctx.drawImage(cells,0,heading.height,strip.width,cells.height)
+          strip.setAttribute('aria-label','Collection headings and result row')
+        }
+        rows.push({...row,page,strip})
       }
     }
     return {rows,ids,emptyPages}
@@ -482,7 +543,8 @@ function labSummary(f){
 function labEditor(container,r){
   const row=document.createElement('fieldset')
   row.innerHTML='<legend>'+esc(r.page?'Page '+r.page+' · '+(r.source||'OCR')+' suggestion':'Manual review')+'</legend>'+
-    (r.ambiguous?'<small>Possible previous result or reference column. Enter the current result only if clear on the original. Otherwise remove this row.</small>':
+    (r.header?'<small>Multiple dates or times. Check the collection column against the original. Enter only the result for this visit or remove the row.</small>':
+      r.ambiguous?'<small>Possible previous result or reference column. Enter the current result only if clear on the original. Otherwise remove this row.</small>':
       r.conflict?'<small>Readings disagree. Check the original and enter the missing fields.</small>':
       r.uncertain?'<small>Check the reading, units and column against the original.</small>':'')+
     '<div class="lab-inputs">'+Object.entries(labFields).map(([k,title])=>
