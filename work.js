@@ -121,7 +121,7 @@ async function resumeDraft(key){
     return
   }
   if(!db.demo&&item.version!==db.version){await api('load');return resumeDraft(key)}
-  const staged=item.files.map(f=>({uid:crypto.randomUUID(),key:Object.keys(uploadKinds).find(k=>uploadKinds[k]===f.category),file:new File([decodeFile(f.data)],f.name)}))
+  const staged=item.files.map(f=>({uid:crypto.randomUUID(),key:f.category==='Patient details'?'notes':Object.keys(uploadKinds).find(k=>uploadKinds[k]===f.category),file:new File([decodeFile(f.data)],f.name)}))
   form(v.pid,v.id,v.parent,{...v,staged},item)
 }
 async function removeWork(type,key){
