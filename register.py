@@ -325,6 +325,15 @@ def save(db, a):
         email=email.lower()
     phone=a.get('phone',previous.get('phone','')).strip()
     require(not email or re.fullmatch(r'[^@\s]+@[^@\s]+',email),'Enter a valid patient email address.')
+    allergies=a.get('allergies',previous.get('allergies',''))
+    require(isinstance(allergies,str) and len(allergies)<=2000,'Use up to 2000 characters for allergies.')
+    patient['allergies']=allergies.strip()
+    for key in ('sickDays','labPending'):
+        value=a.get(key)
+        if value is not None:
+            valid=value in ('','0','1') if key=='labPending' else isinstance(value,str) and (not value or bool(re.fullmatch(r'[0-9]{1,3}',value)))
+            require(valid,'Check sick days and pending results.')
+            v[key]=value
     patient.update(dob=dob,gender=gender,email=email,phone=phone)
     old_date=next((x.get('followDate','') for x in visits if x['id']==a.get('id')),'')
     requested=a.get('followRequired','Yes' if old_date else 'No')
@@ -396,6 +405,14 @@ def merge(db,a):
     former=db['patients'][source]
     db['patients'][target].setdefault('formerNumbers',[]).extend(
         [former['patientNumber'],*former.get('formerNumbers',[])])
+    dest=db['patients'][target]
+    alerts=list(dict.fromkeys(p.get('allergies','') for p in (dest,former) if p.get('allergies')))
+    if len(alerts)>1:
+        alerts=[x for x in alerts if x.lower()!='no known allergies']
+    if alerts:
+        combined=' / '.join(alerts)
+        require(len(combined)<=2000,'Review and consolidate allergy records before linking.')
+        dest['allergies']=combined
     ids=[]
     for v in db['visits']:
         if v['pid']==source:

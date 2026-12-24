@@ -13,7 +13,7 @@ import time
 PRIVILEGED={'procedure-list','company','import','masked','lists','preview','backup-status','backup-now','backup-select','merge'}
 VIEWS={'Viewed client report','Requested client report print','Opened patient','Opened visit editor','Searched register','Viewed companies','Viewed user manual','Viewed calendar',
        'Viewed statistics','Viewed monthly comparison','Viewed SITREP','Viewed SITREP archive',
-       'Viewed daily register','Viewed incomplete files','Opened register','Viewed visit details','Downloaded document','Requested document print'}
+       'Viewed daily register','Viewed incomplete files','Opened register','Viewed visit details','Exported patient PDF','Searched patient documents','Downloaded document','Requested document print'}
 ACCOUNT_ACTIONS={'accounts','account','audit','view','logout','change-pin'}
 AUDIT_ROLES={'Manager','Admin'}
 
@@ -35,6 +35,9 @@ def decode(data,crypt):
 
 def record(con,crypt,actor,action,target='',**details):
     entry=dict(at=datetime.now().isoformat(timespec='seconds'),**actor,action=action,target=target,**details)
+    for op in ('UPDATE','DELETE'):
+        con.execute(f"""CREATE TRIGGER IF NOT EXISTS immutable_activity_{op}
+                    BEFORE {op} ON activity BEGIN SELECT RAISE(ABORT,'Audit records are append-only'); END""")
     con.execute('INSERT INTO activity(content) VALUES(?)',(encode(entry,crypt),))
 
 def digest(pin,state):
@@ -206,6 +209,7 @@ def patient_names(con,crypt):
 
 # Keep original values in the encrypted activity table, separate from the clinical API.
 FIELD_NAMES={
+    'allergies':'Allergies','sickDays':'Sick leave days','labPending':'Laboratory results pending',
     'firstName': 'First name',
     'lastName': 'Last name',
     'country': 'Country',
@@ -275,13 +279,13 @@ def visit_edit(data,previous,patient,old,new,attached):
         if 'firstName' not in previous:
             parts=previous['name'].split()
             previous=dict(previous,firstName=parts[0] if parts else '',lastName=' '.join(parts[1:]))
-        for key in ('firstName','lastName','dob','reportedAge','ageRecordedOn','gender','country','email','phone'):
+        for key in ('firstName','lastName','dob','reportedAge','ageRecordedOn','gender','country','email','phone','allergies'):
             if (previous.get(key) or '')!=(patient.get(key) or ''):
                 changed.append(change(FIELD_NAMES[key],previous.get(key) or '',patient.get(key) or ''))
         if previous['name']!=patient['name'] and not any(x['field'] in ('First name','Last name') for x in changed):
             changed.append(change('Patient name',previous['name'],patient['name']))
     if data.get('id'):
-        for key in (*fields,'treatmentChoices','followDate'):
+        for key in (*fields,'treatmentChoices','followDate','sickDays','labPending'):
             if (old.get(key) or '')!=(new.get(key) or ''):
                 if key=='followDate' and bool(old.get(key))!=bool(new.get(key)):
                     changed.append(change('Follow-up required','Yes' if old.get(key) else 'No','Yes' if new.get(key) else 'No'))

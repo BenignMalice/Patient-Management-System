@@ -98,6 +98,8 @@ def backup(source, action='auto', selection=None, now=None):
                 state.execute('INSERT OR REPLACE INTO settings VALUES(1,?)',(encoded,))
         if info.get('error'):
             result['message']=info['error']
+        elif result.get('last') and (now-result['last']>5400 or not (Path(result['folder'])/result['filename']).is_file()):
+            result.update(message='Latest backup missing or overdue. Check OneDrive and run Back up now.',error=True)
         elif result.get('last'):
             result.update(message='Encrypted copy saved locally. Check OneDrive for sync status.',error=False)
         else:

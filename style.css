@@ -734,3 +734,18 @@ dialog:has(.procedure-editor){width:min(580px,95vw);padding:20px;max-height:94dv
 #labRows .lab-number{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:8px 0 12px}
 #labRows .lab-number canvas{max-width:100%;max-height:76px;width:auto;border:1px solid #d5dee3;border-radius:6px}
 #labRows .lab-number button{font-variant-numeric:tabular-nums}
+/* Clinic activity and clinical review */
+.ops h2{margin:0}.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:8px;margin-top:14px}
+.tiles button{text-align:left;font-size:13px;line-height:1.3;padding:12px;background:#f1f7f8;color:#305269;border:1px solid #dae7eb}
+.tiles strong{display:block;font-size:24px;font-weight:650;color:#006a66;margin-bottom:4px;font-variant-numeric:tabular-nums}
+.tiles .attention{background:#fff8ed;border-color:#efdbb5}.tiles .attention strong{color:#994a11}
+.tiles button:hover{border-color:#00867f}.work-item{padding:12px 0;border-bottom:1px solid #d7e3ea}
+.allergy{padding:13px 16px;margin:14px 0;border-radius:8px;border-left:5px solid;white-space:pre-wrap;overflow-wrap:anywhere}
+.allergy b{margin-right:10px}.allergy.alert{background:#fff0ee;color:#982421}.allergy.unknown{background:#fff6e4;color:#864a10}.allergy.clear{background:#eef7f5;color:#176356}
+.clinical-tools,.file-history,.file-list{margin:10px 0}.file-list label{padding:10px;border-bottom:1px solid #d7e3ea;overflow-wrap:anywhere}
+.clinic-table{overflow:auto;max-width:100%}.clinic-table td,.clinic-table th{padding:10px;white-space:nowrap}
+.trend{display:block;width:100%;max-width:500px;background:#f1f8fa;color:#007871;border-radius:8px;margin:14px 0}
+.area-picker canvas{display:block;max-width:100%;touch-action:none;cursor:crosshair;border:1px solid #b9cfdb;margin:8px 0}
+#fileTerm{flex:1;min-width:150px}#fileMatches{display:grid;gap:6px;margin:14px 0}
+@media(max-width:600px){.tiles{grid-template-columns:repeat(3,minmax(0,1fr))}.tiles button{padding:9px;font-size:12px}}
+@media print{body:has([data-act=printManagement]) header,body:has([data-act=printManagement]) button{display:none!important}.clinic-table{overflow:visible}.clinic-table td,.clinic-table th{white-space:normal;font-size:10pt;padding:4px}}

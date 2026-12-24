@@ -81,7 +81,7 @@ def prepare_email(path,payload,version,remote=False,actor=None):
             body='Please review the attached documents in confidence.'
             if actor:
                 target=db['patients'][request['pid']]['patientNumber']+' · '+str(len(files))+' documents'
-                access.record(con,crypt,actor,'Requested medical records draft',target,patientName=name)
+                access.record(con,crypt,actor,'Requested medical records draft',target+' · '+recipient+' · '+', '.join(n for n,_ in files),patientName=name)
         con.commit()
     if remote:
         return dict(recipient=recipient,subject=subject,body=body,
@@ -176,6 +176,21 @@ def update(path, action, payload, version,remote=False,actor=None):
                 details=access.explanation(data,changes)
                 if not PRACTICE and data['op']=='move':
                     outlook.schedule(db)
+            elif action=='stock-count':
+                require(actor and actor['role'] in ('Manager','Admin'),'Manager access required.')
+                data=json.loads(payload)
+                name=data.get('name','').strip()
+                require(name and len(name)<=160 and name.isprintable(),'Enter medication, strength and unit.')
+                def count(k):
+                    n=data.get(k,'')
+                    require(isinstance(n,str) and n.isdecimal() and len(n)<=9,'Enter whole numbers for counts.')
+                    return int(n)
+                stock=db.setdefault('stockCounts',[])
+                previous=next((s for s in stock if s['name'].casefold()==name.casefold()),None)
+                new=dict(name=name,quantity=count('quantity'),minimum=count('minimum'),date=datetime.date.today().isoformat())
+                if previous:stock.remove(previous)
+                stock.append(new)
+                access.record(con,crypt,actor,'Recorded stock count',name,changes=[access.change(k,str(previous[k]) if previous else '',str(new[k])) for k in ('quantity','minimum')])
             elif action=='procedure-list':
                 require(actor and actor['role'] in ('Admin','Manager'),'Test and exam list changes are restricted.')
                 group,op,name=edit_procedure_list(db,json.loads(payload))
@@ -227,8 +242,39 @@ def update(path, action, payload, version,remote=False,actor=None):
             elif action=='confirm-labs':
                 data=json.loads(payload)
                 previous=documents.confirm_labs(db,data)
+                v=next(v for v in db['visits'] if v['id']==data['visit'])
+                doc=next(d for d in v['documents'] if d['id']==data['document'])
+                doc['labs']['reviewer']=actor['name'] if actor else ''
                 if previous is not None:
-                    details=access.explanation(data,access.lab_changes(previous['rows'],data['rows']))
+                    changes=access.lab_changes(previous['rows'],data['rows'])
+                    if previous.get('collected','')!=doc['labs']['collected']:
+                        changes.append(access.change('Collection time',previous.get('collected',''),doc['labs']['collected']))
+                    details=access.explanation(data,changes)
+            elif action in ('sent-record','revision-link'):
+                require(actor,'Sign in first.')
+                data=json.loads(payload)
+                v=next((v for v in db['visits'] if v['id']==data.get('visit')),None)
+                require(v,'Check visit.')
+                doc=next((d for d in v.get('documents',[]) if d['id']==data.get('document')),None)
+                require(doc,'Check document.')
+                person=db['patients'][v['pid']]
+                target=person['patientNumber']+' · '+v['number']+' · '+doc['filename']
+                if action=='sent-record':
+                    recipient=data.get('recipient','').strip().lower()
+                    import re
+                    require(len(recipient)<=254 and re.fullmatch(r'[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+',recipient),'Check recipient.')
+                    require(isinstance(data.get('sent'),str) and re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}',data['sent']),'Check send date and time.')
+                    sent=datetime.datetime.fromisoformat(data['sent'])
+                    require(sent<=datetime.datetime.now() and len(data['sent'])==16,'Check send date and time.')
+                    doc.setdefault('sent',[]).append(dict(recipient=recipient,at=data['sent'],by=actor['name']))
+                    access.record(con,crypt,actor,'Staff confirmed document sent',target+' · '+recipient+' · '+data['sent'],patientName=person['name'])
+                else:
+                    prior=next((d for d in v['documents'] if d['id']==data.get('prior')),None)
+                    require(prior and prior['category']==doc['category'] and v['documents'].index(prior)<v['documents'].index(doc)
+                            and not doc.get('prior') and not any(d.get('prior')==prior['id'] for d in v['documents']),'Choose an earlier version in this visit and category.')
+                    changes=access.explanation(data,[access.change('Document version',prior['filename'],doc['filename'])])
+                    doc['prior']=prior['id']
+                    access.record(con,crypt,actor,'Linked document revision',target,patientName=person['name'],**changes)
             elif action=='temperatures':
                 data=json.loads(payload)
                 sitrep.save_readings(db,data['day'],data['readings'])
@@ -250,7 +296,12 @@ def update(path, action, payload, version,remote=False,actor=None):
                         person=db['patients'][data[key]]
                         return person['name']+' · '+person['patientNumber']
                     details=access.explanation(data,[access.change('Linked patient files',file_label('source'),file_label('target'),'Visit ownership')])
+                    before_alert=db['patients'][data['target']].get('allergies','')
                     merge(db,data)
+                    after_alert=db['patients'][data['target']].get('allergies','')
+                    if before_alert!=after_alert:
+                        details['changes'].append(access.change('Allergies',before_alert,after_alert))
+                        details['fields']+=', Allergies'
                 else:
                     previous=db['patients'].get(data.get('pid'))
                     existing_companies=company_names(db)
@@ -309,6 +360,8 @@ class Handler(BaseHTTPRequestHandler):
         files={'/':('index.html','text/html'),'/app.js':('app.js','text/javascript'),'/style.css':('style.css','text/css')}
         files['/client_reports.js']=('client_reports.js','text/javascript')
         files['/staff.js']=('staff.js','text/javascript')
+        files['/clinic.js']=('clinic.js','text/javascript')
+        files['/ocr/pdf-lib.min.js']=('ocr/pdf-lib.min.js','text/javascript')
         files['/labs.js']=('labs.js','text/javascript')
         for asset in ('tesseract.min.js','worker.min.js','tesseract-core-lstm.wasm.js','xlsx.mjs','browser.js','libheif-bundle.mjs','pdf.min.mjs','pdf.worker.min.mjs','eng.traineddata.gz'):
             if (ROOT/'ocr'/asset).is_file():
@@ -373,7 +426,7 @@ class Handler(BaseHTTPRequestHandler):
         except access.Denied as e:
             return self.reply(403,json.dumps(dict(error=str(e))).encode())
         except Exception as e:
-            msg=str(e) if type(e)==ValueError and self.path in ('/client-word','/client-report','/appointment','/requirements','/procedure-list','/company','/medication-status','/save','/save-files','/merge','/import','/masked','/lists','/preview','/attach','/remove-document','/document','/email','/temperatures','/confirm-labs','/lab-order') else 'Operation failed. Check the register format, Windows account and storage.'
+            msg=str(e) if type(e)==ValueError and self.path in ('/stock-count','/sent-record','/revision-link','/client-word','/client-report','/appointment','/requirements','/procedure-list','/company','/medication-status','/save','/save-files','/merge','/import','/masked','/lists','/preview','/attach','/remove-document','/document','/email','/temperatures','/confirm-labs','/lab-order') else 'Operation failed. Check the register format, Windows account and storage.'
             return self.reply(400,json.dumps(dict(error=msg)).encode())
         if isinstance(result,bytes):
             return self.reply(200,result,'application/octet-stream')

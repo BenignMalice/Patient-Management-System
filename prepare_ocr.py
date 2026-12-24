@@ -5,7 +5,8 @@ import sys
 root=Path(sys.argv[1] if len(sys.argv)>1 else 'node_modules')
 out=Path('ocr')
 out.mkdir(exist_ok=True)
-for source in ('@e965/xlsx/xlsx.mjs','tesseract.js/dist/tesseract.min.js','tesseract.js/dist/worker.min.js',
+copyfile(root/'pdf-lib/LICENSE.md',out/'pdf-lib-license.txt')
+for source in ('pdf-lib/dist/pdf-lib.min.js','@e965/xlsx/xlsx.mjs','tesseract.js/dist/tesseract.min.js','tesseract.js/dist/worker.min.js',
                'tesseract.js-core/tesseract-core-lstm.wasm.js',
                '@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz',
                'fflate/esm/browser.js','libheif-js/libheif-wasm/libheif-bundle.mjs',

@@ -433,7 +433,7 @@ async function recheckLabNumbers(worker,rows,original,processed,active,status){
 }
 async function scanLab(blob,pdf,active,status,showPage){
   let worker
-  const rows=[],ids=new Set(),emptyPages=[]
+  const rows=[],ids=new Set(),emptyPages=[],stamps=new Set()
   async function read(canvas,mode){
     if(!window.Tesseract)await new Promise((resolve,reject)=>{
       const script=document.createElement('script')
@@ -450,6 +450,7 @@ async function scanLab(blob,pdf,active,status,showPage){
     await worker.setParameters({tessedit_pageseg_mode:mode})
     const {data}=await worker.recognize(canvas,{}, {blocks:true,text:true})
     labIds(data.text,ids)
+    specimenStamps(data.text,stamps)
     const words=(data.blocks||[]).flatMap(b=>b.paragraphs.flatMap(p=>p.lines.flatMap(l=>l.words)))
     return labRows(words)
   }
@@ -462,6 +463,7 @@ async function scanLab(blob,pdf,active,status,showPage){
       const found=[]
       if(canvas.textItems){
         labIds(canvas.textItems.map(t=>t.str).join(' '),ids)
+        specimenStamps(canvas.textItems.map(t=>t.str).join(' '),stamps)
         const textRows=labRows(canvas.textWords)
         found.push(...textRows.map(row=>({...row,source:'PDF text'})))
       }
@@ -524,7 +526,7 @@ async function scanLab(blob,pdf,active,status,showPage){
         rows.push({...row,page,strip})
       }
     }
-    return {rows,ids,emptyPages}
+    return {rows,ids,emptyPages,stamps}
   }finally{await worker?.terminate()}
 }
 
@@ -583,7 +585,7 @@ function orderLabs(day,queue=[]){
   for(const f of files){
     const el=document.createElement('article')
     el.dataset.id=f.id
-    el.innerHTML='<b></b>'+(queue.includes(f.id)?' '+tag('New'):'')+'<p>'+esc(f.filename)+'<br><small>Uploaded '+esc(displayStamp(f.created))+'</small></p>'+
+    el.innerHTML='<b></b>'+(queue.includes(f.id)?' '+tag('New'):'')+'<p>'+esc(f.filename)+'<br><small>Uploaded '+esc(displayStamp(f.created))+(f.labs?.collected?' · Collected '+displayStamp(f.labs.collected):'')+'</small></p>'+
       (readableLab(f)?'<details><summary>View original</summary><div></div></details>':'')+
       '<div class="actions"><button type="button" class="earlier">Move earlier</button><button type="button" class="later">Move later</button></div>'
     list.append(el)
@@ -644,13 +646,13 @@ function reviewUploads(visitId,count){
 function labSummary(f){
   if(f.category!=='Laboratory results')return ''
   if(!readableLab(f))return '<p>To extract results, attach a JPEG, PNG, WebP, BMP, HEIC or PDF.</p>'
-  const summary=f.labs?'<p>Reviewed lab results · '+esc(displayStamp(f.labs.confirmedAt))+'</p>'+
+  const summary=f.labs?'<p>Reviewed lab results · '+esc(displayStamp(f.labs.confirmedAt))+' · '+esc(f.labs.reviewer||'Reviewer unavailable')+(f.labs.collected?' · Collected '+displayStamp(f.labs.collected):'')+'</p>'+
     table(Object.values(labFields),f.labs.rows.map(row=>Object.keys(labFields).map(k=>esc(row[k]||'—')))):''
   return '<div class="lab-summary">'+summary+btn('extractLab',f.labs?'Edit reviewed results':'Extract results',f.id,'primary')+'</div>'
 }
 function labEditor(container,r){
   const row=document.createElement('fieldset')
-  row.innerHTML='<legend>'+esc(r.page?'Page '+r.page+' · '+(r.source||'OCR')+' suggestion':'Manual review')+'</legend>'+
+  row.innerHTML='<legend>'+esc(r.source==='Selected area'?'Selected area · Check full report':r.page?'Page '+r.page+' · '+(r.source||'OCR')+' suggestion':'Manual review')+'</legend>'+
     (r.header?'<small>Multiple dates or times. Check the collection column against the original. Enter only the result for this visit or remove the row.</small>':
       r.ambiguous?'<small>Possible previous result or reference column. Enter the current result only if clear on the original. Otherwise remove this row.</small>':
       r.retry?'<small>Initial readings differed. Compare the enlarged number with the full row before using the suggestion.</small>':
@@ -662,6 +664,14 @@ function labEditor(container,r){
       '<label>'+title+'<input autocomplete="off" maxlength="100" data-col="'+k+'" value="'+esc(r[k])+'" '+(['test','value'].includes(k)?'required':'')+'></label>').join('')+
     '</div><div class="row"><label><input type="checkbox" required>Checked against report</label><button type="button" class="link">Remove</button></div>'
   if(r.strip)row.querySelector('.lab-inputs').before(r.strip)
+  if(r.previous){
+    const previous=document.createElement('small')
+    previous.textContent=r.previous
+    row.querySelector('.lab-inputs').after(previous)
+    row.querySelector('.lab-inputs').addEventListener('input',e=>{
+      if(['unit','test'].includes(e.target.dataset.col))previous.remove()
+    })
+  }
   if(r.uncertain)row.classList.add('lab-check')
   row.querySelector('button').onclick=()=>row.remove()
   const inputs=row.querySelector('.lab-inputs')
@@ -736,6 +746,7 @@ async function reviewLab(id,remaining=[]){
       }
     }
   }
+  let collected=f.labs?.collected||'',proposed=false
   let rows=f.labs?.rows,warning='Check the patient identity and every field against the original. Remove incorrect rows.'
   if(!rows){
     status.textContent='Starting offline recognition…'
@@ -746,6 +757,7 @@ async function reviewLab(id,remaining=[]){
         status.textContent='Possible MSS number mismatch. Check the original and patient file before proceeding.'
         return
       }
+      if(scan.stamps.size===1){collected=[...scan.stamps][0];proposed=true}
       rows=scan.rows
       if(!scan.ids.size)warning='MSS number not verified. '+warning
       if(rows.length){
@@ -761,10 +773,28 @@ async function reviewLab(id,remaining=[]){
   }
   if(!active())return
   status.textContent=warning
+  const collection=document.createElement('div')
+  collection.innerHTML=grid(field('sampleDay',collected.slice(0,10),null,'date',false,'Collected on'),field('sampleTime',collected.slice(11),null,'time',false,'Collection time'))+
+    (proposed?'<p>Suggested from report. Verify the date and time or clear both.</p>':'')+
+    (f.labs?'':'<button type="button" id="readArea">Read selected area</button>')
+  list.before(collection)
+  dateControls(collection)
+  if(!f.labs)$('#readArea').onclick=()=>{if(!dialog.querySelector('.area-picker'))selectLabArea(blob,pdf,list,active,status,id).catch(fail)}
   const controls=document.createElement('div')
   controls.innerHTML=(f.labs?reasonInput('labReason'):'')+'<button type="button" class="link">＋ Add row</button><p><label><input type="checkbox" required>I verified the patient and visit against the original report.</label></p><button class="primary" type="button">Save reviewed results</button>'
   list.after(controls)
-  for(const row of rows)labEditor(list,row)
+  const prior=new Map()
+  for(const visit of mine(patient)){
+    if(visit.date>=v.date)continue
+    for(const report of currentLabReports(orderedDocuments(visit)).reverse()){
+      if(!report.labs)continue
+      for(const r of report.labs.rows){
+        const key=JSON.stringify([r.test.toLowerCase(),r.unit])
+        if(r.unit&&!prior.has(key))prior.set(key,'Prior visit '+displayDate(visit.date)+' · '+r.value+' '+r.unit)
+      }
+    }
+  }
+  for(const row of rows)labEditor(list,{...row,previous:prior.get(JSON.stringify([row.test.toLowerCase(),row.unit]))})
   const add=()=>labEditor(list,{})
   if(!rows.length)add()
   controls.querySelector('button').onclick=add
@@ -772,6 +802,9 @@ async function reviewLab(id,remaining=[]){
   save.onclick=async()=>{
     if(!list.children.length){status.textContent='Add at least one result.';return}
     for(const input of dialog.querySelectorAll('input'))if(!input.reportValidity())return
+    const day=collection.querySelector('[name=sampleDay]').value,time=collection.querySelector('[name=sampleTime]').value
+    if(!!day!==!!time){status.textContent='Enter both collection date and time or leave both blank.';return}
+    collected=day?day+'T'+time:''
     const data=Array.from(list.children,row=>Object.fromEntries(Array.from(row.querySelectorAll('[data-col]'),input=>[input.dataset.col,input.value.trim()])))
     save.disabled=true
     const skip=$('#skipLab')
@@ -789,8 +822,8 @@ async function reviewLab(id,remaining=[]){
           }
         }
         noteView('Saved reviewed lab results',db.patients[v.pid].patientNumber+' · '+v.number,editReason,'Laboratory results',changes)
-        f.labs={rows:data,confirmedAt:today()+'T'+new Date().toTimeString().slice(0,5)}
-      }else await api('confirm-labs',JSON.stringify({pid:v.pid,visit:v.id,document:id,confirmed:true,rows:data,editReason}))
+        f.labs={rows:data,collected,reviewer:operator.name,confirmedAt:today()+'T'+new Date().toTimeString().slice(0,5)}
+      }else await api('confirm-labs',JSON.stringify({pid:v.pid,visit:v.id,document:id,confirmed:true,rows:data,collected,editReason}))
       if(active()){
         historyPage(v.pid)
         document.getElementById('visit-'+v.id)?.scrollIntoView()

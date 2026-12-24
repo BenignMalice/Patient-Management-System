@@ -90,7 +90,14 @@ def store(con,db,visit_id,category,data,crypt,ext=None):
     require(visit is not None and category in CATEGORIES,'Select a saved visit and document category.')
     actual=identify(data,ext)
     require(ext is None or actual==ext or (actual=='jpg' and ext=='jpeg'),'The file contents do not match its extension.')
-    doc=dict(id=uuid.uuid4().hex,category=category,ext=actual,size=len(data),
+    import hashlib
+    fingerprint=hashlib.sha256(data).hexdigest()
+    for existing in visit.get('documents',[]):
+        if existing['size']!=len(data) or existing['category']!=category:continue
+        if not existing.get('digest'):
+            existing['digest']=hashlib.sha256(retrieve(con,db,existing['id'],crypt)).hexdigest()
+        require(existing['digest']!=fingerprint,'Identical document already attached to this visit under this category.')
+    doc=dict(digest=fingerprint,id=uuid.uuid4().hex,category=category,ext=actual,size=len(data),
              created=datetime.datetime.now().isoformat(timespec='seconds'))
     con.execute('CREATE TABLE IF NOT EXISTS documents(id TEXT PRIMARY KEY, content BLOB NOT NULL)')
     con.execute('INSERT INTO documents VALUES(?,?)',(doc['id'],crypt(data,True)))
@@ -180,7 +187,11 @@ def confirm_labs(db,data):
     previous=doc.get('labs')
     if 'labs' in doc:
         db['log'].append(dict(at=stamp,document=doc['id'],previousLabs=doc['labs']))
-    doc['labs']=dict(rows=rows,confirmedAt=stamp)
+    collected=data.get('collected','')
+    require(isinstance(collected,str),'Check collection date and time.')
+    if collected:
+        require(re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}',collected) and len(collected)==16 and datetime.datetime.fromisoformat(collected).isoformat(timespec='minutes')==collected,'Check collection date and time.')
+    doc['labs']=dict(rows=rows,confirmedAt=stamp,collected=collected)
     return previous
 
 

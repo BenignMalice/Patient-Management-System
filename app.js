@@ -612,6 +612,7 @@ function updateDashboard(){
 function checkReportDate(){
   const card=$('#daily')
   if(!card||!db||dialog.open||card.dataset.day===today())return
+  if($('.ops'))$('.ops').outerHTML=operations()
   card.dataset.day=today()
   card.innerHTML=reportCard(today())
   if(!db.demo)pollRegister()
@@ -637,7 +638,7 @@ function home(){
     ${btn('dayList','Daily register')}${btn('new','＋ New patient','','primary')}</div>
     <p id="count" role="status"></p><div id="results"></div></section>`+
   (!db.lists.country&&operator.role!=='Staff'?'<section><h2>Set up your register</h2><p>Import the original workbook before adding visits, or load only the country and staff lists for testing.</p>'+btn('setup','Choose workbook')+'</section>':'')+
-  companyAlerts()+'<div id="mailWarnings">'+mailWarnings()+'</div>'+incompleteNotice()+
+  operations()+companyAlerts()+'<div id="mailWarnings">'+mailWarnings()+'</div>'+incompleteNotice()+
   `<section class="daily" id="daily" data-day="${db.demo?today():db.sitrepThrough}">${reportCard(today())}</section>`)
   updateDashboard()
   const filter=$('#gapFilter')
@@ -842,7 +843,7 @@ async function draftEmail(){
   }
   await api('email',JSON.stringify({pid:patient,recipient,ids,acknowledgeNoRomif}))
   dialog.close()
-  notice('Outlook draft opened. Review the recipient and attachments before sending.')
+  notice('Review the Outlook draft. After sending, verify Sent Items and use Record as sent on each attachment.')
 }
 
 const uploadKinds={
@@ -917,7 +918,7 @@ async function saveWithFiles(data){
 function documentList(v){
   const files=orderedDocuments(v)
   return '<div class="documents"><div class="actions"><b>Documents ('+files.length+')</b>'+btn('upload','＋ Add document',v.id)+btn('labUpload','＋ Lab results',v.id)+btn('imagingUpload','＋ Radiology report',v.id)+'</div>'+
-    files.map(f=>labPosition(v,f)+'<div class="actions">'+btn('viewDoc',f.filename,f.id,'link')+'<small>'+esc(displayStamp(f.created))+' · '+Math.ceil(f.size/1024)+' KB</small>'+btn('removeDocument','Remove',f.id,'remove-file-button')+'</div>'+labSummary(f)).join('')+'</div>'
+    files.map(f=>labPosition(v,f)+'<div class="actions">'+btn('viewDoc',f.filename,f.id,'link')+'<small>'+esc(displayStamp(f.created))+' · '+Math.ceil(f.size/1024)+' KB</small>'+btn('removeDocument','Remove',f.id,'remove-file-button')+'</div>'+docHistory(v,f)+labSummary(f)).join('')+'</div>'
 }
 function removeDocument(id){
   const visit=mine(patient).find(v=>filesFor(v).some(f=>f.id===id))
@@ -1010,8 +1011,11 @@ async function previewUpload(file,category,target,label,confirmFile,more=false){
   if(!Object.hasOwn(docTypes,ext)||!file.size||file.size>15*1024*1024)throw Error('Choose a supported document up to 15 MB.')
   releaseDoc()
   docUrl=URL.createObjectURL(new Blob([file],{type:docTypes[ext]}))
+  const previewUrl=docUrl
+  const duplicate=await duplicateUpload(file)
+  if(!db||docUrl!==previewUrl)return
   modal('<div class="doc-view upload-check"><div><h2>Check document</h2><strong>'+esc(target.context.join(' · '))+'</strong>'+
-    '<small>'+esc(category)+' · '+esc(file.name)+'</small></div>'+viewerTools()+
+    '<small>'+esc(category)+' · '+esc(file.name)+'</small>'+(duplicate?tag('Identical file · '+duplicate.number+' · '+displayDate(duplicate.date),true):'')+'</div>'+viewerTools()+
     '<div class="doc-footer"><span>Check that this file belongs to this patient and visit.</span>'+
     '<div class="actions"><button id="cancelUpload">'+(more?'Cancel remaining':'Cancel')+'</button><button id="confirmUpload" class="primary" disabled>'+label+'</button></div></div></div>')
   dialog.scrollTop=0
@@ -1785,12 +1789,12 @@ function visitDetails(v,identity){
     field('company',companyLabel(v.company))+((v.employee||isSLS(v.company))?field('employee'):'')
   return '<details class="visit-details" open><summary>Visit details</summary><div class="visit-grid"><div>'+
     group('Treatment & advice','M5 6h14a2 2 0 0 1 2 2v11H3V8a2 2 0 0 1 2-2ZM9 6V3h6v3M9 13h6M12 10v6',treatments,'visit-care')+
-    group('Investigations','M9 3h6M10 3v7L4 20q-.5 1 1 1h14q1.5 0 1-1l-6-10V3M8 14h8',field('lab')+field('imaging'),'visit-pair')+
+    group('Investigations','M9 3h6M10 3v7L4 20q-.5 1 1 1h14q1.5 0 1-1l-6-10V3M8 14h8',field('lab')+field('imaging')+(labOutstanding(v)?field('labPending','Pending review','Laboratory status'):''),'visit-pair')+
     (v.comments?'<div class="visit-comment"><span>Additional comments</span>'+esc(v.comments)+'</div>':'')+
     '</div><div>'+
     group('Patient information','M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2',patientInfo,'visit-pair')+
     group('Care team','M5 4v5a5 5 0 0 0 10 0V4M5 4h2M15 4h-2M10 14v2a5 5 0 0 0 10 0v-2M22 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z',field('consultant')+field('nurse'),'visit-pair')+
-    group('Disposition','M9 5H5v16h14V5h-4M9 3h6v4H9ZM8 14l3 3 5-6',field('admission')+field('surgery')+field('medevac'),'visit-outcomes')+
+    group('Disposition','M9 5H5v16h14V5h-4M9 3h6v4H9ZM8 14l3 3 5-6',field('admission')+field('surgery')+field('medevac')+(v.sickDays?field('sickDays',v.sickDays,'Sick leave days'):''),'visit-outcomes')+
     '</div></div></details>'
 }
 function historyPage(id){
@@ -1803,6 +1807,7 @@ function historyPage(id){
   if(db.demo)nameDemoFiles(id)
   page(head(p.name,(vs.some(v=>filesFor(v).length)?btn('emailPicker','Email documents to manager'):'')+(operator.role==='Staff'?'':btn('link','Link another file'))+btn('problem','＋ New Visit','','primary'))+
   `<div class="actions">${tag(patientRef(p))}${p.formerNumbers?.length?'<small>Also searchable by '+esc(p.formerNumbers.join(', '))+'</small>':''}</div><p>${demographics(p)} · ${vs.length} visit${vs.length===1?'':'s'} · ${episodes} episode${episodes===1?'':'s'}</p>`+
+  allergyNotice(p.allergies)+'<div class="actions clinical-tools">'+btn('labHistory','Laboratory history')+btn('patientFiles','Patient documents')+'</div>'+
   vs.map(v=>`<section class="visit-card" id="visit-${v.id}">${visitHeader(v)}
   ${previousVisitSummary(byId.get(v.previousVisitId||v.appointmentId))}
   ${visitSummary(v)}
@@ -2020,6 +2025,9 @@ function userManual(selected='',opened=[]){
   }).join('')
   const topics=[
     ['Find or register a patient','Open Daily register to view all visits for one date. Choose another date or use the day arrows. Select Clinical notes or Tests to jump across the sheet. Select a name to open the visit with details expanded. Use Back to return to the same day and scroll position. Use Documents for all files attached to that visit, or open reports directly under Tests. Close the viewer to return to the same row. Follow-ups have their own row.','Search by name, PAT number, MSS number, company or company number. Check similar names against date of birth before creating a file.','Enter a date of birth for an exact age. If unknown, leave it blank and enter age today in whole years. The estimate increases each year on the entry anniversary. A confirmed birth date replaces the estimate.','For a new patient, choose ＋ New patient. Enter their personal details and select their company. If it is missing, choose ＋ Add new company and enter its name. Saving the visit adds it to the list. Enter the company number for SLS.'],
+    ['Stock checks','Open Low stock for the last manual balances. A manager or admin can record an item including its strength and unit, quantity and alert threshold. Update the same item name after a physical count. No stock is deducted automatically.'],
+    ['Allergies and clinic activity','Check the patient and allergy history at every visit, including before prescribing. A blank entry means unknown. Record the substance and reaction, or explicitly record No known allergies after checking. This is a visible warning, not an automated interaction check.','Open a clinic activity count to see the matching visits. Medical includes trauma. Pending labs includes outstanding reports or reports awaiting review. Use Results still pending when only some tests have returned. Missing files checks notes and test reports for today.'],
+    ['Reviewing results and documents','Laboratory history compares reviewed values across MSS visits. Verify specimen dates and check units, methods and original reference ranges before comparing. Read selected area lets you drag around complete missed rows. Review added rows against the full report.','Open Patient documents for local text search, combined PDFs and a complete file export. Keep downloaded PDFs secure. Office and image previews may omit content. Check every page. Link a new revision to an earlier attachment of the same type. Confirm sending only after checking Outlook Sent Items.'],
     ['Choose a date, month or year',
       'Type eight digits in day, month, year order. For example, 05041990 gives 05/04/1990. You can also select the calendar icon or press Alt+Down in the date field.',
       'For a date of birth, select the year at the top. Use the arrows to browse 12 years at a time, or type a four-digit year and choose Go. Select the month, then the day. Greyed-out dates are unavailable.',
@@ -2097,6 +2105,7 @@ function userManual(selected='',opened=[]){
       'Verify identity using multiple details such as date of birth and contact information. A similar name alone is insufficient. If uncertain, keep the files separate.',
       'Open the file whose PAT number and personal details should remain. Choose Link another file, find the duplicate and check both histories. Enter the reason and confirm only when certain.',
       'The visits move to the retained file. The old PAT number stays searchable. Linking cannot be undone in the app.'],
+    ['Management statistics','Open Statistics and choose Management. Use filters for the report period, then Print / Save PDF. Returns use the preceding matching visit for each PAT file. The forecast and activity prompts use the three months before the end month. Check coverage before relying on either.'],
     ['Check OneDrive backups on Windows',
       'Open Backups or Backup alert. Verify the clinic PC’s approved OneDrive destination, last local backup time and filename. Use Back up now if needed.',
       'Check OneDrive sync separately. A local copy may still be waiting to upload. If the register will be closed, run Enable hourly backups.cmd once under the clinic Windows account to schedule backups.',
@@ -2177,7 +2186,7 @@ function companyField(value='',editing=false){
 }
 const isSLS=company=>company?.trim().toUpperCase()==='SLS'
 
-const personalFields=['firstName','lastName','dob','gender','email','phone','country']
+const personalFields=['allergies','firstName','lastName','dob','gender','email','phone','country']
 function reasonInput(id){
   return '<label>Reason for edit (required)<textarea required maxlength="500" name="editReason" id="'+id+'" placeholder="Example: Incorrect spelling of name"></textarea></label><small>Visible to managers and administrators in the audit. Avoid repeating confidential details.</small>'
 }
@@ -2206,7 +2215,7 @@ function initMedications(values){
     panel.querySelector('button').textContent=form.medications.length?'Edit medications':'Add medications'
   }
   function open(initial=false){
-    modal('<div class="med-picker"><h2>Medications</h2><p>Enter the strength shown on the label. Record the quantity used, prescribed or both. Add a separate row for each strength.</p>'+
+    modal('<div class="med-picker"><h2>Medications</h2>'+allergyNotice(form.elements.allergies.value)+(values.allergies&&values.allergies!==form.elements.allergies.value?'<small>Previously recorded</small>'+allergyNotice(values.allergies):'')+'<p>Enter the strength shown on the label. Record the quantity used, prescribed or both. Add a separate row for each strength.</p>'+
       '<datalist id="medUnits">'+['tablets','capsules','mL','mg','g','vials','ampoules','sachets','bottles','tubes'].map(u=>'<option value="'+u+'"></option>').join('')+'</datalist>'+
       (db.practice?'<p>Practice only · No email will be sent.</p>':'<p>Once this visit is complete, the clinic PC automatically emails the manager at '+managerEmail+'. Medication changes after submission automatically send the previous and revised lists and your edit reason to the manager.</p>')+
     '<div id="medRows"></div><button type="button" id="medAdd">＋ Add medication</button>'+
@@ -2515,12 +2524,14 @@ function form(pid='',eid='',fid='',prefill=null){
     grid(field('dob',values.dob,null,'date',false,'Date of birth'),'<label><span id="ageLabel">Age today (years)</span><input id="age" type="text" inputmode="numeric" maxlength="3" pattern="[0-9]{1,3}" placeholder="If birth date unknown" aria-describedby="ageHint"><small id="ageHint"></small></label>',field('gender',['Male','Female'].includes(values.gender)?values.gender:'',['Male','Female'],'select',false,'Gender'))+
     grid(field('email',person?person.email:values.email,null,'email',false,'Email address'),field('phone',person?person.phone:values.phone,null,'tel',false,'Phone number'))+
     grid(pick('country'),companyField(values.company,!!eid),'<div id="slsNumber" hidden>'+field('employee',values.employee,null,'text',false,'SLS company number')+'</div>')+
+    allergyNotice(person?.allergies)+field('allergies',values.allergies,null,'area',false,'Allergies and reactions · leave blank if unknown, or record No known allergies if confirmed')+
     grid(slot('patient'),slot('romif'))+'<div id="similar"></div></section><section><h2>Visit</h2><p id="number"></p>'+
     grid(f('date',null,'date',true),f('arrival'),f('discharge'),f('kind',kinds,'select',true),f('priority',['1','2','3','4']))+
     grid(withFiles(complaint,'notes'),withFiles(clinicalField(false,f('diagnosis',null,'area')),'report'))+
     grid(treatmentField(values))+
     grid(pick('consultant'),pick('nurse'))+'</section><section><h2>Investigations & disposition</h2>'+
-    grid(exam('lab'),exam('imaging'))+grid(...['admission','surgery','medevac'].map(k=>withFiles(f(k,['Yes','No','N/A']),k)))+
+    grid(exam('lab'),exam('imaging'))+
+    grid('<label>Lab follow-through<select name="labPending"><option value="">Automatic</option><option value="1" '+(values.labPending==='1'?'selected':'')+'>Results still pending</option><option value="0" '+(values.labPending==='0'?'selected':'')+'>Complete without report</option></select></label>', '<label>Sick leave days issued<input type="number" min="0" max="999" step="1" name="sickDays" value="'+esc(values.sickDays)+'"></label>')+grid(...['admission','surgery','medevac'].map(k=>withFiles(f(k,['Yes','No','N/A']),k)))+
     grid(withFiles(f('comments',null,'area'),'other'))+'</section><section><h2>Follow-up</h2>'+
     grid(field('followRequired',values.followRequired,['No','Yes'],'select',true,'Follow-up required?'),'<div id="dueEntry">'+field('followDate',values.followDate,null,'date',true,'Follow-up date')+'</div>')+
     '<p id="outlookHint">'+(db.practice?'Practice only. No Outlook appointment will be created.':'Saving adds a private all-day appointment with the patient name and MSS number to the default classic Outlook calendar. Check that the calendar is approved for patient information.')+'</p>'+'</section>'+
@@ -3157,13 +3168,14 @@ function clinicalStatistics(visits){
 function stats(){
   const controls=['from','to','company','kind','country','consultant','nurse','priority']
   if(section==='Monthly comparison'||section==='Yearly & custom')controls.splice(0,2)
-  page(head('Statistics',btn('clear','Clear filters'))+'<section>'+grid(...controls.map(k=>field(k,filters[k],['from','to'].includes(k)?null:unique(db.visits.map(v=>k==='country'?db.patients[v.pid].country:v[k])),['from','to'].includes(k)?'date':'select',false,labels[k]||({from:'From',to:'Through'})[k])))+'</section><div class="row"><div class="actions">'+['Overview','Symptoms','Diagnoses','Medications','Monthly comparison','Yearly & custom','Dental','Laboratory','Radiology'].map(s=>btn('tab',s,s,section===s?'primary':'')).join('')+'</div></div><div id="metrics"></div>','stats')
+  page(head('Statistics',btn('clear','Clear filters'))+'<section>'+grid(...controls.map(k=>field(k,filters[k],['from','to'].includes(k)?null:unique(db.visits.map(v=>k==='country'?db.patients[v.pid].country:v[k])),['from','to'].includes(k)?'date':'select',false,labels[k]||({from:'From',to:'Through'})[k])))+'</section><div class="row"><div class="actions">'+['Overview',...(canManageCompanies()?['Management']:[]),'Symptoms','Diagnoses','Medications','Monthly comparison','Yearly & custom','Dental','Laboratory','Radiology'].map(s=>btn('tab',s,s,section===s?'primary':'')).join('')+'</div></div><div id="metrics"></div>','stats')
   main.onchange=e=>{if($('#metrics')){filters[e.target.name]=e.target.value;metrics()}}
   metrics()
 }
 function metrics(){
   if(section==='Monthly comparison'||section==='Yearly & custom')return monthComparison()
   let vs=db.visits.filter(v=>Object.entries(filters).every(([k,x])=>!x||(k==='from'?v.date>=x:k==='to'?v.date<=x:k==='country'?db.patients[v.pid].country===x:v[k]===x)))
+  if(section==='Management'&&canManageCompanies())return management(vs)
   if(section==='Medications')return medicationStatistics(vs)
   if(section==='Symptoms'||section==='Diagnoses')return clinicalStatistics(vs)
   const key={Laboratory:'lab',Radiology:'imaging'}[section]
@@ -3198,6 +3210,13 @@ async function action(a,id){
   if(view[a])noteView(view[a],['dayReport','reportEmail','calDay'].includes(a)?displayDate(id):'')
   if(a==='tab')noteView(id==='Monthly comparison'?'Viewed monthly comparison':'Viewed statistics',id)
   switch(a){
+    case 'labHistory':labTrends();break
+    case 'patientFiles':patientDocuments();break
+    case 'versionFile':documentRecord(id,false);break
+    case 'sentFile':documentRecord(id,true);break
+    case 'worklist':worklist(Number(id));break
+    case 'openWork':openDayVisit(id);break
+    case 'printManagement':if(canManageCompanies())window.print();break
     case 'backups':await showBackup('status',true);break
     case 'backup-now':await showBackup('now',true);break
     case 'backup-select':
@@ -3343,11 +3362,19 @@ async function showBackup(action='status',open=false,root=''){
   b.textContent=info.error?'Backup alert':last?'Backup '+last.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):'Backups'
   b.classList.toggle('warn',Boolean(info.error))
   b.title=info.message
+  let warning=$('#backupWarning')
+  if(!warning&&$('#daily')){
+    warning=document.createElement('div')
+    warning.id='backupWarning'
+    warning.setAttribute('role','alert')
+    $('#daily').before(warning)
+  }
+  if(warning)warning.innerHTML=info.error?'<p class="allergy alert">'+esc(info.message)+' '+btn('backups','Review backups')+'</p>':''
   if(!open)return
   modal('<h2>Clinic PC · Hourly OneDrive backups</h2><p>'+esc(info.message)+'</p>'+
     (info.folder?'<p>'+esc(info.folder)+'</p>':'')+
     (last?'<p>Last local copy · '+esc(localStamp(last))+'<br>'+esc(info.filename)+'</p>':'')+
-    '<p>Use an approved OneDrive account. Restore requires the original Windows profile. Run Enable hourly backups.cmd once to continue while the register is closed and Windows is signed in.</p>'+
+    '<p>Use an approved OneDrive account. Hourly copies require the original Windows profile. Use Register recovery.cmd to stage a restore or create a portable encrypted copy. See README.md. Run Enable hourly backups.cmd once to continue while the register is closed and Windows is signed in.</p>'+
     (info.roots.length>1||info.error?info.roots.map(r=>'<p>'+btn('backup-select','Use '+r,r)+'</p>').join(''):'')+
     btn('close','Close')+' '+btn('backup-now','Back up now','','primary'))
 }
