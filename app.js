@@ -2036,6 +2036,7 @@ function userManual(selected='',opened=[]){
       'Choose Laboratory results as the document type to see the automatic extraction note. On a saved visit, ＋ Lab results selects this type for you.',
       'Check the file preview first. After you save the document or visit, the app automatically opens results review for JPEG, PNG, WebP, BMP, HEIC and PDF reports. Split longer PDFs into files of up to four pages. Word and Excel files can be attached but do not trigger extraction.',
       'The reader can straighten photos and adjust for shadows. If it detects multiple collection dates or times, compare the headings and result row with the original. Enter only the value for this visit. Remove rows with no current result.',
+      'If readings disagree, the app may enlarge the number and read it again. Compare the suggestion with the original row, including the sign and decimal point. Choose Use only when it matches, or type the correct result. You must still check the row before saving.',
       'For printed tables, check decimal points and units against the original. If the reader flags an exponent, copy the complete unit including the power of ten. If unclear, request a clearer report.',
       'Compare each suggestion with the report row shown above it and check the full original for missed tests. If readings disagree, fill in blank fields from the original. Never guess a value or unit.',
       'For repeat reports on the same day, check the collection times against the originals. Arrange them from earliest to latest and choose Confirm order.',

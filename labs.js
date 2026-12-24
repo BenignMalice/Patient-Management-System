@@ -128,6 +128,7 @@ function labRows(words){
     for(const w of tokens)used.add(w)
     const end=right.find(w=>Object.hasOwn(labLabels,labKey(w.text))&&w.bbox.x0>token.bbox.x1)
     rows.push({test:test+suffix,value,unit,range:ambiguous?'':range,confidence,ambiguous,header,exponent,unclearNumber,
+      resultBox:tokens.length===1?start.bbox:null,readings:[start.text],
       uncertain:exponent||unclearNumber||ambiguous||confidence<80||flag||(differential&&!suffix)||(!unit&&!qualitative)||!!(rest&&!range&&!end),
       x:label.bbox.x0,y:labCenter(label),height,right:end?Math.max(token.bbox.x1,end.bbox.x0-height*.65):right.at(-1)?.bbox.x1||token.bbox.x1})
   }
@@ -213,6 +214,12 @@ function mergeLabReadings(rows,found){
     const same=rows.find(r=>Math.abs(r.y-next.y)<Math.max(r.height,next.height)*0.65&&
       Math.abs(r.x-next.x)<Math.max(r.height,next.height)*1.6)
     if(!same){rows.push(next);continue}
+    if(same.resultBox&&next.resultBox){
+      same.readings.push(...next.readings)
+      const a=same.resultBox,b=next.resultBox
+      same.resultBox=a.x1>b.x0&&b.x1>a.x0&&a.y1>b.y0&&b.y1>a.y0?
+        {x0:Math.min(a.x0,b.x0),x1:Math.max(a.x1,b.x1),y0:Math.min(a.y0,b.y0),y1:Math.max(a.y1,b.y1)}:null
+    }else same.resultBox=null
     same.uncertain ||= next.uncertain
     same.ambiguous ||= next.ambiguous
     same.header ||= next.header
@@ -379,6 +386,51 @@ function removeLabGrid(image){
   }
   return true
 }
+// Re-read a disputed number in isolation. Keep the unmodified pixels for
+// review and avoid guessing missing decimal places from reference ranges.
+function labNumberCrop(page,box,scale){
+  const h=box.y1-box.y0,w=box.x1-box.x0
+  if(h<6||w<3||w>h*12||h>240)return
+  const pad=Math.ceil(h*.18)
+  const crop=document.createElement('canvas')
+  crop.width=Math.ceil((w+2*pad)*scale)+32
+  crop.height=Math.ceil((h+2*pad)*scale)+32
+  const ctx=crop.getContext('2d')
+  ctx.fillStyle='white'
+  ctx.fillRect(0,0,crop.width,crop.height)
+  ctx.imageSmoothingQuality='high'
+  ctx.drawImage(page,box.x0-pad,box.y0-pad,w+2*pad,h+2*pad,16,16,crop.width-32,crop.height-32)
+  return crop
+}
+async function recheckLabNumbers(worker,rows,original,processed,active,status){
+  const pending=rows.filter(r=>r.resultBox&&r.test&&!r.value&&!r.ambiguous&&(r.conflict||r.unclearNumber))
+  if(!pending.length)return
+  for(const [index,row] of pending.slice(0,12).entries()){
+    if(!active())return
+    status.textContent='Checking unclear number '+(index+1)+' of '+Math.min(12,pending.length)+'…'
+    const crop=labNumberCrop(original,row.resultBox,2)
+    if(!crop)continue
+    row.detail=crop
+    try{
+      await worker.setParameters({tessedit_pageseg_mode:'8'})
+      const readings=[]
+      for(const image of [crop,labNumberCrop(processed,row.resultBox,3)]){
+        if(!active())return
+        const {data}=await worker.recognize(image)
+        if(!(data.confidence>=85))break
+        readings.push(data.text.trim())
+      }
+      const [first,second]=readings
+      // Do not infer decimals or signs. At least one full-page pass must
+      // corroborate the digits and separator position seen in both crops.
+      if(first&&first===second&&/^[+−-]?\d{1,6}[.,]\d{1,5}$/.test(first)&&
+         row.readings.some(v=>v===first||v===first.replace(/[.,]/,':')))row.retry=first
+    }catch{
+      // A failed optional check must not discard the other extracted rows.
+      break
+    }
+  }
+}
 async function scanLab(blob,pdf,active,status,showPage){
   let worker
   const rows=[],ids=new Set(),emptyPages=[]
@@ -447,7 +499,10 @@ async function scanLab(blob,pdf,active,status,showPage){
             status.textContent='Checking printed rows on page '+page+'…'
             mergeLabReadings(found,await read(table||balanced,'6'))
           }
-          if(found.length)break
+          if(found.length){
+            if(active())await recheckLabNumbers(worker,found,original,enhanced,active,status)
+            break
+          }
         }
       }
       if(!found.length)emptyPages.push(page)
@@ -598,6 +653,7 @@ function labEditor(container,r){
   row.innerHTML='<legend>'+esc(r.page?'Page '+r.page+' · '+(r.source||'OCR')+' suggestion':'Manual review')+'</legend>'+
     (r.header?'<small>Multiple dates or times. Check the collection column against the original. Enter only the result for this visit or remove the row.</small>':
       r.ambiguous?'<small>Possible previous result or reference column. Enter the current result only if clear on the original. Otherwise remove this row.</small>':
+      r.retry?'<small>Initial readings differed. Compare the enlarged number with the full row before using the suggestion.</small>':
       r.unclearNumber?'<small>Unclear punctuation between digits. Check the original before entering the result.</small>':
       r.conflict?'<small>Readings disagree. Check the original and enter the missing fields.</small>':
       r.uncertain&&!r.exponent?'<small>Check the reading, units and column against the original.</small>':'')+
@@ -608,7 +664,31 @@ function labEditor(container,r){
   if(r.strip)row.querySelector('.lab-inputs').before(r.strip)
   if(r.uncertain)row.classList.add('lab-check')
   row.querySelector('button').onclick=()=>row.remove()
-  row.querySelector('.lab-inputs').oninput=()=>row.querySelector('[type=checkbox]').checked=false
+  const inputs=row.querySelector('.lab-inputs')
+  const result=inputs.querySelector('[data-col=value]')
+  let use
+  if(r.detail){
+    const detail=document.createElement('div')
+    detail.className='lab-number'
+    r.detail.setAttribute('aria-label','Enlarged original result for '+r.test)
+    detail.append(r.detail)
+    if(r.retry){
+      use=document.createElement('button')
+      use.type='button'
+      use.textContent='Use '+r.retry
+      use.onclick=()=>{
+        if(result.value||inputs.querySelector('[data-col=test]').value!==r.test)return
+        result.value=r.retry
+        result.dispatchEvent(new Event('input',{bubbles:true}))
+      }
+      detail.append(use)
+    }
+    inputs.before(detail)
+  }
+  inputs.oninput=()=>{
+    row.querySelector('[type=checkbox]').checked=false
+    if(use)use.disabled=!!result.value||inputs.querySelector('[data-col=test]').value!==r.test
+  }
   container.append(row)
 }
 async function reviewLab(id,remaining=[]){

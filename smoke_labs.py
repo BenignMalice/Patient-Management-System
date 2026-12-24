@@ -98,7 +98,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
             const el=document.querySelector('#scanner')
             const {rows,ids}=await scanLab(el.files[0],true,()=>true,{})
             el.remove()
-            if(!rows.filter(r=>r.page>=3).every(r=>r.ambiguous&&r.header&&r.strip.height>0))
+            if(!rows.filter(r=>r.page>=3).every(r=>r.ambiguous&&r.header&&!r.retry&&r.strip.height>0))
                 throw Error('Missing date or time column warning')
             return [[...ids],rows.map(r=>[r.page,r.test,r.value,r.unit,r.range,r.source])]
         }''')
@@ -124,6 +124,8 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
                 const el=document.querySelector('#photo')
                 const {rows}=await scanLab(el.files[0],false,()=>true,{})
                 el.remove()
+                if(rows.some(r=>r.retry&&r.retry!==({'Gran (%)':'67.5','Lymph':'2.16'})[r.test]))
+                    throw Error('Unexpected suggestion on photo')
                 return rows.map(r=>[r.test,r.value,r.conflict])
             }""")
             assert len(readings)==len(expected) and {r[0] for r in readings}==set(expected), readings
@@ -138,6 +140,19 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
             const el=document.querySelector('#grid')
             const {rows}=await scanLab(el.files[0],false,()=>true,{})
             el.remove()
+            for(const r of rows.filter(r=>!r.value)){
+                const host=document.createElement('div')
+                labEditor(host,r)
+                const button=host.querySelector('.lab-number button')
+                const input=host.querySelector('[data-col=value]')
+                const check=host.querySelector('[type=checkbox]')
+                if(!button||input.value||r.retry!==({Hb:'13.2',Potassium:'3.9'})[r.test])
+                    throw Error('Unexpected retry for '+r.test)
+                check.checked=true
+                button.click()
+                if(input.value!==r.retry||check.checked||!button.disabled)
+                    throw Error('Accepting a suggestion must reset confirmation')
+            }
             return rows.map(r=>[r.test,r.value,r.unit,r.exponent,r.unclearNumber||r.conflict])
         }""")
         expected={k+(' (absolute)' if k in ('Gran','Lymph','Mono') else ''):v for k,v in expected.items()}
