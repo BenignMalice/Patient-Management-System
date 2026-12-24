@@ -45,6 +45,24 @@ class Clinic(unittest.TestCase):
             self.assertEqual(record['changes'][0]['field'],'Allergies')
             with self.assertRaises(sqlite3.IntegrityError):con.execute('DELETE FROM activity')
 
+    def test_record_missing_allergies(self):
+        self.update('save',dict(self.fields,id=self.v['id'],pid=self.pid,allergies='',editReason='Remove incorrect entry'))
+        before=self.db['visits']
+        req=dict(pid=self.pid,allergies='Sample reaction',editReason='Confirmed with patient')
+        for change in (dict(editReason=''),dict(allergies=' ')):
+            with self.assertRaises(ValueError):self.update('record-allergies',{**req,**change})
+        self.update('record-allergies',req)
+        self.assertEqual(self.db['visits'],before)
+        self.assertEqual(self.db['patients'][self.pid]['allergies'],req['allergies'])
+        with self.assertRaises(ValueError):self.update('record-allergies',dict(req,allergies='Different'))
+        with closing(sqlite3.connect(self.path)) as con:
+            row=con.execute('SELECT content FROM activity ORDER BY id DESC').fetchone()
+            entry=access.decode(row[0],self.crypt)
+            self.assertEqual(entry['patientName'],'Alex Example')
+            self.assertEqual(entry['reason'],req['editReason'])
+            self.assertEqual(entry['changes'][0]['before'],'')
+            self.assertEqual(entry['changes'][0]['after'],req['allergies'])
+
     def test_exam_review(self):
         self.update('attach',(self.v['id']+'|Examination notes\n').encode()+b'%PDF- example')
         v=self.db['visits'][0]

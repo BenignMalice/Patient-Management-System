@@ -246,6 +246,17 @@ def update(path, action, payload, version,remote=False,actor=None):
                     def order(ids):
                         return '\n'.join(f'{i}. {names.get(key,key)}' for i,key in enumerate(ids,1))
                     details=access.explanation(data,[access.change('Lab report order',order(previous),order(data['ids']))])
+            elif action=='record-allergies':
+                data=json.loads(payload)
+                person=db['patients'].get(data.get('pid'))
+                require(actor and person,'Reopen the patient record.')
+                require(not (person.get('allergies') or '').strip(),'Allergies already recorded. Reopen the patient file.')
+                value=data.get('allergies')
+                require(isinstance(value,str) and 0<len(value.strip())<=2000,'Enter the allergy status in up to 2000 characters.')
+                value=value.strip()
+                details=access.explanation(data,[access.change('Allergies',person.get('allergies') or '',value)])
+                person['allergies']=value
+                access.record(con,crypt,actor,'Recorded allergies',person['patientNumber'],patientName=person['name'],**details)
             elif action=='confirm-exam':
                 details=examination.confirm(db,json.loads(payload),actor)
             elif action=='confirm-labs':
@@ -455,7 +466,7 @@ class Handler(BaseHTTPRequestHandler):
         except access.Denied as e:
             return self.reply(403,json.dumps(dict(error=str(e))).encode())
         except Exception as e:
-            msg=str(e) if type(e)==ValueError and self.path in ('/confirm-exam','/work','/stock-count','/sent-record','/revision-link','/client-word','/client-report','/appointment','/requirements','/procedure-list','/company','/medication-status','/save','/save-files','/merge','/import','/masked','/lists','/preview','/attach','/remove-document','/document','/email','/temperatures','/confirm-labs','/lab-order') else 'Operation failed. Check the register format, Windows account and storage.'
+            msg=str(e) if type(e)==ValueError and self.path in ('/record-allergies','/confirm-exam','/work','/stock-count','/sent-record','/revision-link','/client-word','/client-report','/appointment','/requirements','/procedure-list','/company','/medication-status','/save','/save-files','/merge','/import','/masked','/lists','/preview','/attach','/remove-document','/document','/email','/temperatures','/confirm-labs','/lab-order') else 'Operation failed. Check the register format, Windows account and storage.'
             return self.reply(400,json.dumps(dict(error=msg)).encode())
         if isinstance(result,bytes):
             return self.reply(200,result,'application/octet-stream')

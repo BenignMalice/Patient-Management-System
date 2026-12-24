@@ -45,6 +45,15 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'practice.sqlite
     p.wait_for_selector('.clinical-tools')
     assert p.evaluate("work('draft','list').then(x=>x.items.length)") == 0
     assert p.evaluate('db.patients[patient].kinPhone')=='012345678'
+    click('Record allergies')
+    p.fill('#allergyEntry','Example reaction')
+    click('Save allergies')
+    assert p.is_visible('#allergyReason')
+    p.fill('#allergyReason','Confirmed with patient')
+    click('Save allergies')
+    p.wait_for_selector('.allergy.alert:has-text("Example reaction")')
+    assert p.evaluate('db.visits.length')==1
+    assert not p.locator('[data-act=addAllergies]').count()
     p.click('[data-act=timeline]')
     assert 'Example & notes' in p.inner_text('#patientLine')
     p.click('dialog [data-act=close]')

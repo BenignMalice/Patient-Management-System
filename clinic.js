@@ -1,7 +1,37 @@
 'use strict'
-function allergyNotice(text){
+function allergyNotice(text,allowEntry=false){
   const value=(text||'').trim()
-  return '<div class="allergy '+(!value?'unknown':value.toLowerCase()==='no known allergies'?'clear':'alert')+'"><b>Allergies</b> '+esc(value||'Not recorded · Check with the patient before prescribing')+'</div>'
+  return '<div class="allergy '+(!value?'unknown':value.toLowerCase()==='no known allergies'?'clear':'alert')+'"><b>Allergies</b> '+esc(value||'Not recorded · Check with the patient before prescribing')+
+    (!value&&allowEntry?' '+btn('addAllergies','Record allergies','','link'):'')+'</div>'
+}
+function addAllergies(){
+  const pid=patient,p=db.patients[pid]
+  if(!p||p.allergies?.trim())throw Error('Reopen the patient record to check the current allergy status.')
+  modal('<div class="row"><h2>Record allergies</h2>'+tag(p.patientNumber)+'</div><h3>'+esc(p.name)+'</h3>'+
+    '<label>Allergies and reactions<textarea id="allergyEntry" required maxlength="2000" placeholder="Enter the substance and reaction"></textarea></label>'+
+    '<p>Enter “No known allergies” only after checking with the patient. If unsure, cancel to keep the status unknown.</p>'+
+    reasonInput('allergyReason')+'<div class="actions">'+btn('close','Cancel')+'<button type="button" class="primary" id="saveAllergies">Save allergies</button></div>')
+  const input=$('#allergyEntry'),save=$('#saveAllergies')
+  input.focus()
+  save.onclick=async()=>{
+    try{
+      const allergies=input.value.trim()
+      if(!allergies){input.focus();throw Error('Enter the allergy status or cancel.')}
+      const editReason=readReason('allergyReason')
+      save.disabled=true
+      if(db.demo){
+        const state=JSON.parse(sessionStorage.getItem('clinicExtras')||'{}')
+        state[pid]={...state[pid],allergies}
+        sessionStorage.setItem('clinicExtras',JSON.stringify(state))
+        p.allergies=allergies
+        noteView('Recorded allergies',p.patientNumber,editReason,'Allergies',[{field:'Allergies',before:'',after:allergies}])
+      }else await api('record-allergies',JSON.stringify({pid,allergies,editReason}))
+      if(patient===pid&&operator){
+        historyPage(pid)
+        notice('Allergies saved to the patient record')
+      }
+    }catch(error){fail(error)}finally{save.disabled=false}
+  }
 }
 function currentLabReports(files){
   const superseded=new Set(files.filter(isLab).map(f=>f.prior).filter(Boolean))

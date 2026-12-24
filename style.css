@@ -741,6 +741,7 @@ dialog:has(.procedure-editor){width:min(580px,95vw);padding:20px;max-height:94dv
 .tiles .attention{background:#fff8ed;border-color:#efdbb5}.tiles .attention strong{color:#994a11}
 .tiles button:hover{border-color:#00867f}.work-item{padding:12px 0;border-bottom:1px solid #d7e3ea}
 .allergy{padding:13px 16px;margin:14px 0;border-radius:8px;border-left:5px solid;white-space:pre-wrap;overflow-wrap:anywhere}
+.allergy .link{text-decoration:underline;text-underline-offset:3px;margin-left:6px;color:#00665d}
 .allergy b{margin-right:10px}.allergy.alert{background:#fff0ee;color:#982421}.allergy.unknown{background:#fff6e4;color:#864a10}.allergy.clear{background:#eef7f5;color:#176356}
 .clinical-tools,.file-history,.file-list{margin:10px 0}.file-list label{padding:10px;border-bottom:1px solid #d7e3ea;overflow-wrap:anywhere}
 .clinic-table{overflow:auto;max-width:100%}.clinic-table td,.clinic-table th{padding:10px;white-space:nowrap}
