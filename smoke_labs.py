@@ -17,6 +17,7 @@ def samples(out):
      for i,v in enumerate(cols):d.text(([430,625,740,1020,1230][i],165+j*53),v,font=font,fill='#aa2222' if i%2 else 'black')
     for x,t in [(32,'Na+'),(180,'138'),(270,'mmol/l')]:d.text((x,430),t,font=font,fill='black')
     im.save(out/'sample.png')
+    im.rotate(-7,resample=Image.Resampling.BICUBIC,expand=True,fillcolor='white').save(out/'tilted.jpg',quality=80)
     pdf=Canvas(str(out/'sample.pdf'),pagesize=im.size)
     pdf.drawImage(ImageReader(im),0,0)
     pdf.save()
@@ -27,6 +28,13 @@ def samples(out):
         pdf.drawString(40,760-30*i,line)
     pdf.showPage()
     pdf.drawString(40,760,'Blood glucose 6.7 mmol/L (3.9 - 5.6)')
+    pdf.drawString(40,720,'Hb:13.2 g/dL')
+    pdf.drawString(40,680,'HCO3 22 mmol/L')
+    for x,label in [(40,'Test'),(120,'Result'),(210,'Previous')]:
+        pdf.drawString(x,620,label)
+    pdf.drawString(40,595,'RBC')
+    pdf.drawString(210,595,'4.77')
+    pdf.drawString(40,565,'WBC 5.2 6.7')
     pdf.save()
 
 app.crypt=lambda data,protect:data
@@ -61,7 +69,20 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
             [1,'HIV','Non-reactive','','','PDF text'],
             [1,'Dengue NS1','Negative','','','PDF text'],
             [1,'CRP','<5','mg/L','< 10','PDF text'],
-            [2,'Blood glucose','6.7','mmol/L','3.9 - 5.6','PDF text']]], result
+            [2,'Blood glucose','6.7','mmol/L','3.9 - 5.6','PDF text'],
+            [2,'Hb','13.2','g/dL','','PDF text'],
+            [2,'HCO3','22','mmol/L','','PDF text'],
+            [2,'RBC','','','','PDF text'],
+            [2,'WBC','','','','PDF text']]], result
+        p.evaluate("()=>{const el=document.createElement('input');el.type='file';el.id='tilted';document.body.append(el)}")
+        p.set_input_files('#tilted',str(out/'tilted.jpg'))
+        tilted=p.evaluate('''async()=>{
+            const el=document.querySelector('#tilted')
+            const {rows}=await scanLab(el.files[0],false,()=>true,{})
+            el.remove()
+            return rows.map(r=>r.value)
+        }''')
+        assert sorted(tilted)==sorted(['8.27','67.5','5.58','26.1','2.16','6.4','0.53','4.56','13.2','138']),tilted
         assert p.evaluate('''()=>{
             const r={x:10,y:15,height:12,test:'Hb',value:'13.1',unit:'g/dL',range:'',right:60}
             const rows=[r]

@@ -1038,7 +1038,7 @@ function uploadDialog(id,category='Examination notes'){
     (db.demo?'<p>Use fictional files only. Files stay in this tab and disappear on refresh or reset.</p>':'')+
     field('category',category,Object.values(uploadKinds),'select',true,'Document type')+
     '<p><label>Choose one or more files for this document type<input id="attachment" type="file" multiple accept="'+fileAccept+'"></label></p>'+
-    '<p id="labHint" hidden>Saving a lab report opens automatic extraction and review for JPEG, PNG, WebP or PDF (up to 4 pages).</p>'+
+    '<p id="labHint" hidden>Saving a lab report opens automatic extraction and review for JPEG, PNG, WebP, BMP, HEIC or PDF (up to 4 pages).</p>'+
     '<div class="actions">'+btn('close','Cancel')+'</div>')
   const type=dialog.querySelector('select[name=category]')
   const showLabHint=()=>{ $('#labHint').hidden=type.value!==uploadKinds.lab }
@@ -2034,7 +2034,8 @@ function userManual(selected='',opened=[]){
     ['Laboratory and radiology',
       'Select the tests performed or mark None if no tests were done. For radiology, select X-ray or ultrasound before choosing the area.',
       'Choose Laboratory results as the document type to see the automatic extraction note. On a saved visit, ＋ Lab results selects this type for you.',
-      'Check the file preview first. After you save the document or visit, the app automatically opens results review for JPEG, PNG, WebP and PDF reports. Split longer PDFs into files of up to four pages. Word and Excel files can be attached but do not trigger extraction.',
+      'Check the file preview first. After you save the document or visit, the app automatically opens results review for JPEG, PNG, WebP, BMP, HEIC and PDF reports. Split longer PDFs into files of up to four pages. Word and Excel files can be attached but do not trigger extraction.',
+      'The reader can straighten tilted photos. If multiple columns make a result unclear, check which value belongs to this visit. Remove rows with no current result.',
       'Compare each suggestion with the report row shown above it and check the full original for missed tests. If readings disagree, fill in blank fields from the original. Never guess a value or unit.',
       'For repeat reports on the same day, check the collection times against the originals. Arrange them from earliest to latest and choose Confirm order.',
       'Compare the patient, visit, test names, values, units and ranges with the original. Correct errors and use ＋ Add row for missed results. If the report is illegible, get a clearer copy. Tick the verification box and choose Save reviewed results. If you closed the review, choose Extract results on the saved report.'],

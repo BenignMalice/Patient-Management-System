@@ -30,11 +30,20 @@ const labPhrases=new Map([
 ])
 const labUnit=/^(%|(?:[x×]?\s*10(?:[³⁶⁹]|\^?(?:12|9|6|3)|¹²)|[munpµμ]?mol|[munpµμ]?g|[mk]?i?u|meq|cells?)\s*\/\s*(?:[uµμmd]?l|mm³)|mm\s*hg|mm\s*\/\s*h(?:r)?|fl|pg|seconds?|sec|s)(?=\s|$|[([])/i
 const labRange=/^[([]?\s*([+−-]?\d+(?:[.,]\d+)?\s*(?:[-–—−]|to)\s*[+−-]?\d+(?:[.,]\d+)?|[<>≤≥]=?\s*\d+(?:[.,]\d+)?)(?=$|\s|[)\]])/i
-const labKey=s=>s.toLowerCase().replace(/[:+%#-]+$/,'')
+const labKey=s=>s.normalize('NFKC').toLowerCase().replace(/[:+%#-]+$/,'')
 const labCenter=w=>(w.bbox.y0+w.bbox.y1)/2
 function labRows(words){
   const rows=[],used=new Set()
-  const sorted=words.slice().sort((a,b)=>a.bbox.x0-b.bbox.x0)
+  // Some analysers print label and value as a single word, e.g. Hb:13.2.
+  const sorted=words.flatMap(w=>{
+    const i=w.text.search(/[:=]/)
+    if(i<1||i===w.text.length-1||!/[a-z]/i.test(w.text.slice(0,i)))return [w]
+    const split=w.bbox.x0+(w.bbox.x1-w.bbox.x0)*(i+1)/w.text.length
+    return [{...w,text:w.text.slice(0,i),bbox:{...w.bbox,x1:split}},
+      {...w,text:w.text.slice(i+1),bbox:{...w.bbox,x0:split}}]
+  }).sort((a,b)=>a.bbox.x0-b.bbox.x0)
+  const otherColumns=sorted.filter(w=>/^(previous|prior|prev\.?|historical|reference|normal|range)$/i.test(w.text))
+
   for(const label of sorted){
     if(used.has(label))continue
     const key=labKey(label.text)
@@ -90,11 +99,17 @@ function labRows(words){
     const rest=tail.slice(separate.length).trim()
     const range=rest.match(labRange)?.[1]||''
     const suffix=!differential?'':unit==='%'||marker==='%'?' (%)':unit.includes('10')||marker==='#'?' (absolute)':''
+    // A blank result cell may leave the previous measurement directly after the label.
+    const underOtherHeader=otherColumns.some(w=>w.bbox.y1<label.bbox.y0&&
+      label.bbox.y0-w.bbox.y1<height*55&&start.bbox.x0>=w.bbox.x0-height*.65&&
+      start.bbox.x0<=w.bbox.x1+height*.4)
+    const ambiguous=underOtherHeader||(!separate&&!range&&/^[+−-]?(?:\d+(?:[.,]\d+)?|positive|negative|reactive|non-reactive)(?:\s|$)/i.test(tail))
+    if(ambiguous){value='';unit=''}
     const confidence=Math.min(label.confidence,...tokens.map(w=>w.confidence))
     for(const w of tokens)used.add(w)
     const end=right.find(w=>Object.hasOwn(labLabels,labKey(w.text))&&w.bbox.x0>token.bbox.x1)
-    rows.push({test:test+suffix,value,unit,range,confidence,
-      uncertain:confidence<80||flag||(differential&&!suffix)||(!unit&&!qualitative)||!!(rest&&!range&&!end),
+    rows.push({test:test+suffix,value,unit,range:ambiguous?'':range,confidence,ambiguous,
+      uncertain:ambiguous||confidence<80||flag||(differential&&!suffix)||(!unit&&!qualitative)||!!(rest&&!range&&!end),
       x:label.bbox.x0,y:labCenter(label),height,right:end?Math.max(token.bbox.x1,end.bbox.x0-height*.65):right.at(-1)?.bbox.x1||token.bbox.x1})
   }
   return rows.sort((a,b)=>a.y-b.y||a.x-b.x)
@@ -146,18 +161,28 @@ async function* labPages(blob,pdf,extract=false){
       }
     }finally{await task.destroy()}
   }else{
-    const img=await createImageBitmap(blob)
-    const scale=Math.min(2,2400/Math.max(img.width,img.height))
-    const canvas=document.createElement('canvas')
-    canvas.width=img.width*scale
-    canvas.height=img.height*scale
-    const ctx=canvas.getContext('2d')
-    ctx.fillStyle='white'
-    ctx.fillRect(0,0,canvas.width,canvas.height)
-    ctx.drawImage(img,0,0,canvas.width,canvas.height)
-    img.close()
-    yield canvas
+    if(blob.type==='image/heic'){
+      const photos=await documentPages(blob,'heic')
+      try{
+        if(photos.numPages>4)throw Error('Split into files of up to four photos.')
+        for(let i=1;i<=photos.numPages;i++)yield labPhoto(await photos.render(i))
+      }finally{photos.destroy()}
+    }else{
+      const img=await createImageBitmap(blob)
+      try{yield labPhoto(img)}finally{img.close()}
+    }
   }
+}
+function labPhoto(img){
+  const scale=Math.min(2,2400/Math.max(img.width,img.height))
+  const canvas=document.createElement('canvas')
+  canvas.width=img.width*scale
+  canvas.height=img.height*scale
+  const ctx=canvas.getContext('2d')
+  ctx.fillStyle='white'
+  ctx.fillRect(0,0,canvas.width,canvas.height)
+  ctx.drawImage(img,0,0,canvas.width,canvas.height)
+  return canvas
 }
 function labIds(text,ids){
   for(const match of text.matchAll(/\bMSS\s*(\d{8})\s*\.\s*(\d{2,})([a-z]*)\b/gi)){
@@ -170,6 +195,9 @@ function mergeLabReadings(rows,found){
       Math.abs(r.x-next.x)<Math.max(r.height,next.height)*1.6)
     if(!same){rows.push(next);continue}
     same.uncertain ||= next.uncertain
+    same.ambiguous ||= next.ambiguous
+    if(same.ambiguous)same.value=same.unit=same.range=''
+
     same.right=Math.max(same.right,next.right)
     if(same.test!==next.test||same.value!==next.value){
       // A staff member must resolve conflicting readings from the original.
@@ -177,6 +205,9 @@ function mergeLabReadings(rows,found){
       same.uncertain=true
       same.conflict=true
       same.uncertain ||= next.uncertain
+    same.ambiguous ||= next.ambiguous
+    if(same.ambiguous)same.value=same.unit=same.range=''
+
     same.right=Math.max(same.right,next.right)
     if(same.test!==next.test)same.test=''
       continue
@@ -204,13 +235,57 @@ function labStrip(canvas,row){
   strip.getContext('2d').drawImage(canvas,x,y,width,height,0,0,strip.width,strip.height)
   return strip
 }
-function labContrast(original,angle){
+// Find the rotation that best aligns text edges into rows. Use a small copy
+// and ignore weak edges so uneven lighting contributes less than printed text.
+function labTilt(page){
+  const scale=Math.min(1,900/Math.max(page.width,page.height))
+  const sample=document.createElement('canvas')
+  const w=sample.width=Math.round(page.width*scale),h=sample.height=Math.round(page.height*scale)
+  if(Math.min(w,h)<90)return 0
+  const ctx=sample.getContext('2d')
+  ctx.drawImage(page,0,0,w,h)
+  const data=ctx.getImageData(0,0,w,h).data
+  const xs=[],ys=[]
+  for(let y=2;y<h-2;y++){
+    for(let x=2;x<w-2;x++){
+      const i=(y*w+x)*4
+      if(data[i+1]-data[i+4*w+1]>45){xs.push(x);ys.push(y)}
+    }
+  }
+  if(xs.length<250)return 0
+  const counts=new Uint32Array(h+w+2)
+  function score(degrees){
+    counts.fill(0)
+    const slope=Math.tan(degrees*Math.PI/180)
+    let sum=0
+    for(let i=0;i<xs.length;i++){
+      const bin=Math.round(ys[i]+w/2+xs[i]*slope)
+      sum+=counts[bin]++
+    }
+    return sum
+  }
+  const base=score(0)
+  let best=base,angle=0
+  function check(t){
+    const value=score(t)
+    if(value>best){best=value;angle=t}
+  }
+  for(let i=-12;i<=12;i++)check(i)
+  const coarse=angle
+  for(let i=-5;i<=5;i++)check(coarse+i/5)
+  return best>base*1.12&&Math.abs(angle)>=0.4?angle:0
+}
+function rotateLab(original,angle){
   const canvas=document.createElement('canvas')
-  canvas.width=angle%180?original.height:original.width
-  canvas.height=angle%180?original.width:original.height
+  const radians=angle*Math.PI/180
+  const c=Math.abs(Math.cos(radians)),s=Math.abs(Math.sin(radians))
+  canvas.width=Math.round(original.width*c+original.height*s)
+  canvas.height=Math.round(original.width*s+original.height*c)
   const ctx=canvas.getContext('2d',{willReadFrequently:true})
+  ctx.fillStyle='white'
+  ctx.fillRect(0,0,canvas.width,canvas.height)
   ctx.translate(canvas.width/2,canvas.height/2)
-  ctx.rotate(angle*Math.PI/180)
+  ctx.rotate(radians)
   ctx.drawImage(original,-original.width/2,-original.height/2)
   return canvas
 }
@@ -254,8 +329,11 @@ async function scanLab(blob,pdf,active,status,showPage){
         for(const angle of [0,90,270,180]){
           if(!active())break
           if(angle)status.textContent='Checking page '+page+' at '+angle+'°…'
-          original=angle?labContrast(canvas,angle):canvas
-          const enhanced=labContrast(original,0)
+          original=angle?rotateLab(canvas,angle):canvas
+          // Keep the text layer and raster in the same coordinate system.
+          const tilt=found.length?0:labTilt(original)
+          if(tilt)original=rotateLab(original,tilt)
+          const enhanced=rotateLab(original,0)
           const ctx=enhanced.getContext('2d'),pixels=ctx.getImageData(0,0,enhanced.width,enhanced.height)
           const d=pixels.data
           for(let i=0;i<d.length;i+=4){
@@ -282,7 +360,7 @@ async function scanLab(blob,pdf,active,status,showPage){
 }
 
 const labFields={test:'Test',value:'Result',unit:'Unit',range:'Reference range'}
-const readableLab=f=>f.category==='Laboratory results'&&['png','jpg','jpeg','webp','pdf'].includes(f.ext)
+const readableLab=f=>f.category==='Laboratory results'&&['png','jpg','jpeg','webp','bmp','heic','pdf'].includes(f.ext)
 const demoOrders=new Map()
 const isLab=f=>f.category==='Laboratory results'
 function dailyLabs(pid,day){
@@ -396,7 +474,7 @@ function reviewUploads(visitId,count){
 }
 function labSummary(f){
   if(f.category!=='Laboratory results')return ''
-  if(!readableLab(f))return '<p>To extract results, attach a JPEG, PNG, WebP or PDF.</p>'
+  if(!readableLab(f))return '<p>To extract results, attach a JPEG, PNG, WebP, BMP, HEIC or PDF.</p>'
   const summary=f.labs?'<p>Reviewed lab results · '+esc(displayStamp(f.labs.confirmedAt))+'</p>'+
     table(Object.values(labFields),f.labs.rows.map(row=>Object.keys(labFields).map(k=>esc(row[k]||'—')))):''
   return '<div class="lab-summary">'+summary+btn('extractLab',f.labs?'Edit reviewed results':'Extract results',f.id,'primary')+'</div>'
@@ -404,7 +482,8 @@ function labSummary(f){
 function labEditor(container,r){
   const row=document.createElement('fieldset')
   row.innerHTML='<legend>'+esc(r.page?'Page '+r.page+' · '+(r.source||'OCR')+' suggestion':'Manual review')+'</legend>'+
-    (r.conflict?'<small>Readings disagree. Check the original and enter the missing fields.</small>':
+    (r.ambiguous?'<small>Possible previous result or reference column. Enter the current result only if clear on the original. Otherwise remove this row.</small>':
+      r.conflict?'<small>Readings disagree. Check the original and enter the missing fields.</small>':
       r.uncertain?'<small>Check the reading, units and column against the original.</small>':'')+
     '<div class="lab-inputs">'+Object.entries(labFields).map(([k,title])=>
       '<label>'+title+'<input autocomplete="off" maxlength="100" data-col="'+k+'" value="'+esc(r[k])+'" '+(['test','value'].includes(k)?'required':'')+'></label>').join('')+
@@ -443,7 +522,7 @@ async function reviewLab(id,remaining=[]){
   if(!pdf)source.querySelector('button').onclick=()=>source.classList.toggle('zoom')
   // Mobile browsers often cannot display embedded PDFs. Keep a copy of each original page before contrast processing.
   let showPage
-  if(pdf&&db.demo){
+  if((pdf&&db.demo)||f.ext==='heic'){
     source.innerHTML='<button type="button">Zoom report</button>'
     source.querySelector('button').onclick=()=>source.classList.toggle('zoom')
     showPage=canvas=>{
@@ -454,7 +533,7 @@ async function reviewLab(id,remaining=[]){
       source.insertBefore(copy,source.lastChild)
     }
     if(f.labs){
-      for await(const canvas of labPages(blob,true)){
+      for await(const canvas of labPages(blob,pdf)){
         if(!active())return
         showPage(canvas)
       }
