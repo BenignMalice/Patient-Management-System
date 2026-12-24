@@ -20,6 +20,12 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'practice.sqlite
     click('Create administrator')
     p.wait_for_selector('#daily')
     p.click('[data-act=new]')
+    choice=p.get_by_role('checkbox',name='No known allergies',exact=True)
+    assert not choice.is_checked()
+    choice.check()
+    assert p.evaluate("draft().allergies")=='No known allergies'
+    choice.uncheck()
+    assert p.evaluate("draft().allergies")==''
     p.fill('[name=firstName]','Example')
     p.select_option('#companyChoice','CTG')
     p.fill('[name=complaint]','Example & notes')
@@ -46,7 +52,13 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'practice.sqlite
     assert p.evaluate("work('draft','list').then(x=>x.items.length)") == 0
     assert p.evaluate('db.patients[patient].kinPhone')=='012345678'
     click('Record allergies')
+    choice=p.get_by_role('checkbox',name='No known allergies',exact=True)
+    choice.check()
+    assert p.input_value('#allergyEntry')=='No known allergies'
+    choice.uncheck()
+    assert p.input_value('#allergyEntry')==''
     p.fill('#allergyEntry','Example reaction')
+    assert choice.is_disabled()
     click('Save allergies')
     assert p.is_visible('#allergyReason')
     p.fill('#allergyReason','Confirmed with patient')

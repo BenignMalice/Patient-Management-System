@@ -4,14 +4,38 @@ function allergyNotice(text,allowEntry=false){
   return '<div class="allergy '+(!value?'unknown':value.toLowerCase()==='no known allergies'?'clear':'alert')+'"><b>Allergies</b> '+esc(value||'Not recorded · Check with the patient before prescribing')+
     (!value&&allowEntry?' '+btn('addAllergies','Record allergies','','link'):'')+'</div>'
 }
+function allergyEditor(value='',quick=false){
+  return '<div class="allergy-editor"><label>Allergies and reactions<textarea '+
+    (quick?'id="allergyEntry" required':'name="allergies"')+' maxlength="2000" placeholder="Enter the substance and reaction">'+esc(value)+'</textarea></label>'+
+    '<label class="allergy-choice"><input type="checkbox">No known allergies</label>'+
+    '<small>Tick only after checking with the patient. '+(quick?'Cancel if unknown.':'Leave both blank if unknown.')+'</small></div>'
+}
+function bindAllergyChoice(input){
+  const box=input.closest('.allergy-editor').querySelector('input')
+  const none='No known allergies'
+  function sync(){
+    const value=input.value.trim()
+    box.checked=value.toLowerCase()===none.toLowerCase()
+    box.disabled=!!value&&!box.checked
+    input.readOnly=box.checked
+    if(input.name==='allergies')$('#visitAllergyStatus').innerHTML=allergyNotice(value)
+  }
+  input.addEventListener('input',sync)
+  box.onchange=()=>{
+    if(box.checked&&input.value.trim())return sync()
+    input.value=box.checked?none:''
+    input.dispatchEvent(new Event('input',{bubbles:true}))
+  }
+  sync()
+}
 function addAllergies(){
   const pid=patient,p=db.patients[pid]
   if(!p||p.allergies?.trim())throw Error('Reopen the patient record to check the current allergy status.')
   modal('<div class="row"><h2>Record allergies</h2>'+tag(p.patientNumber)+'</div><h3>'+esc(p.name)+'</h3>'+
-    '<label>Allergies and reactions<textarea id="allergyEntry" required maxlength="2000" placeholder="Enter the substance and reaction"></textarea></label>'+
-    '<p>Enter “No known allergies” only after checking with the patient. If unsure, cancel to keep the status unknown.</p>'+
+    allergyEditor('',true)+
     reasonInput('allergyReason')+'<div class="actions">'+btn('close','Cancel')+'<button type="button" class="primary" id="saveAllergies">Save allergies</button></div>')
   const input=$('#allergyEntry'),save=$('#saveAllergies')
+  bindAllergyChoice(input)
   input.focus()
   save.onclick=async()=>{
     try{
