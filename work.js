@@ -137,7 +137,8 @@ async function removeWork(type,key){
 function timeline(){
   const person=db.patients[patient]
   noteView('Viewed patient timeline',person.patientNumber)
-  modal('<div class="row"><h2>Patient timeline</h2>'+btn('close','Close')+'</div><p>'+esc(person.name+' · '+person.patientNumber)+'</p>'+
+  modal('<div class="timeline-heading"><span>Patient timeline</span>'+btn('close','Close')+
+    '<div><h2>'+esc(person.name)+'</h2>'+tag(person.patientNumber)+'</div></div>'+
     '<div class="actions">'+['All','Medical','Dental','Trauma','Follow-up','Vital signs','Investigations','Documents'].map(k=>'<button type="button" data-line="'+k+'">'+k+'</button>').join('')+'</div><div id="patientLine"></div>')
   function draw(filter){
     const vs=mine(patient).filter(v=>filter==='All'||filter===v.kind||filter==='Follow-up'&&v.follow||
