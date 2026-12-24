@@ -990,10 +990,14 @@ function uploadDialog(id,category='Examination notes'){
     (db.demo?'<p>Use fictional files only. Files stay in this tab and disappear on refresh or reset.</p>':'')+
     field('category',category,Object.values(uploadKinds),'select',true,'Document type')+
     '<p><label>Choose one or more files for this document type<input id="attachment" type="file" multiple accept="'+fileAccept+'"></label></p>'+
-    '<p>Saving a lab report opens automatic extraction and review for JPEG, PNG, WebP or PDF (up to 4 pages).</p>'+
+    '<p id="labHint" hidden>Saving a lab report opens automatic extraction and review for JPEG, PNG, WebP or PDF (up to 4 pages).</p>'+
     '<div class="actions">'+btn('close','Cancel')+'</div>')
+  const type=dialog.querySelector('select[name=category]')
+  const showLabHint=()=>{ $('#labHint').hidden=type.value!==uploadKinds.lab }
+  type.addEventListener('change',showLabHint)
+  showLabHint()
   $('#attachment').onchange=e=>{
-    const files=Array.from(e.target.files),category=$('dialog select').value
+    const files=Array.from(e.target.files),category=type.value
     e.target.value=''
     if(!files.length)return
     const error=checkFiles(files)

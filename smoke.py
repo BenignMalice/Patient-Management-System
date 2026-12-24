@@ -319,9 +319,15 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'register.sqlite
     assert 'Radiology Report.pdf' in p.inner_text('.documents')
     click('＋ Lab results')
     assert p.input_value('dialog select')=='Laboratory results'
+    assert p.is_visible('#labHint')
+    p.select_option('dialog select','Radiology report')
+    assert p.is_hidden('#labHint')
+    p.select_option('dialog select','Laboratory results')
+    assert p.is_visible('#labHint')
     p.locator('dialog').get_by_text('Cancel',exact=True).click()
     click('＋ Add document')
     assert p.input_value('dialog select')=='Examination notes'
+    assert p.is_hidden('#labHint')
     assert not {'Treatment','Follow-up'}.intersection(p.locator('dialog select option').all_text_contents())
     p.set_input_files('#attachment',dict(name='test.png',mimeType='image/png',buffer=p.screenshot()))
     assert 'Mohammed Van Holt' in p.inner_text('.upload-check')
