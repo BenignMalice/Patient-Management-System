@@ -135,7 +135,7 @@ function inkCrop(source,box,pad=0){
   ctx.drawImage(source,...box,pad,pad,box[2],box[3])
   return c
 }
-function inkContrast(source){
+function inkContrast(source,blueOnly){
   const w=source.width,h=source.height
   const c=rotateLab(source,0),ctx=c.getContext('2d')
   const im=ctx.getImageData(0,0,w,h),d=im.data
@@ -148,7 +148,8 @@ function inkContrast(source){
     let count=0
     for(let y=j*tile;y<Math.min(h,(j+1)*tile);y++)for(let x=i*tile;x<Math.min(w,(i+1)*tile);x++){
       const k=(y*w+x)*4
-      d[k]=Math.min(d[k],d[k+1],d[k+2])
+      // Blue isolation is opt-in. Black ink is indistinguishable from printed labels.
+      d[k]=blueOnly?255-Math.max(0,d[k+2]-Math.max(d[k],d[k+1])-6):Math.min(d[k],d[k+1],d[k+2])
       hist[d[k]]++;count++
     }
     let level=255,left=count*.12
@@ -174,12 +175,50 @@ function inkContrast(source){
   ctx.putImageData(im,0,0)
   return c
 }
-function handwritingLines(source,box,single=false){
-  const raw=inkCrop(source,box),contrast=inkContrast(raw)
+// Suppress long straight form borders on the model input only. Preserve crossings
+// when ink continues on both sides, so descenders can pass through a rule.
+function removeFormRules(canvas){
+  const w=canvas.width,h=canvas.height,ctx=canvas.getContext('2d')
+  const im=ctx.getImageData(0,0,w,h),d=im.data
+  function erase(length,rows,step,stride,min){
+    if(length<min)return
+    const bands=[]
+    for(let i=0;i<rows;i++){
+      let start=0
+      for(let j=0;j<=length;j++){
+        if(j<length&&d[i*stride+j*step]<190)continue
+        if(j-start>=min){
+          const prev=bands.at(-1)
+          if(prev&&prev.end===i-1&&Math.min(j,prev.b)-Math.max(start,prev.a)>min*.8){
+            prev.end=i;prev.a=Math.min(start,prev.a);prev.b=Math.max(j,prev.b)
+          }else bands.push({begin:i,end:i,a:start,b:j})
+        }
+        start=j+1
+      }
+    }
+    for(const {begin,end,a,b} of bands){
+      if(end-begin>Math.max(5,Math.round(length*.014)))continue
+      for(let j=a;j<b;j++){
+        const k=j*step
+        if(begin>0&&end+1<rows&&d[k+(begin-1)*stride]<160&&d[k+(end+1)*stride]<160)continue
+        for(let i=begin;i<=end;i++){
+          const p=i*stride+k
+          d[p]=d[p+1]=d[p+2]=255
+        }
+      }
+    }
+  }
+  erase(w,h,4,w*4,Math.max(85,Math.ceil(w*.52)))
+  erase(h,w,w*4,4,Math.max(90,Math.ceil(h*.72)))
+  ctx.putImageData(im,0,0)
+}
+function handwritingLines(source,box,single=false,blueOnly=false){
+  const raw=inkCrop(source,box),contrast=inkContrast(raw,blueOnly)
   // Pad narrow selections for the shared skew estimator.
   const pad=Math.ceil(Math.max(0,(raw.width*.14-raw.height)/2))
   const tilt=labTilt(pad?inkCrop(contrast,[0,0,raw.width,raw.height],pad):contrast)
   const clean=tilt?rotateLab(contrast,tilt):contrast
+  removeFormRules(clean)
   const original=tilt?rotateLab(raw,tilt):raw
   const w=clean.width,h=clean.height,pixels=clean.getContext('2d').getImageData(0,0,w,h).data
   const counts=new Uint32Array(h),left=new Uint32Array(h).fill(w),right=new Uint32Array(h)
@@ -193,9 +232,17 @@ function handwritingLines(source,box,single=false){
   }
   const spans=[],gap=Math.max(3,Math.min(14,Math.round(w*.005)))
   const threshold=Math.max(2,Math.ceil(w*.004))
+  // A narrow blank gap between two substantial bodies of writing can separate
+  // tightly spaced lines. Keep detached dots and accents with their neighbours.
   let last
   for(let y=0;y<h;y++)if(counts[y]>=threshold){
-    if(!last||(!single&&y>last.bottom+gap)){
+    let split=last&&y>last.bottom+gap
+    if(last&&!single&&!split&&y-last.bottom>=2&&last.bottom-last.top>=15){
+      let depth=0
+      while(depth<15&&counts[y+depth]>=threshold)depth++
+      split=depth===15
+    }
+    if(!last||(!single&&split)){
       last={top:y,bottom:y,x0:w,x1:0,ink:0}
       spans.push(last)
     }
@@ -208,7 +255,7 @@ function handwritingLines(source,box,single=false){
     if(height<7||width<14||s.ink<35||s.ink<.009*height*width)continue
     const margin=Math.max(3,Math.round(height*.12))
     const rect=[s.x0,s.top,width,height]
-    lines.push({original:inkCrop(original,rect,margin),clean:inkCrop(clean,rect,margin)})
+    lines.push({blueOnly,original:inkCrop(original,rect,margin),clean:inkCrop(clean,rect,margin)})
   }
   if(lines.length>10)throw Error('Select up to ten lines in one column at a time.')
   if(!lines.length)throw Error('No clear writing found. Select a closer area or transcribe manually.')
@@ -226,10 +273,10 @@ async function readExam(id,remaining=[]){
     (remaining.length?'<button id="nextNote">Skip to next document</button>':'')+btn('close','Close')+'</div></div>'+
     '<p><strong>'+esc(person.name)+'</strong> · '+esc([person.patientNumber,v.number,displayDate(v.date),person.dob&&'DOB '+displayDate(person.dob),companyLabel(v.company)].filter(Boolean).join(' · '))+'</p>'+
     '<div class="lab-layout"><div class="note-source"><div class="actions"><button id="noteMinus">− Zoom</button><button id="notePlus">+ Zoom</button><button id="noteTurn">Rotate</button>'+
-    (!db.demo?'<button disabled id="selectLine">Select handwriting</button><label><input id="singleInk" type="checkbox">Keep as one line</label>':'')+'</div>'+
+    (!db.demo?'<button disabled id="selectLine">Select handwriting</button><label><input id="singleInk" type="checkbox">Keep as one line</label><label title="Hides black and grey writing. Check all colours on the original."><input id="blueInk" type="checkbox">Blue pen only</label>':'')+'</div>'+
     '<div id="notePages"></div><small id="lineStatus" role="status">'+(db.demo?'The Windows app also reads selected handwritten lines.':'Select up to ten lines in one column. Check that the crop includes every word.')+'</small>'+
     '<canvas hidden id="linePreview" aria-label="Original selected writing"></canvas><button hidden id="stopInk">Stop reading</button>'+
-    '<div id="lineResult" hidden><label>Unverified handwriting suggestion<textarea rows="2" id="lineText"></textarea></label><p id="alternateInk"></p>'+
+    '<div id="lineResult" hidden><small id="inkChecks"></small><label>Unverified handwriting suggestion<textarea rows="2" id="lineText"></textarea></label><p id="alternateInk"></p>'+
     '<div class="actions"><button id="retryInk">Compare original</button><button hidden id="useAlternate">Use alternative</button><button id="copyLine" class="primary">Append corrected line</button><button id="markLine">Illegible</button><button id="ignoreLine">Skip line</button></div></div></div>'+
     '<div id="noteReview"><p id="noteStatus" role="status">Reading on this device…</p><div id="identityWarning"></div>'+
     '<p>Check the original. Recognition can invent words or digits. Only ticked fields will be saved. Patient details stay unchanged.</p>'+
@@ -264,7 +311,12 @@ async function readExam(id,remaining=[]){
     $('#selectLine').textContent=on?'Cancel selection':'Select handwriting'
     lineStatus.textContent=on?'Drag around one block of writing. Exclude neighbouring columns.':'Select one or more handwritten lines.'
   }
-  if(!db.demo)$('#selectLine').onclick=()=>{if(!busy)selection(!selecting)}
+  if(!db.demo){
+    $('#selectLine').onclick=()=>{if(!busy)selection(!selecting)}
+    $('#blueInk').onchange=()=>{
+      lineStatus.textContent=$('#blueInk').checked?'Next selection hides black and grey ink. Check the original for missing information.':'Next selection reads all ink colours.'
+    }
+  }
   function outline(s,rect){
     for(const other of sheets)draw(other)
     const ctx=s.canvas.getContext('2d')
@@ -296,6 +348,10 @@ async function readExam(id,remaining=[]){
       line.first=suggestion
       $('#lineText').value=suggestion
     }
+    const checks=new Set([...(line.checks||[]),...(result.checks||[])])
+    line.checks=[...checks]
+    $('#inkChecks').textContent=(line.blueOnly?'Blue pen filter used. Check for omitted black ink. ':'')+
+      (checks.size?'Double-check in the source · '+line.checks.join(' · '):'')
     $('#lineResult').hidden=false
     $('#retryInk').disabled=false
     $('#alternateInk').textContent=discrepancy?'Original image reading · '+suggestion:''
@@ -337,7 +393,7 @@ async function readExam(id,remaining=[]){
     if(busy)return
     if(lines.length&&!confirm('Discard the remaining unreviewed lines and read a new selection?'))return
     try{
-      lines=handwritingLines(source,box,$('#singleInk').checked)
+      lines=handwritingLines(source,box,$('#singleInk').checked,$('#blueInk').checked)
       lineIndex=0
       runLine()
     }catch(error){lineStatus.textContent=error.message}

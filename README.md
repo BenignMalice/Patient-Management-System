@@ -2,6 +2,10 @@
 
 Extract the complete ZIP into a local folder on Windows 11 x64 with Microsoft Edge installed. Launch the appropriate command file. No Windows administrator access, Python installation or Excel installation is needed. This is unsigned pilot software. Follow your organisation’s software approval process.
 
+## Version 1.3.2 · Handwriting on forms
+
+The reader filters long horizontal and vertical rules and separates closely spaced lines. For blue handwriting on black printed forms, tick **Blue pen only** before selecting the area. This hides black and grey ink and may miss faint or mixed colours. Clear the checkbox and reselect to read all colours. Check the original page for missing strokes, decimal points and lines. Review highlights individual ambiguous words and numbers from the readings. This list is a prompt for staff and can miss errors. Confirm every entry against the original before saving.
+
 ## Version 1.3.1 · Handwriting review
 
 On Windows, **Select handwriting** processes up to ten English lines in one column. The app adjusts for shadows and slight tilt before reading each line locally. The original attachment stays unchanged. Saved medical and radiology reports also have a **Read handwritten notes** action for supported images and PDFs.

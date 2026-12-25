@@ -117,6 +117,35 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'practice.sqlite
       return results
     }""")
     assert all(len(lines)==3 for _,_,lines in samples),samples
+    # A blank printed grid must never be treated as a line of handwriting.
+    forms=dict(p.evaluate("""()=>{
+      const results=[]
+      for(const kind of ['grid','tight','blue','empty']){
+        const c=document.createElement('canvas')
+        c.width=1200;c.height=240
+        const ctx=c.getContext('2d')
+        ctx.fillStyle='white';ctx.fillRect(0,0,c.width,c.height)
+        ctx.fillStyle='#444'
+        if(kind!=='tight'){
+          for(let y=10;y<=230;y+=70)ctx.fillRect(32,y,990,3)
+          for(const x of [32,1019])ctx.fillRect(x,10,5,212)
+        }
+        if(kind==='blue'){
+          ctx.font='32px sans-serif'
+          for(let i=0;i<3;i++)ctx.fillText('Label '+i,54,76+i*70)
+        }
+        ctx.fillStyle=kind==='blue'?'#4153ad':'#202020'
+        ctx.font='italic 49px serif'
+        if(kind!=='empty')['Pain for two days','No fever','Return tomorrow'].forEach((t,i)=>ctx.fillText(t,241,76+i*(kind==='tight'?46:70)))
+        try{
+          results.push([kind,handwritingLines(c,[0,0,1200,240],false,kind==='blue').map(l=>[l.clean.width,l.clean.height])])
+        }catch(e){results.push([kind,e.message])}
+      }
+      return results
+    }"""))
+    for kind in ('grid','blue','tight'):
+        assert len(forms[kind])==3 and all(w<400 for w,h in forms[kind]),forms
+    assert forms['empty'].startswith('No clear writing'),forms
     assert p.evaluate("""()=>{
         const c=document.createElement('canvas')
         try{handwritingLines(c,[0,0,300,150])}catch(e){return e.message.includes('No clear writing')}
@@ -127,12 +156,20 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'practice.sqlite
     file=Path(tmp)/'report.pdf'
     c=Canvas(str(file),pagesize=(540,210))
     c.setFont('Times-Italic',40)
-    c.drawString(40,135,'No fever')
-    c.drawString(40,52,'Return tomorrow')
+    c.rect(12,18,510,176)
+    c.line(12,106,522,106)
+    c.setFont('Helvetica',18)
+    c.drawString(24,135,'Findings')
+    c.drawString(24,52,'Plan')
+    c.setFillColorRGB(.18,.23,.61)
+    c.setFont('Times-Italic',40)
+    c.drawString(125,135,'No fever')
+    c.drawString(125,52,'Return tomorrow')
     c.save()
     p.set_input_files('#attachment',str(file))
     p.click('#confirmUpload')
     click('Read handwritten notes')
+    p.check('#blueInk')
     p.click('#selectLine')
     box=p.locator('#notePages canvas').bounding_box()
     p.mouse.move(box['x']+3,box['y']+3)
@@ -141,7 +178,9 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'practice.sqlite
     p.mouse.up()
     p.wait_for_selector('#lineText')
     assert 'Line 1 of 2' in p.inner_text('#lineStatus'),p.inner_text('#lineStatus')
-    assert p.input_value('#lineText').strip()
+    assert 'Blue pen filter used' in p.inner_text('#inkChecks')
+    print('Blue pen on form:',p.input_value('#lineText'),flush=True)
+    assert 'fever' in p.input_value('#lineText').lower()
     p.fill('#lineText','Manual correction')
     p.click('#retryInk')
     p.wait_for_selector('#retryInk:enabled')

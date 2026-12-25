@@ -113,5 +113,5 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'practice.sqlite
     assert 'Overnight observation' in p.inner_text('#qcRows')
     p.click('dialog [data-act=close]')
     p.click('[data-act=release]')
-    p.wait_for_selector('dialog:has-text("1.3.1")')
+    p.wait_for_selector('dialog:has-text("1.3.2")')
     print('Shared workflow checks passed')
