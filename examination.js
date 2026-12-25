@@ -61,11 +61,11 @@ function vitalHistory(){
   $('#measure').onchange=chart
   chart()
 }
-const readableExam=f=>f.category==='Examination notes'&&['png','jpg','jpeg','webp','bmp','heic','pdf'].includes(f.ext)
+const readableExam=f=>['Examination notes','Medical Report','Doctor report','Radiology report'].includes(f.category)&&['png','jpg','jpeg','webp','bmp','heic','pdf'].includes(f.ext)
 function examButton(f){
   if(!readableExam(f))return ''
   const r=f.examReview
-  return '<div class="actions">'+btn('readExam',r?'Review examination again':'Read examination notes',f.id)+
+  return '<div class="actions">'+btn('readExam',r?'Review again':f.category==='Examination notes'?'Read examination notes':'Read handwritten notes',f.id)+
     (r?'<small>'+esc('Reviewed by '+r.reviewer+' · '+displayStamp(r.confirmedAt)+' · '+r.fields.map(k=>examLabels[k]).join(', '))+'</small>':'')+'</div>'
 }
 // Capture only numbers next to explicit labels. Never correct digits or infer units.
@@ -126,19 +126,111 @@ function examIdentity(text,person,v){
   return {blocked:[...ids].some(n=>n!==v.number.toUpperCase())||pats.some(n=>n.toUpperCase()!==person.patientNumber.toUpperCase()),
     warning:dates.some(d=>person.dob&&d!==person.dob)||names.some(n=>norm(n)!==norm(person.name)),found:[...ids,...pats,...names,...dates.map(d=>displayDate(d))].join(' · ')}
 }
+// Derive line regions from local contrast. Never change the stored source.
+function inkCrop(source,box,pad=0){
+  const c=document.createElement('canvas')
+  c.width=Math.ceil(box[2])+2*pad;c.height=Math.ceil(box[3])+2*pad
+  const ctx=c.getContext('2d',{willReadFrequently:true})
+  ctx.fillStyle='white';ctx.fillRect(0,0,c.width,c.height)
+  ctx.drawImage(source,...box,pad,pad,box[2],box[3])
+  return c
+}
+function inkContrast(source){
+  const w=source.width,h=source.height
+  const c=rotateLab(source,0),ctx=c.getContext('2d')
+  const im=ctx.getImageData(0,0,w,h),d=im.data
+  // Use the darkest channel to retain blue or red pen. Interpolate the paper
+  // brightness between tiles so a shadow does not become an extra text line.
+  const tile=48,nx=Math.ceil(w/tile),ny=Math.ceil(h/tile)
+  const paper=new Float32Array(nx*ny),hist=new Uint32Array(256)
+  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
+    hist.fill(0)
+    let count=0
+    for(let y=j*tile;y<Math.min(h,(j+1)*tile);y++)for(let x=i*tile;x<Math.min(w,(i+1)*tile);x++){
+      const k=(y*w+x)*4
+      d[k]=Math.min(d[k],d[k+1],d[k+2])
+      hist[d[k]]++;count++
+    }
+    let level=255,left=count*.12
+    while(level>0&&(left-=hist[level])>0)level--
+    paper[j*nx+i]=level
+  }
+  hist.fill(0)
+  for(let y=0;y<h;y++){
+    const v=Math.max(0,Math.min(ny-1,(y+.5)/tile-.5)),j=Math.floor(v),a=j*nx,b=Math.min(j+1,ny-1)*nx
+    for(let x=0;x<w;x++){
+      const u=Math.max(0,Math.min(nx-1,(x+.5)/tile-.5)),i=Math.floor(u),j2=Math.min(i+1,nx-1)
+      const top=paper[a+i]+(paper[a+j2]-paper[a+i])*(u-i)
+      const bottom=paper[b+i]+(paper[b+j2]-paper[b+i])*(u-i)
+      const k=(y*w+x)*4
+      d[k]=top+(bottom-top)*(v-j)-d[k]
+      hist[d[k]]++
+    }
+  }
+  let peak=255,left=Math.max(16,w*h*.008)
+  while(peak>0&&(left-=hist[peak])>0)peak--
+  const gain=240/Math.max(32,peak-7)
+  for(let k=0;k<d.length;k+=4)d[k]=d[k+1]=d[k+2]=255-(d[k]-7)*gain
+  ctx.putImageData(im,0,0)
+  return c
+}
+function handwritingLines(source,box,single=false){
+  const raw=inkCrop(source,box),contrast=inkContrast(raw)
+  // Pad narrow selections for the shared skew estimator.
+  const pad=Math.ceil(Math.max(0,(raw.width*.14-raw.height)/2))
+  const tilt=labTilt(pad?inkCrop(contrast,[0,0,raw.width,raw.height],pad):contrast)
+  const clean=tilt?rotateLab(contrast,tilt):contrast
+  const original=tilt?rotateLab(raw,tilt):raw
+  const w=clean.width,h=clean.height,pixels=clean.getContext('2d').getImageData(0,0,w,h).data
+  const counts=new Uint32Array(h),left=new Uint32Array(h).fill(w),right=new Uint32Array(h)
+  // Ignore long printed rules for segmentation only, retaining the original marks.
+  for(let y=0;y<h;y++){
+    for(let x=0;x<w;x++){
+      if(pixels[4*(y*w+x)]>170)continue
+      counts[y]++;left[y]=Math.min(x,left[y]);right[y]=x
+    }
+    if(counts[y]>w*.8)counts[y]=0
+  }
+  const spans=[],gap=Math.max(3,Math.min(14,Math.round(w*.005)))
+  const threshold=Math.max(2,Math.ceil(w*.004))
+  let last
+  for(let y=0;y<h;y++)if(counts[y]>=threshold){
+    if(!last||(!single&&y>last.bottom+gap)){
+      last={top:y,bottom:y,x0:w,x1:0,ink:0}
+      spans.push(last)
+    }
+    last.bottom=y;last.ink+=counts[y]
+    last.x0=Math.min(last.x0,left[y]);last.x1=Math.max(last.x1,right[y])
+  }
+  const lines=[]
+  for(const s of spans){
+    const height=s.bottom-s.top+1,width=s.x1-s.x0+1
+    if(height<7||width<14||s.ink<35||s.ink<.009*height*width)continue
+    const margin=Math.max(3,Math.round(height*.12))
+    const rect=[s.x0,s.top,width,height]
+    lines.push({original:inkCrop(original,rect,margin),clean:inkCrop(clean,rect,margin)})
+  }
+  if(lines.length>10)throw Error('Select up to ten lines in one column at a time.')
+  if(!lines.length)throw Error('No clear writing found. Select a closer area or transcribe manually.')
+  // Single-line mode also permits a direct reading of the whole untrimmed crop.
+  if(lines.length===1)lines[0].original=raw
+  return lines
+}
 async function readExam(id,remaining=[]){
   const v=mine(patient).find(x=>filesFor(x).some(d=>d.id===id))
   const f=v&&filesFor(v).find(d=>d.id===id)
   if(!f||!readableExam(f))throw Error('Reopen the visit and select an examination scan.')
   const person=db.patients[v.pid]
   noteView('Opened examination review',person.patientNumber)
-  modal('<div class="lab-review exam-review"><div class="row"><h2>Review examination notes</h2><div class="actions">'+
+  modal('<div class="lab-review exam-review"><div class="row"><h2>Review '+esc(f.category.toLowerCase())+'</h2><div class="actions">'+
     (remaining.length?'<button id="nextNote">Skip to next document</button>':'')+btn('close','Close')+'</div></div>'+
     '<p><strong>'+esc(person.name)+'</strong> · '+esc([person.patientNumber,v.number,displayDate(v.date),person.dob&&'DOB '+displayDate(person.dob),companyLabel(v.company)].filter(Boolean).join(' · '))+'</p>'+
     '<div class="lab-layout"><div class="note-source"><div class="actions"><button id="noteMinus">− Zoom</button><button id="notePlus">+ Zoom</button><button id="noteTurn">Rotate</button>'+
-    (!db.demo?'<button disabled id="selectLine">Select handwritten line</button>':'')+'</div>'+
-    '<div id="notePages"></div><small id="lineStatus" role="status">'+(db.demo?'The Windows app also reads selected handwritten lines.':'For handwriting, select one tightly cropped line at a time.')+'</small>'+
-    '<div id="lineResult" hidden><label>Unverified handwriting suggestion<input id="lineText"></label><div class="actions"><button id="copyLine">Append corrected line</button><button id="ignoreLine">Reject</button></div></div></div>'+
+    (!db.demo?'<button disabled id="selectLine">Select handwriting</button><label><input id="singleInk" type="checkbox">Keep as one line</label>':'')+'</div>'+
+    '<div id="notePages"></div><small id="lineStatus" role="status">'+(db.demo?'The Windows app also reads selected handwritten lines.':'Select up to ten lines in one column. Check that the crop includes every word.')+'</small>'+
+    '<canvas hidden id="linePreview" aria-label="Original selected writing"></canvas><button hidden id="stopInk">Stop reading</button>'+
+    '<div id="lineResult" hidden><label>Unverified handwriting suggestion<textarea rows="2" id="lineText"></textarea></label><p id="alternateInk"></p>'+
+    '<div class="actions"><button id="retryInk">Compare original</button><button hidden id="useAlternate">Use alternative</button><button id="copyLine" class="primary">Append corrected line</button><button id="markLine">Illegible</button><button id="ignoreLine">Skip line</button></div></div></div>'+
     '<div id="noteReview"><p id="noteStatus" role="status">Reading on this device…</p><div id="identityWarning"></div>'+
     '<p>Check the original. Recognition can invent words or digits. Only ticked fields will be saved. Patient details stay unchanged.</p>'+
     '<div id="noteFields"></div></div></div></div>')
@@ -146,11 +238,11 @@ async function readExam(id,remaining=[]){
   const pages=$('#notePages'),status=$('#noteStatus'),fields=$('#noteFields'),lineStatus=$('#lineStatus')
   const active=()=>pages.isConnected&&dialog.open
   const next=()=>readExam(remaining[0],remaining.slice(1)).catch(fail)
-  if(remaining.length)$('#nextNote').onclick=next
+  if(remaining.length)$('#nextNote').onclick=()=>{clearTimeout(timeout);clearWorker();next()}
   let zoom=100,selecting=false,worker,busy=false,lastCrop,guideRows=[]
   const sheets=[]
   const clearWorker=()=>{worker?.terminate();worker=null}
-  dialog.addEventListener('close',clearWorker,{once:true})
+  dialog.addEventListener('close',()=>{clearTimeout(timeout);clearWorker()},{once:true})
   function resize(delta){
     zoom=Math.min(400,Math.max(75,zoom+delta))
     for(const s of sheets)s.canvas.style.width=zoom+'%'
@@ -158,6 +250,7 @@ async function readExam(id,remaining=[]){
   $('#noteMinus').onclick=()=>resize(-25)
   $('#notePlus').onclick=()=>resize(25)
   $('#noteTurn').onclick=()=>{
+    if(busy||lines.length){lineStatus.textContent='Finish reviewing the current selection before rotating.';return}
     for(const s of sheets){s.source=rotateLab(s.source,90);draw(s)}
   }
   function draw(s){
@@ -168,8 +261,8 @@ async function readExam(id,remaining=[]){
   function selection(on){
     selecting=on
     pages.classList.toggle('drawing',on)
-    $('#selectLine').textContent=on?'Cancel selection':'Select handwritten line'
-    lineStatus.textContent=on?'Drag around a single line, excluding labels and adjacent lines.':'Select one handwritten line at a time.'
+    $('#selectLine').textContent=on?'Cancel selection':'Select handwriting'
+    lineStatus.textContent=on?'Drag around one block of writing. Exclude neighbouring columns.':'Select one or more handwritten lines.'
   }
   if(!db.demo)$('#selectLine').onclick=()=>{if(!busy)selection(!selecting)}
   function outline(s,rect){
@@ -181,27 +274,95 @@ async function readExam(id,remaining=[]){
     pages.scrollLeft=rect[0]*s.canvas.clientWidth/s.canvas.width-pages.clientWidth/4
     pages.scrollIntoView({block:'nearest'})
   }
-  function finishLine(result){
+  let lines=[],lineIndex=0,timeout
+  const stopReading=()=>{
+    clearTimeout(timeout)
+    busy=false
+    clearWorker()
+    $('#stopInk').hidden=true
+  }
+  function finishLine(result,compare){
+    clearTimeout(timeout)
     busy=false
     if(!active())return
-    lineStatus.textContent=result.text?'Verify every word before appending to the transcription.':'Could not read this line. Transcribe manually or mark it illegible.'
-    $('#lineResult').hidden=!result.text
-    $('#lineText').value=result.text||''
+    $('#stopInk').hidden=true
+    const line=lines[lineIndex]
+    if(!line)return
+    const suggestion=result.text||''
+    const warning=result.uncertain?' Uncertain wording.':''
+    const numeric=/\d/.test(suggestion)?' Check every digit, decimal and unit.':''
+    const discrepancy=compare&&suggestion&&suggestion!==line.first
+    if(!compare){
+      line.first=suggestion
+      $('#lineText').value=suggestion
+    }
+    $('#lineResult').hidden=false
+    $('#retryInk').disabled=false
+    $('#alternateInk').textContent=discrepancy?'Original image reading · '+suggestion:''
+    $('#useAlternate').hidden=!discrepancy
+    $('#useAlternate').onclick=()=>{$('#lineText').value=suggestion;$('#lineText').focus()}
+    lineStatus.textContent='Line '+(lineIndex+1)+' of '+lines.length+' · '+(suggestion?
+      (discrepancy?'Readings differ. Check the original.':compare?'Both readings match. Still verify the original.':'Verify against the original.')+warning+numeric:
+      result.error?'Local reader unavailable. Retry or transcribe manually.':'No reliable suggestion. Try another crop, type manually or mark illegible.')
   }
-  function recognize(source,box){
+  function runLine(compare=false){
+    const line=lines[lineIndex]
+    if(!active()||!line||busy)return
+    const src=compare?line.original:line.clean
     const c=document.createElement('canvas');c.width=c.height=384
     const ctx=c.getContext('2d')
     ctx.imageSmoothingQuality='high'
-    ctx.drawImage(source,...box,0,0,384,384)
+    ctx.drawImage(src,0,0,384,384)
     busy=true
-    lineStatus.textContent='Reading handwriting locally…'
-    $('#lineResult').hidden=true
+    lineStatus.textContent='Reading line '+(lineIndex+1)+' of '+lines.length+' locally…'
+    $('#stopInk').hidden=false
+    if(!compare){
+      $('#lineResult').hidden=true
+      const preview=$('#linePreview')
+      preview.width=line.original.width;preview.height=line.original.height
+      preview.getContext('2d').drawImage(line.original,0,0)
+      preview.hidden=false
+    }
+    $('#retryInk').disabled=true
     try{
       worker??=new Worker('/handwriting.js',{type:'module'})
-      worker.onmessage=e=>finishLine(e.data)
-      worker.onerror=()=>{clearWorker();finishLine({})}
-      worker.postMessage(ctx.getImageData(0,0,384,384).data)
-    }catch{finishLine({})}
+      worker.onmessage=e=>finishLine(e.data,compare)
+      worker.onerror=()=>{clearWorker();finishLine({error:true},compare)}
+      timeout=setTimeout(()=>{clearWorker();finishLine({error:true},compare)},60000)
+      const data=ctx.getImageData(0,0,384,384).data
+      worker.postMessage(data,[data.buffer])
+    }catch{clearWorker();finishLine({error:true},compare)}
+  }
+  function recognize(source,box){
+    if(busy)return
+    if(lines.length&&!confirm('Discard the remaining unreviewed lines and read a new selection?'))return
+    try{
+      lines=handwritingLines(source,box,$('#singleInk').checked)
+      lineIndex=0
+      runLine()
+    }catch(error){lineStatus.textContent=error.message}
+  }
+  function nextLine(){
+    if(busy)return
+    $('#lineResult').hidden=true
+    if(++lineIndex<lines.length)return runLine()
+    lines=[]
+    $('#linePreview').hidden=true
+    lineStatus.textContent='Selection reviewed. Check the transcription before saving.'
+  }
+  if(!db.demo){
+    $('#retryInk').onclick=()=>runLine(true)
+    $('#stopInk').onclick=()=>{
+      stopReading()
+      if(!$('#lineResult').hidden){
+        $('#retryInk').disabled=false
+        lineStatus.textContent='Comparison stopped. Your corrections are unchanged.'
+        return
+      }
+      lines=[]
+      $('#linePreview').hidden=$('#lineResult').hidden=true
+      lineStatus.textContent='Reading stopped. Previously appended text is unchanged.'
+    }
   }
   function show(source){
     const canvas=document.createElement('canvas'),s={canvas,source}
@@ -336,12 +497,18 @@ async function readExam(id,remaining=[]){
   }
   $('#copyScan').onclick=()=>append(text.trim())
   $('#illegible').onclick=()=>append('[illegible]')
-  $('#copyLine').onclick=()=>{append($('#lineText').value.trim());$('#lineResult').hidden=true}
-  $('#ignoreLine').onclick=()=>$('#lineResult').hidden=true
+  $('#copyLine').onclick=()=>{
+    if(busy||!$('#lineText').value.trim())return
+    append($('#lineText').value.trim())
+    nextLine()
+  }
+  $('#markLine').onclick=()=>{if(!busy){append('[illegible]');nextLine()}}
+  $('#ignoreLine').onclick=nextLine
   $('#commitExam').onclick=async e=>{
     const button=e.currentTarget
     button.disabled=true
     try{
+      if(lines.length||busy)throw Error('Append or skip each selected line before saving.')
       const values={}
       for(const k of keys)if(tick(k).checked){
         if(!input(k).reportValidity()||!input(k).value.trim())throw Error('Check '+examLabels[k])

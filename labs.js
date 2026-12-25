@@ -633,7 +633,7 @@ function reviewUploads(visitId,count){
   const visit=mine(patient).find(v=>v.id===visitId)
   // Both upload paths append attachments in selection order. Never reopen older files on edit.
   const batch=filesFor(visit).slice(-count)
-  const notes=batch.filter(readableExam).map(f=>f.id)
+  const notes=batch.filter(f=>f.category==='Examination notes'&&readableExam(f)).map(f=>f.id)
   const added=batch.filter(isLab)
   if(notes.length&&!added.length){
     readExam(notes[0],notes.slice(1)).catch(fail)

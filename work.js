@@ -357,7 +357,7 @@ async function checkLocalBuild(){
   return info
 }
 async function releaseInfo(){
-  let info={version:'1.3.0',notes:'Searchable medication strengths and shared medication entries.'}
+  let info={version:'1.3.1',notes:'Offline handwriting review with automatic line separation, contrast adjustment and alternative readings.'}
   if(!db.demo)info=await checkLocalBuild()
   modal('<div class="row"><h2>App updates</h2>'+btn('close','Close')+'</div><p>'+tag('Installed · '+info.version)+'</p><p>'+esc(info.notes)+'</p>'+
     (db.demo?'<p>Installation and rollback are available in the Windows package.</p>':

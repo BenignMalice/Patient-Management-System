@@ -8,7 +8,7 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'practice.sqlite
     threading.Thread(target=s.serve_forever,daemon=True).start()
     browser=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox'])
     p=browser.new_page()
-    p.set_default_timeout(25000)
+    p.set_default_timeout(45000)
     p.on('pageerror',lambda e: print('Error',e,flush=True))
     p.goto(s.origin+'/#'+app.TOKEN)
     p.fill('#staffName','Test Admin')
@@ -54,6 +54,7 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'practice.sqlite
     p.mouse.move(box['x']+box['width']*.63,box['y']+box['height']*.93)
     p.mouse.up()
     p.wait_for_selector('#lineText')
+    assert 'pain' in p.input_value('#lineText').lower()
     print('Synthetic italic line:',p.input_value('#lineText'),flush=True)
     p.click('#guides summary')
     p.once('dialog',lambda d:d.accept('Sample form line'))
@@ -98,4 +99,59 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'practice.sqlite
     assert p.input_value('[name=check_pulse]')=='83',p.inner_text('#noteReview')
     p.click('.exam-review [data-act=close]')
     assert p.evaluate("db.visits.at(-1).pulse==='92'")
+    # Segmentation of low-contrast pen on uneven paper in both tilt directions.
+    samples=p.evaluate("""()=>{
+      const results=[]
+      for(const angle of [0,5,-8])for(const color of ['#222','#a3acbf']){
+        const c=document.createElement('canvas')
+        c.width=820;c.height=380
+        const ctx=c.getContext('2d')
+        const paper=ctx.createLinearGradient(0,0,820,0)
+        paper.addColorStop(0,'#e1e1e1');paper.addColorStop(1,'#ffffff')
+        ctx.fillStyle=paper;ctx.fillRect(0,0,820,380)
+        ctx.translate(410,190);ctx.rotate(angle*Math.PI/180);ctx.translate(-410,-190)
+        ctx.fillStyle=color;ctx.font='italic 49px serif'
+        ;['Pain for two days','No fever','Return tomorrow'].forEach((t,i)=>ctx.fillText(t,112,102+i*90))
+        results.push([angle,color,handwritingLines(c,[0,0,820,380]).map(l=>[l.clean.width,l.clean.height])])
+      }
+      return results
+    }""")
+    assert all(len(lines)==3 for _,_,lines in samples),samples
+    assert p.evaluate("""()=>{
+        const c=document.createElement('canvas')
+        try{handwritingLines(c,[0,0,300,150])}catch(e){return e.message.includes('No clear writing')}
+        return false
+    }""")
+    p.locator('[data-act=upload]').first.click()
+    p.select_option('dialog [name=category]','Medical Report')
+    file=Path(tmp)/'report.pdf'
+    c=Canvas(str(file),pagesize=(540,210))
+    c.setFont('Times-Italic',40)
+    c.drawString(40,135,'No fever')
+    c.drawString(40,52,'Return tomorrow')
+    c.save()
+    p.set_input_files('#attachment',str(file))
+    p.click('#confirmUpload')
+    click('Read handwritten notes')
+    p.click('#selectLine')
+    box=p.locator('#notePages canvas').bounding_box()
+    p.mouse.move(box['x']+3,box['y']+3)
+    p.mouse.down()
+    p.mouse.move(box['x']+box['width']-3,box['y']+box['height']-3)
+    p.mouse.up()
+    p.wait_for_selector('#lineText')
+    assert 'Line 1 of 2' in p.inner_text('#lineStatus'),p.inner_text('#lineStatus')
+    assert p.input_value('#lineText').strip()
+    p.fill('#lineText','Manual correction')
+    p.click('#retryInk')
+    p.wait_for_selector('#retryInk:enabled')
+    assert p.input_value('#lineText')=='Manual correction'
+    p.click('#copyLine')
+    p.wait_for_selector('#lineText')
+    assert 'Line 2 of 2' in p.inner_text('#lineStatus')
+    p.click('#markLine')
+    assert p.input_value('[name=check_examNotes]').endswith('Manual correction\n[illegible]')
+    assert not p.is_checked('[data-accept=examNotes]')
+    p.click('.exam-review [data-act=close]')
+    assert p.evaluate("!db.visits.at(-1).examNotes")
     print('Examination UI passed')

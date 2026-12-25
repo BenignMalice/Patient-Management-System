@@ -38,7 +38,7 @@ def checked(values,prior):
 def confirm(db,data,actor):
     import access
     v=next((v for v in db['visits'] if v['id']==data.get('visit') and v['pid']==data.get('pid')),None)
-    doc=next((d for d in v.get('documents',[]) if d['id']==data.get('document') and d['category']=='Examination notes'),None) if v else None
+    doc=next((d for d in v.get('documents',[]) if d['id']==data.get('document') and d['category'] in ('Examination notes','Medical Report','Doctor report','Radiology report')),None) if v else None
     if not doc or not actor or data.get('confirmed') is not True:raise ValueError('Check the patient, visit and source document.')
     values=data.get('values')
     if not isinstance(values,dict) or not values or not set(values)<=LABELS.keys():

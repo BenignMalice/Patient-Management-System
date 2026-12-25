@@ -15,6 +15,7 @@ async function readLine(pixels){
   for(let i=0;i<size;i++)for(let c=0;c<3;c++)rgb[c*size+i]=pixels[4*i+c]/127.5-1
   const encoded=await encoder.run({pixel_values:new ort.Tensor('float32',rgb,[1,3,384,384])})
   const ids=[2],pieces=[]
+  let uncertain=false,ended=false
   for(let step=0;step<48;step++){
     const feeds={input_ids:new ort.Tensor('int64',BigInt64Array.from(ids,BigInt),[1,ids.length]),encoder_hidden_states:encoded.last_hidden_state}
     const {logits}=await decoder.run(feeds,['logits'])
@@ -22,13 +23,20 @@ async function readLine(pixels){
     let best=start
     for(let i=start+1;i<logits.data.length;i++)if(logits.data[i]>logits.data[best])best=i
     const token=best-start
-    if(token===2)break
+    if(token===2){ended=true;break}
+    // Small logit margins flag competing readings, not a calibrated accuracy score.
+    for(let i=start;i<logits.data.length;i++){
+      if(i!==best&&logits.data[best]-logits.data[i]<1.5){uncertain=true;break}
+    }
+    if(token<4)uncertain=true
+    if(ids.length>=5&&ids.slice(-5).every(id=>id===token))return {text:'',uncertain:true}
     ids.push(token)
     pieces.push(token<4?' [unclear] ':vocab[token][0])
   }
-  return pieces.join('').replaceAll('▁',' ').trim()
+  const text=pieces.join('').replaceAll('▁',' ').trim()
+  return {text:ended?text:text+' [incomplete]',uncertain:uncertain||!ended}
 }
 self.onmessage=async e=>{
-  try{self.postMessage({text:await readLine(e.data)})}
+  try{self.postMessage(await readLine(e.data))}
   catch(error){self.postMessage({error:error.message})}
 }
