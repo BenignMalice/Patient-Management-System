@@ -2,6 +2,10 @@
 
 Extract the complete ZIP into a local folder on Windows 11 x64 with Microsoft Edge installed. Launch the appropriate command file. No Windows administrator access, Python installation or Excel installation is needed. This is unsigned pilot software. Follow your organisation’s software approval process.
 
+## Version 1.3.3 · Long handwritten notes
+
+The local reader divides very wide lines into up to five sections at gaps in the ink. Check joins and compare the full line with **Compare original**. On shorter lines **Compare sections** appears when suitable gaps exist. If a section fails or is truncated, the reader withholds the combined suggestion. Read smaller areas or type the text manually. Differences between the two machine readings are highlighted separately from your corrections. **Use alternative** replaces the editable suggestion. Check negations, laterality, numbers and units against the original even when suggestions agree.
+
 ## Version 1.3.2 · Handwriting on forms
 
 The reader filters long horizontal and vertical rules and separates closely spaced lines. For blue handwriting on black printed forms, tick **Blue pen only** before selecting the area. This hides black and grey ink and may miss faint or mixed colours. Clear the checkbox and reselect to read all colours. Check the original page for missing strokes, decimal points and lines. Review highlights individual ambiguous words and numbers from the readings. This list is a prompt for staff and can miss errors. Confirm every entry against the original before saving.

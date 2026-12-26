@@ -212,6 +212,36 @@ function removeFormRules(canvas){
   erase(h,w,w*4,4,Math.max(90,Math.ceil(h*.72)))
   ctx.putImageData(im,0,0)
 }
+// TrOCR takes a fixed square input. On wide lines, preserve letter detail by
+// cutting only at wide whitespace valleys. Never cut through visible strokes.
+function inkSections(src){
+  const w=src.width,h=src.height
+  if(w<15*h)return [src]
+  const d=src.getContext('2d').getImageData(0,0,w,h).data
+  const gaps=[]
+  let start=0
+  for(let x=0;x<w;x++){
+    let y=0
+    while(y<h&&d[4*(y*w+x)]>222)y++
+    if(y===h)continue
+    if(x-start>=Math.max(4,h*.14))gaps.push({mid:Math.floor((start+x)/2),size:x-start})
+    start=x+1
+  }
+  const cuts=[0],n=Math.min(5,Math.ceil(w/(11*h)))
+  for(let i=1;i<n;i++){
+    const target=i*w/n
+    let best=Infinity,cut
+    for(const {mid,size} of gaps){
+      if(mid-cuts.at(-1)<4*h||w-mid<4*h||Math.abs(target-mid)>3*h)continue
+      const cost=Math.abs(target-mid)-Math.min(size,h*.5)*3
+      if(cost<best){best=cost;cut=mid}
+    }
+    if(cut)cuts.push(cut)
+  }
+  if(cuts.length===1)return [src]
+  cuts.push(w)
+  return cuts.slice(1).map((end,i)=>inkCrop(src,[cuts[i],0,end-cuts[i],h]))
+}
 function handwritingLines(source,box,single=false,blueOnly=false){
   const raw=inkCrop(source,box),contrast=inkContrast(raw,blueOnly)
   // Pad narrow selections for the shared skew estimator.
@@ -263,6 +293,32 @@ function handwritingLines(source,box,single=false,blueOnly=false){
   if(lines.length===1)lines[0].original=raw
   return lines
 }
+// Align the two machine readings, never the staff member's editable text.
+// Exact tokens retain differences in decimal points, case, units and negation.
+function showInkDifferences(target,first,second){
+  const a=first.split(/\s+/),b=second.split(/\s+/)
+  const n=a.length,m=b.length
+  const common=Array.from({length:n+1},()=>new Uint16Array(m+1))
+  for(let i=n-1;i>=0;i--)for(let j=m-1;j>=0;j--){
+    common[i][j]=a[i]===b[j]?1+common[i+1][j+1]:Math.max(common[i+1][j],common[i][j+1])
+  }
+  const before=document.createElement('div'),after=document.createElement('div')
+  before.textContent='First reading · '
+  after.textContent='Alternative · '
+  function changed(row,word){
+    const mark=document.createElement('mark')
+    mark.textContent=word
+    row.append(mark,' ')
+  }
+  let i=0,j=0
+  while(i<n||j<m){
+    if(i<n&&j<m&&a[i]===b[j]){
+      before.append(a[i++]+' ');after.append(b[j++]+' ')
+    }else if(i<n&&(j===m||common[i+1][j]>=common[i][j+1]))changed(before,a[i++])
+    else changed(after,b[j++])
+  }
+  target.replaceChildren(before,after)
+}
 async function readExam(id,remaining=[]){
   const v=mine(patient).find(x=>filesFor(x).some(d=>d.id===id))
   const f=v&&filesFor(v).find(d=>d.id===id)
@@ -276,8 +332,8 @@ async function readExam(id,remaining=[]){
     (!db.demo?'<button disabled id="selectLine">Select handwriting</button><label><input id="singleInk" type="checkbox">Keep as one line</label><label title="Hides black and grey writing. Check all colours on the original."><input id="blueInk" type="checkbox">Blue pen only</label>':'')+'</div>'+
     '<div id="notePages"></div><small id="lineStatus" role="status">'+(db.demo?'The Windows app also reads selected handwritten lines.':'Select up to ten lines in one column. Check that the crop includes every word.')+'</small>'+
     '<canvas hidden id="linePreview" aria-label="Original selected writing"></canvas><button hidden id="stopInk">Stop reading</button>'+
-    '<div id="lineResult" hidden><small id="inkChecks"></small><label>Unverified handwriting suggestion<textarea rows="2" id="lineText"></textarea></label><p id="alternateInk"></p>'+
-    '<div class="actions"><button id="retryInk">Compare original</button><button hidden id="useAlternate">Use alternative</button><button id="copyLine" class="primary">Append corrected line</button><button id="markLine">Illegible</button><button id="ignoreLine">Skip line</button></div></div></div>'+
+    '<div id="lineResult" hidden><small id="inkChecks"></small><label>Unverified handwriting suggestion<textarea rows="2" id="lineText"></textarea></label><div id="alternateInk"></div>'+
+    '<div class="actions"><button id="retryInk">Compare original</button><button hidden id="sectionInk">Compare sections</button><button hidden id="useAlternate">Use alternative</button><button id="copyLine" class="primary">Append corrected line</button><button id="markLine">Illegible</button><button id="ignoreLine">Skip line</button></div></div></div>'+
     '<div id="noteReview"><p id="noteStatus" role="status">Reading on this device…</p><div id="identityWarning"></div>'+
     '<p>Check the original. Recognition can invent words or digits. Only ticked fields will be saved. Patient details stay unchanged.</p>'+
     '<div id="noteFields"></div></div></div></div>')
@@ -341,6 +397,7 @@ async function readExam(id,remaining=[]){
     const line=lines[lineIndex]
     if(!line)return
     const suggestion=result.text||''
+    const sectionNote=(compare==='sections'||(!compare&&line.split))?' Check joins across '+line.parts.length+' sections.':''
     const warning=result.uncertain?' Uncertain wording.':''
     const numeric=/\d/.test(suggestion)?' Check every digit, decimal and unit.':''
     const discrepancy=compare&&suggestion&&suggestion!==line.first
@@ -353,41 +410,71 @@ async function readExam(id,remaining=[]){
     $('#inkChecks').textContent=(line.blueOnly?'Blue pen filter used. Check for omitted black ink. ':'')+
       (checks.size?'Double-check in the source · '+line.checks.join(' · '):'')
     $('#lineResult').hidden=false
-    $('#retryInk').disabled=false
-    $('#alternateInk').textContent=discrepancy?'Original image reading · '+suggestion:''
+    $('#retryInk').disabled=$('#sectionInk').disabled=false
+    $('#sectionInk').hidden=line.split||line.parts.length<2
+    if(discrepancy)showInkDifferences($('#alternateInk'),line.first,suggestion)
     $('#useAlternate').hidden=!discrepancy
     $('#useAlternate').onclick=()=>{$('#lineText').value=suggestion;$('#lineText').focus()}
     lineStatus.textContent='Line '+(lineIndex+1)+' of '+lines.length+' · '+(suggestion?
-      (discrepancy?'Readings differ. Check the original.':compare?'Both readings match. Still verify the original.':'Verify against the original.')+warning+numeric:
+      (discrepancy?'Readings differ. Check the original.':compare?'Both readings match. Still verify the original.':'Verify against the original.')+warning+numeric+sectionNote:
+      result.partial?'A section could not be read completely. Compare the original or transcribe manually.':
       result.error?'Local reader unavailable. Retry or transcribe manually.':'No reliable suggestion. Try another crop, type manually or mark illegible.')
   }
   function runLine(compare=false){
     const line=lines[lineIndex]
     if(!active()||!line||busy)return
-    const src=compare?line.original:line.clean
-    const c=document.createElement('canvas');c.width=c.height=384
-    const ctx=c.getContext('2d')
-    ctx.imageSmoothingQuality='high'
-    ctx.drawImage(src,0,0,384,384)
+    if(!line.parts)line.parts=inkSections(line.clean)
+    const split=compare?compare==='sections':line.clean.width>=26*line.clean.height
+    const parts=split?line.parts:[compare?line.original:line.clean]
+    const results=[]
     busy=true
-    lineStatus.textContent='Reading line '+(lineIndex+1)+' of '+lines.length+' locally…'
     $('#stopInk').hidden=false
     if(!compare){
+      line.split=parts.length>1
       $('#lineResult').hidden=true
       const preview=$('#linePreview')
       preview.width=line.original.width;preview.height=line.original.height
       preview.getContext('2d').drawImage(line.original,0,0)
       preview.hidden=false
     }
-    $('#retryInk').disabled=true
-    try{
-      worker??=new Worker('/handwriting.js',{type:'module'})
-      worker.onmessage=e=>finishLine(e.data,compare)
-      worker.onerror=()=>{clearWorker();finishLine({error:true},compare)}
-      timeout=setTimeout(()=>{clearWorker();finishLine({error:true},compare)},60000)
-      const data=ctx.getImageData(0,0,384,384).data
-      worker.postMessage(data,[data.buffer])
-    }catch{clearWorker();finishLine({error:true},compare)}
+    $('#retryInk').disabled=$('#sectionInk').disabled=true
+    $('#alternateInk').replaceChildren()
+    $('#useAlternate').hidden=true
+    function failRead(){
+      clearWorker()
+      finishLine({error:true},compare)
+    }
+    function readPart(){
+      const part=results.length
+      lineStatus.textContent='Reading line '+(lineIndex+1)+' of '+lines.length+
+        (parts.length>1?' · Section '+(part+1)+' of '+parts.length:'')+' locally…'
+      try{
+        const c=document.createElement('canvas');c.width=c.height=384
+        const ctx=c.getContext('2d')
+        ctx.imageSmoothingQuality='high'
+        ctx.drawImage(parts[part],0,0,384,384)
+        worker??=new Worker('/handwriting.js',{type:'module'})
+        worker.onmessage=e=>{
+          clearTimeout(timeout)
+          if(!active()||!busy)return
+          const result=e.data
+          // Do not silently join around an unreadable or truncated section.
+          if(!result.text||result.text.endsWith('[incomplete]'))return finishLine(parts.length>1?{partial:true}:result,compare)
+          results.push(result)
+          if(results.length<parts.length)return readPart()
+          finishLine({
+            text:results.map(r=>r.text).join(' '),
+            checks:results.flatMap(r=>r.checks||[]),
+            uncertain:results.some(r=>r.uncertain)
+          },compare)
+        }
+        worker.onerror=failRead
+        timeout=setTimeout(failRead,60000)
+        const data=ctx.getImageData(0,0,384,384).data
+        worker.postMessage(data,[data.buffer])
+      }catch{failRead()}
+    }
+    readPart()
   }
   function recognize(source,box){
     if(busy)return
@@ -408,10 +495,11 @@ async function readExam(id,remaining=[]){
   }
   if(!db.demo){
     $('#retryInk').onclick=()=>runLine(true)
+    $('#sectionInk').onclick=()=>runLine('sections')
     $('#stopInk').onclick=()=>{
       stopReading()
       if(!$('#lineResult').hidden){
-        $('#retryInk').disabled=false
+        $('#retryInk').disabled=$('#sectionInk').disabled=false
         lineStatus.textContent='Comparison stopped. Your corrections are unchanged.'
         return
       }

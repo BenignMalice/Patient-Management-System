@@ -193,4 +193,57 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'practice.sqlite
     assert not p.is_checked('[data-accept=examNotes]')
     p.click('.exam-review [data-act=close]')
     assert p.evaluate("!db.visits.at(-1).examNotes")
+    assert p.evaluate("""()=>{
+      const target=document.createElement('div')
+      showInkDifferences(target,'No pain at 1.5 mg','pain at 15 mg')
+      return [...target.querySelectorAll('mark')].map(m=>m.textContent)
+    }""")==['No','1.5','15']
+    p.locator('[data-act=upload]').first.click()
+    file=Path(tmp)/'long.pdf'
+    c=Canvas(str(file),pagesize=(1600,280))
+    c.setFont('Times-Italic',30)
+    c.drawString(30,180,'Pain in the left knee for three days after a fall at work and reports no other symptoms since the visit on Monday')
+    c.drawString(30,60,'No fever or cough and no shortness of breath today')
+    c.save()
+    p.set_input_files('#attachment',str(file))
+    p.click('#confirmUpload')
+    p.wait_for_selector('#commitExam')
+    p.click('#selectLine')
+    box=p.locator('#notePages canvas').bounding_box()
+    p.mouse.move(box['x']+2,box['y']+2)
+    p.mouse.down()
+    p.mouse.move(box['x']+box['width']-2,box['y']+box['height']-2)
+    p.mouse.up()
+    p.wait_for_selector('#lineText',timeout=120000)
+    print('Long PDF:',p.input_value('#lineText'),p.inner_text('#lineStatus'),flush=True)
+    assert 'sections' in p.inner_text('#lineStatus')
+    assert 'left' in p.inner_text('#inkChecks').lower()
+    assert 'knee' in p.input_value('#lineText').lower() and 'monday' in p.input_value('#lineText').lower()
+    p.click('#ignoreLine')
+    p.wait_for_selector('#lineText')
+    p.fill('#lineText','Staff correction')
+    p.click('#sectionInk')
+    p.wait_for_selector('#sectionInk:enabled',timeout=90000)
+    assert 'sections' in p.inner_text('#lineStatus')
+    assert p.input_value('#lineText')=='Staff correction'
+    p.click('#sectionInk')
+    p.click('#stopInk')
+    assert p.input_value('#lineText')=='Staff correction'
+    # Simulate a partial response after the worker was stopped.
+    p.evaluate('''()=>{
+      window.Worker=class{
+        postMessage(){
+          const text=this.started?'missing [incomplete]':'Partial reading'
+          this.started=true
+          queueMicrotask(()=>this.onmessage({data:{text}}))
+        }
+        terminate(){}
+      }
+    }''')
+    p.click('#sectionInk')
+    p.wait_for_selector('#sectionInk:enabled')
+    assert 'could not be read completely' in p.inner_text('#lineStatus')
+    assert p.input_value('#lineText')=='Staff correction'
+    assert p.is_hidden('#useAlternate')
+    p.click('.exam-review [data-act=close]')
     print('Examination UI passed')

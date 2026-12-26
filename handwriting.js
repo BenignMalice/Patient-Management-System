@@ -37,11 +37,11 @@ async function readLine(pixels){
   }
   const text=pieces.join('').replaceAll('▁',' ').trim()
   // SentencePiece can emit several tokens per word. Flag the whole word if
-  // any piece was ambiguous, and always call attention to numbers.
+  // any piece was ambiguous. Also flag digits, negation and laterality.
   const checks=new Set()
   let word='',weak=false
   function flush(){
-    if(word&&(weak||/\d/.test(word)))checks.add(word)
+    if(word&&(weak||/\d|\b(no|not|none|denies|without|negative|positive|left|right|bilateral)\b/i.test(word)))checks.add(word)
     word='';weak=false
   }
   pieces.forEach((piece,i)=>{
