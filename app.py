@@ -308,6 +308,7 @@ def update(path, action, payload, version,remote=False,actor=None):
                 require(actor,'Sign in before removing a document.')
                 data=json.loads(payload)
                 visit,doc=documents.detach(db,data)
+                db.get('reviewStats',{}).pop(doc['id'],None)
                 changes=[access.change('Document',doc['filename'],'Removed from visit',doc['category'])]
                 if doc.get('labs'):
                     changes.append(access.change('Reviewed lab results',str(len(doc['labs']['rows']))+' rows','Removed with document'))
@@ -371,6 +372,8 @@ def update(path, action, payload, version,remote=False,actor=None):
         # Filter only the response, after the full register has been persisted.
         db['procedureLists']=procedure_lists(db)
         db['slsGuide']=SLS_GUIDE
+        if not actor or actor['role'] not in ('Manager','Admin'):
+            db.pop('reviewStats',None)
         if actor and actor['role']=='Staff':
             db['companyProfiles']={name:{k:v for k,v in profile.items() if k in ('archived','requirements','displayName','fullName')}
                                    for name,profile in db.get('companyProfiles',{}).items()}

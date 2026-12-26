@@ -47,6 +47,12 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'practice.sqlite
     assert p.input_value('[name=check_pulse]')=='80'
     assert p.input_value('[name=check_glucoseUnit]')=='mmol/L'
     assert not p.locator('[data-accept]:checked').count()
+    assert '120/81' in p.inner_text('#clinicalChecks')
+    assert p.locator('.review-state.conflict').count()>=1
+    p.click('#termsPanel summary')
+    p.fill('#termQuery','SOB')
+    assert 'shortness of breath' in p.inner_text('#termMatches')
+    p.click('#termsPanel summary')
     p.click('#selectLine')
     box=p.locator('#notePages canvas').bounding_box()
     p.mouse.move(box['x']+2,box['y']+box['height']*.65)
@@ -61,8 +67,18 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'practice.sqlite
     p.click('#newLayout')
     p.wait_for_selector('[data-crop]')
     p.click('#guides summary')
+    p.fill('#lineText','SOB')
+    assert p.locator('#inkState .edited').count()==1
+    p.once('dialog',lambda d:d.dismiss())
+    p.click('#inkTerms button')
+    assert p.input_value('#lineText')=='SOB'
+    p.once('dialog',lambda d:d.accept())
+    p.click('#inkTerms button')
+    assert p.input_value('#lineText')=='shortness of breath'
     p.fill('#lineText','Pain for two days')
     p.click('#copyLine')
+    p.click('[name=check_pulse]')
+    assert p.locator('#notePages canvas').evaluate('c=>parseInt(c.style.width)')>100
     for k in ['examNotes','pulse']:p.check('[data-accept='+k+']')
     p.fill('#examReason','Checked source')
     p.click('#commitExam')
@@ -72,6 +88,8 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'practice.sqlite
     p.wait_for_selector('.exam-review',state='hidden')
     assert p.evaluate("db.visits[0].bp==='120/81' && db.visits[0].pulse==='80' && db.visits[0].examNotes==='Pain for two days'")
     assert 'Test Admin' in p.inner_text('.documents')
+    assert p.evaluate('Object.values(db.reviewStats)[0].total')==2
+    assert 'Examination notes' in p.evaluate('reviewDashboard(db.visits)')
     p.click('[data-act=follow]')
     assert p.input_value('[name=pulse]')==''
     p.fill('[name=pulse]','92')
@@ -99,6 +117,27 @@ with tempfile.TemporaryDirectory() as tmp, app.server(Path(tmp)/'practice.sqlite
     assert p.input_value('[name=check_pulse]')=='83',p.inner_text('#noteReview')
     p.click('.exam-review [data-act=close]')
     assert p.evaluate("db.visits.at(-1).pulse==='92'")
+    width,height,edges,rotation,reading,checks=p.evaluate(r"""async ()=>{
+  const c=document.createElement('canvas')
+  c.width=900;c.height=700
+  const ctx=c.getContext('2d')
+  ctx.fillStyle='#292929';ctx.fillRect(0,0,900,700)
+  ctx.fillStyle='white'
+  ctx.beginPath();ctx.moveTo(90,80);ctx.lineTo(815,38);ctx.lineTo(850,630);ctx.lineTo(55,650);ctx.fill()
+  const {page,warnings}=examPhoto(c)
+  const s=document.createElement('canvas')
+  s.width=850;s.height=420
+  const g=s.getContext('2d')
+  g.fillStyle='white';g.fillRect(0,0,850,420);g.fillStyle='black';g.font='38px sans-serif'
+  for(const [i,line] of ['Patient name: Alex Example','Blood pressure: 120/80','Respiratory rate: 18','Temperature: 37.0 C','Review and assessment'].entries())g.fillText(line,25,55+i*70)
+  const sheet={}
+  const data=await examPageText(rotateLab(s,90),()=>true,sheet)
+  const checks=examChecks('Visit date: 01/01/2023\nAllergies: Penicillin\nBP 135/85\nIbuprofen 200 mg\nParacetamol 500 mg',{allergies:'No known allergies'},{date:'2025-01-01',bp:'120/80',medications:[{name:'Ibuprofen',strength:'400 mg'}]})
+  return [page.width,page.height,warnings,sheet.warnings,data,checks]
+}""")
+    assert width<850 and height<660 and 'Page edges' in edges[0]
+    assert '270' in str(rotation) and '120/80' in reading
+    assert len(checks)==5,checks
     # Segmentation of low-contrast pen on uneven paper in both tilt directions.
     samples=p.evaluate("""()=>{
       const results=[]

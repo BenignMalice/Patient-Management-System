@@ -813,3 +813,15 @@ dialog:has(.procedure-editor){width:min(580px,95vw);padding:20px;max-height:94dv
 #lineResult textarea{min-height:60px}
 #alternateInk:empty{display:none}
 #alternateInk{overflow-wrap:anywhere;background:#fff2dc;color:#723c10;padding:8px}
+
+.review-state{display:inline-block;border-radius:6px;padding:4px 9px;font-weight:650;font-size:.85rem;margin:4px 6px 5px 0}
+.review-state.agree{background:#dcfce7;color:#115032}
+.review-state.uncertain{background:#fff0c8;color:#744000}
+.review-state.conflict,.review-alert{background:#ffe8e6;color:#8f211a}
+.review-state.edited{background:#dceeff;color:#12467c}
+.review-alert{border-left:4px solid #bc3833;padding:12px;border-radius:6px;margin-bottom:12px;overflow-wrap:anywhere}
+.review-alert ul,#termMatches{padding-left:20px;margin:6px 0}
+#termsPanel{padding:12px;background:#f2f7fa;border-radius:9px;color:#16334a;margin:8px 0}
+#termsPanel summary{cursor:pointer;font-weight:650}
+#termMatches{max-height:220px;overflow:auto}
+#photoWarning{display:block;color:#813f05}

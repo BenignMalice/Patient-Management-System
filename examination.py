@@ -50,6 +50,17 @@ def confirm(db,data,actor):
     changes=[access.change(LABELS[k],v.get(k,''),x) for k,x in approved.items() if v.get(k)!=x]
     changes.append(access.change('Reviewed fields','',', '.join(LABELS[k] for k in approved)))
     details=access.explanation(data,changes)
+    stats=data.get('stats')
+    if stats is not None:
+        if (not isinstance(stats,dict) or set(stats)!={'total','changed','illegible','terms'}
+            or any(type(stats[k]) is not int or not 0<=stats[k]<=20000 for k in ('total','changed','illegible'))
+            or stats['changed']>stats['total'] or not isinstance(stats['terms'],list)
+            or any(type(i) is not int or not 0<=i<45 for i in stats['terms'])
+            or len(stats['terms'])!=len(set(stats['terms']))):
+            raise ValueError('Check review counts.')
+        db.setdefault('reviewStats',{})[doc['id']]=stats
+    else:
+        db.get('reviewStats',{}).pop(doc['id'],None)
     doc['examReview']=dict(reviewer=actor['name'],confirmedAt=datetime.datetime.now().isoformat(timespec='seconds'),fields=list(approved))
     v.update(approved)
     return details

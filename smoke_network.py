@@ -80,7 +80,7 @@ with ExitStack() as stack:
     click(a,'Close')
     wait_until(b,"!db.procedureLists.Laboratory.includes('Example panel')")
     click(b,'User manual')
-    assert b.locator('#managerGuide details').count()==13
+    assert b.locator('#managerGuide details').count()==14
     b.fill('#topicSearch','backup onedrive')
     assert b.locator('#manualTopics details:visible').count()==1
     b.click('#managerGuide details:visible summary')
@@ -88,7 +88,7 @@ with ExitStack() as stack:
     b.fill('#topicSearch','zzzznoresult')
     assert b.is_visible('#noTopics')
     b.fill('#topicSearch','')
-    assert b.locator('#manualTopics details:visible').count()==29
+    assert b.locator('#manualTopics details:visible').count()==31
     click(b,'Patient register')
     assert 'Manager' in b.inner_text('#connection')
     entry(b,'Demo','2025-12-15')
@@ -212,7 +212,7 @@ with ExitStack() as stack:
     assert 'Quarterly' not in a.inner_text('main')
     click(a,'User manual')
     assert not a.locator('#managerGuide').count()
-    assert a.locator('#manualTopics details').count()==16
+    assert a.locator('#manualTopics details').count()==17
     for term in ('automatic extraction','Confirm and save all','four-digit year','monthly client reports'):
         a.fill('#topicSearch',term)
         assert a.locator('#manualTopics details:visible').filter(has_text=term).count()==1,term

@@ -164,6 +164,7 @@ function management(vs){
   destination.innerHTML='<div class="row"><p>'+vs.length+' visits in filter · Returns count visits after a previous matching visit for the same patient, including same-day visits.</p>'+btn('printManagement','Print / Save PDF')+'</div>'+
     grid(...['7 days','14 days','30 days','Mean time in clinic'].map((x,i)=>'<div class="card"><small>'+x+'</small><b>'+(i<3?returns[i]:minutes.length?Math.round(minutes.reduce((a,b)=>a+b,0)/minutes.length)+' min':'—')+'</b></div>'))+
     '<small>Duration uses '+minutes.length+' visits with both times and same-day discharge.</small>'+
+    reviewDashboard(vs)+
     block('Monthly and annual workload',clinicTable(['Period','Medical','Dental','Follow-ups','Top diagnoses','Top symptoms'],
       [...unique(months.map(m=>m.slice(0,4))),...months].map(m=>{
         const entries=months.filter(x=>x.startsWith(m)).map(x=>monthly.get(x))

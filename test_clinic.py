@@ -63,6 +63,21 @@ class Clinic(unittest.TestCase):
             self.assertEqual(entry['changes'][0]['before'],'')
             self.assertEqual(entry['changes'][0]['after'],req['allergies'])
 
+    def test_review_stats_permissions(self):
+        self.update('attach',(self.v['id']+'|Examination notes\n').encode()+b'%PDF- example')
+        doc=self.db['visits'][0]['documents'][0]['id']
+        stats=dict(total=3,changed=1,illegible=0,terms=[0])
+        req=dict(pid=self.pid,visit=self.v['id'],document=doc,confirmed=True,
+                 editReason='Checked source',values=dict(pulse='80'),stats=stats)
+        for bad in [{'terms':['private text']},{'changed':4},{'total':-1},{'terms':[45]}]:
+            with self.assertRaises(ValueError):
+                self.update('confirm-exam',{**req,'stats':{**stats,**bad}})
+        self.update('confirm-exam',req)
+        self.assertEqual(self.db['reviewStats'][doc],stats)
+        for role in ['Staff','Manager','Admin']:
+            result=app.update(self.path,'load',b'','',actor={**self.actor,'role':role})
+            self.assertEqual('reviewStats' in result,role!='Staff')
+
     def test_exam_review(self):
         self.update('attach',(self.v['id']+'|Examination notes\n').encode()+b'%PDF- example')
         v=self.db['visits'][0]

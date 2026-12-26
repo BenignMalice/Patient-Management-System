@@ -95,7 +95,157 @@ function examCandidates(text){
   for(const k of conflicts)delete result[k]
   return {result,conflicts}
 }
-async function examPageText(page,active){
+// Conservative page detector for a light sheet on a darker, visible background.
+// Require a continuous border on all four sides before rectifying the image.
+function examPhoto(page){
+  const scale=Math.min(1,800/Math.max(page.width,page.height))
+  const c=document.createElement('canvas'),w=c.width=Math.round(page.width*scale),h=c.height=Math.round(page.height*scale)
+  const ctx=c.getContext('2d')
+  ctx.drawImage(page,0,0,w,h)
+  const d=ctx.getImageData(0,0,w,h).data
+  const light=(x,y)=>d[4*(y*w+x)+1]
+  const border=[]
+  for(let x=0;x<w;x++)border.push(light(x,0),light(x,h-1))
+  for(let y=0;y<h;y++)border.push(light(0,y),light(w-1,y))
+  const bg=border.sort((a,b)=>a-b)[Math.floor(border.length*.9)]
+  let edges=0,strong=0,white=0,dim=0
+  const corners=[null,null,null,null],scores=[-Infinity,-Infinity,-Infinity,-Infinity]
+  const boundary=[]
+  for(let y=1;y<h-1;y++){
+    let left=w,right=0
+    for(let x=1;x<w-1;x++){
+      const v=light(x,y)
+      if(v>=254)white++
+      if(v>130&&v<225)dim++
+      const delta=Math.abs(v-light(x-1,y))+Math.abs(v-light(x,y-1))
+      if(delta>10)edges++
+      if(delta>65)strong++
+      if(v>Math.max(bg+34,145)){
+        left=Math.min(left,x);right=x
+      }
+    }
+    if(right-left<.05*w)continue
+    boundary.push([y,left,right])
+    const vals=[-left/w-y/h,right/w-y/h,right/w+y/h,-left/w+y/h]
+    vals.forEach((v,i)=>{
+      if(v>scores[i]){scores[i]=v;corners[i]=[i===0||i===3?left:right,y]}
+    })
+  }
+  const warnings=[]
+  if(edges<w*h*.001||strong<edges*.08)warnings.push('Possible blur or low detail. Check focus.')
+  if(white>w*h*.04&&dim>w*h*.18)warnings.push('Possible glare. Retake if writing is washed out.')
+  let output=page
+  if(bg<175&&boundary.length>.55*h){
+    const [a,b,e,f]=corners
+    const span=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1])
+    const side=(p,q,y)=>p[0]+(q[0]-p[0])*(y-p[1])/(q[1]-p[1])
+    const aligned=boundary.filter(([y,l,r])=>Math.abs(l-side(a,f,y))<w*.025&&Math.abs(r-side(b,e,y))<w*.025)
+    if(aligned.length>boundary.length*.65&&Math.min(b[0]-a[0],e[0]-f[0])>w*.5&&Math.min(f[1]-a[1],e[1]-b[1])>h*.5){
+      const out=document.createElement('canvas')
+      const W=out.width=Math.round(Math.max(span(a,b),span(f,e))/scale)
+      const H=out.height=Math.round(Math.max(span(a,f),span(b,e))/scale)
+      const dest=out.getContext('2d'),image=dest.createImageData(W,H)
+      const src=page.getContext('2d').getImageData(0,0,page.width,page.height).data
+      // Project the unit square onto the measured page quadrilateral.
+      const dx=b[0]-e[0],dy=b[1]-e[1],ex=f[0]-e[0],ey=f[1]-e[1]
+      const sx=a[0]-b[0]+e[0]-f[0],sy=a[1]-b[1]+e[1]-f[1],det=dx*ey-ex*dy
+      const g=(sx*ey-ex*sy)/det,k=(dx*sy-sx*dy)/det
+      if(Math.abs(g)+Math.abs(k)<.8){
+        for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+          const u=x/W,v=y/H,z=scale*(1+g*u+k*v)
+          const px=Math.min(page.width-1,Math.round((a[0]+u*((1+g)*b[0]-a[0])+v*((1+k)*f[0]-a[0]))/z))
+          const py=Math.min(page.height-1,Math.round((a[1]+u*((1+g)*b[1]-a[1])+v*((1+k)*f[1]-a[1]))/z))
+          const i=4*(py*page.width+px),j=4*(y*W+x)
+          image.data[j]=src[i];image.data[j+1]=src[i+1];image.data[j+2]=src[i+2];image.data[j+3]=255
+        }
+        dest.putImageData(image,0,0)
+        output=out
+        warnings.push('Page edges adjusted. Check margins against the original.')
+      }
+    }
+  }
+  const lit=correctLabLighting(output)
+  if(lit!==output)warnings.push('Uneven lighting adjusted.')
+  return {page:lit,warnings}
+}
+async function orientExam(page,worker,active){
+  const c=document.createElement('canvas')
+  const scale=Math.min(1,1050/Math.max(page.width,page.height))
+  c.width=page.width*scale;c.height=page.height*scale
+  c.getContext('2d').drawImage(page,0,0,c.width,c.height)
+  const scores=[]
+  for(const angle of [0,90,180,270]){
+    if(!active())return 0
+    const {data}=await worker.recognize(angle?rotateLab(c,angle):c,{}, {blocks:true,text:true})
+    const words=data.blocks?.flatMap(b=>b.paragraphs.flatMap(p=>p.lines.flatMap(l=>l.words)))||[]
+    const count=words.filter(w=>w.confidence>=72&&/[a-z]{2}/i.test(w.text)).length
+    if(!angle&&count>=5)return 0
+    scores.push({angle,count})
+  }
+  scores.sort((a,b)=>b.count-a.count)
+  return scores[0].count>=3&&scores[0].count>=2*scores[1].count+1?scores[0].angle:0
+}
+const examAbbr={SOB:'shortness of breath',DOE:'dyspnoea on exertion',HTN:'hypertension',DM:'diabetes mellitus',T2DM:'type 2 diabetes mellitus',URTI:'upper respiratory tract infection',UTI:'urinary tract infection',BP:'blood pressure',HR:'heart rate',RR:'respiratory rate',NKDA:'no known drug allergies',NKA:'no known allergies',LOC:'loss of consciousness',GCS:'Glasgow Coma Scale',ECG:'electrocardiogram',CXR:'chest X-ray',CBC:'complete blood count',FBC:'full blood count',NAD:'no abnormality detected or no acute distress',RTA:'road traffic accident',Hx:'history',Dx:'diagnosis',Rx:'treatment or prescription'}
+// Stable vocabulary for anonymous correction counts. Never store free-text OCR in metrics.
+const trackedTerms=[...Object.keys(examAbbr),'fever','cough','nausea','vomiting','headache','pain','asthma','diarrhoea','infection','diabetes','allergy','paracetamol','ibuprofen','amoxicillin','metronidazole','esomeprazole','left','right','no','without','negative','positive']
+function termCount(text,term){
+  return norm(text).split(' ').filter(x=>x===norm(term)).length
+}
+function examReferences(text,guides,search='',medicines=medicationChoices()){
+  const entries=[...Object.entries(examAbbr),...guides.filter(g=>g.term).map(g=>[g.title,g.term]),
+    ...symptomChoices().map(([x])=>[x,'Symptom']),
+    ...diagnosisTerms.concat((db.diagnosisTerms||[]).map(x=>[x])).map(([x,code])=>[x,code||'Diagnosis']),
+    ...new Set(medicines.map(m=>m.name.split(' (')[0]))].map(x=>typeof x==='string'?[x,'Medication']:x)
+  const q=norm(search),hay=' '+norm(text)+' '
+  const matches=entries.filter(([x,y])=>q?norm(x+' '+y).includes(q):hay.includes(' '+norm(x)+' '))
+  return matches.slice(0,14).map(([x,y])=>'<li><b>'+esc(x)+'</b> · '+esc(y)+'</li>').join('')||'<li>No matching references</li>'
+}
+function examChecks(text,person,v,medicines=medicationChoices()){
+  const alerts=new Set()
+  for(const m of text.matchAll(/\b(?:visit date|date of visit|consultation date|date)\s*:\s*(\d{1,2})[./-](\d{1,2})[./-](\d{4})\b/gi)){
+    const date=m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0')
+    if(date!==v.date)alerts.add('Document date '+displayDate(date)+' differs from visit '+displayDate(v.date))
+  }
+  const {result,conflicts}=examCandidates(text)
+  for(const key of conflicts)alerts.add('Multiple readings for '+examLabels[key])
+  for(const [key,value] of Object.entries(result)){
+    if(v[key]&&String(v[key])!==value)alerts.add(examLabels[key]+' · Document '+value+' · Saved '+v[key])
+  }
+  const saved=person.allergies||''
+  for(const match of text.matchAll(/\b(?:allerg(?:ies|y)\s*[:=-]\s*([^\n|]{1,100})|NKDA|NKA|no known (?:drug )?allergies)\b/gi)){
+    const value=(match[1]||match[0]).trim()
+    if(norm(saved)!==norm(value)&&!(norm(saved)==='no known allergies'&&norm(value)==='nka'))
+      alerts.add('Check allergies · Document '+value+' · Saved '+(saved||'unknown'))
+  }
+  const meds=v.medications||[]
+  for(const m of text.matchAll(/\b([a-z][a-z-]{3,})\s+(\d+(?:\.\d+)?\s*(?:mg|mcg|µg|g|ml)\b(?:\s*\/\s*\d*\s*ml\b)?)/gi)){
+    const name=m[1].toLowerCase()
+    const matches=row=>norm(row.name).split(' ').includes(name)
+    const recorded=meds.filter(matches)
+    if(!recorded.length&&!medicines.some(matches))continue
+    const key=s=>s.toLowerCase().replace(/\s/g,'')
+    if(!recorded.some(r=>key(r.strength||'')===key(m[2])))
+      alerts.add('Check medication · Document '+m[0]+' · Saved '+(recorded.length?recorded.map(r=>r.name+' '+r.strength).join(', '):'no matching medication'))
+  }
+  return [...alerts]
+}
+function reviewDashboard(vs){
+  if(!canManageCompanies())return ''
+  const groups=new Map(),terms=new Map()
+  for(const v of vs)for(const f of filesFor(v)){
+    const r=db.reviewStats?.[f.id]
+    if(!r)continue
+    const row=groups.get(f.category)||{docs:0,total:0,changed:0,illegible:0}
+    row.docs++;row.total+=r.total;row.changed+=r.changed;row.illegible+=r.illegible
+    groups.set(f.category,row)
+    for(const i of r.terms)terms.set(trackedTerms[i],(terms.get(trackedTerms[i])||0)+1)
+  }
+  const top=[...terms].sort((a,b)=>b[1]-a[1]).slice(0,10)
+  return '<section id="recognitionStats"><h2>Document recognition</h2><p>Latest confirmed review per attached document since version 1.4. Counts include selected vital suggestions and appended handwriting lines. Correction rates measure staff edits. Clinical accuracy requires independent validation.</p>'+
+    (groups.size?'<p><strong>'+[...groups.values()].reduce((n,g)=>n+g.docs,0)+' documents reviewed</strong></p>'+clinicTable(['Document type','Reviewed','Suggestions','Corrected','Correction rate','Illegible passages'],[...groups].map(([k,r])=>[esc(k),r.docs,r.total,r.changed,r.total?(100*r.changed/r.total).toFixed(1)+'%':'—',r.illegible])):'<p>No confirmed reviews in these visits.</p>')+
+    '<p>Terms changed during review (documents) · '+(top.map(([t,n])=>esc(t)+' ('+n+')').join(', ')||'None recorded')+'</p></section>'
+}
+async function examPageText(page,active,sheet){
   const embedded=page.textItems?.map(x=>x.str+(x.hasEOL?'\n':' ')).join('').trim()
   page.noteWords=page.textWords||[]
   if(embedded&&!page.hasImages)return embedded
@@ -108,9 +258,21 @@ async function examPageText(page,active){
   const worker=await Tesseract.createWorker('eng',1,{workerPath:'/ocr/worker.min.js',workerBlobURL:false,
     corePath:'/ocr/tesseract-core-lstm.wasm.js',langPath:'/ocr',cacheMethod:'none',errorHandler:()=>{}})
   try{
-    const tilt=labTilt(page)
-    const copy=correctLabLighting(tilt?rotateLab(page,tilt):page)
     await worker.setParameters({tessedit_pageseg_mode:'6'})
+    if(!page.textItems&&sheet){
+      const processed=examPhoto(page)
+      const angle=await orientExam(processed.page,worker,active)
+      if(!active())return ''
+      page=angle?rotateLab(processed.page,angle):processed.page
+      if(angle)processed.warnings.push('Automatic rotation '+angle+'°. Check orientation.')
+      sheet.warnings=processed.warnings
+      const tilt=labTilt(page)
+      if(tilt)page=rotateLab(page,tilt)
+      page.noteWords=[]
+      sheet.source=page
+    }
+    const tilt=page.textItems?labTilt(page):0
+    const copy=sheet?.warnings?.some(w=>w.includes('glare'))?inkContrast(page):correctLabLighting(tilt?rotateLab(page,tilt):page)
     const {data}=await worker.recognize(copy,{}, {blocks:true,text:true})
     if(!tilt)page.noteWords.push(...(data.blocks||[]).flatMap(b=>b.paragraphs.flatMap(p=>p.lines.flatMap(l=>l.words))))
     const lines=data.blocks?.flatMap(b=>b.paragraphs.flatMap(p=>p.lines.map(l=>l.words.map(w=>w.confidence<55?'[unclear]':w.text).join(' '))))
@@ -328,22 +490,65 @@ async function readExam(id,remaining=[]){
   modal('<div class="lab-review exam-review"><div class="row"><h2>Review '+esc(f.category.toLowerCase())+'</h2><div class="actions">'+
     (remaining.length?'<button id="nextNote">Skip to next document</button>':'')+btn('close','Close')+'</div></div>'+
     '<p><strong>'+esc(person.name)+'</strong> · '+esc([person.patientNumber,v.number,displayDate(v.date),person.dob&&'DOB '+displayDate(person.dob),companyLabel(v.company)].filter(Boolean).join(' · '))+'</p>'+
-    '<div class="lab-layout"><div class="note-source"><div class="actions"><button id="noteMinus">− Zoom</button><button id="notePlus">+ Zoom</button><button id="noteTurn">Rotate</button>'+
+    '<div class="lab-layout"><div class="note-source"><div class="actions"><button id="noteMinus">− Zoom</button><button id="notePlus">+ Zoom</button><button disabled id="noteTurn">Rotate</button><button hidden id="photoOriginal">Show original</button>'+
     (!db.demo?'<button disabled id="selectLine">Select handwriting</button><label><input id="singleInk" type="checkbox">Keep as one line</label><label title="Hides black and grey writing. Check all colours on the original."><input id="blueInk" type="checkbox">Blue pen only</label>':'')+'</div>'+
-    '<div id="notePages"></div><small id="lineStatus" role="status">'+(db.demo?'The Windows app also reads selected handwritten lines.':'Select up to ten lines in one column. Check that the crop includes every word.')+'</small>'+
+    '<small id="photoWarning"></small><div id="notePages"></div><small id="lineStatus" role="status">'+(db.demo?'The Windows app also reads selected handwritten lines.':'Select up to ten lines in one column. Check that the crop includes every word.')+'</small>'+
     '<canvas hidden id="linePreview" aria-label="Original selected writing"></canvas><button hidden id="stopInk">Stop reading</button>'+
-    '<div id="lineResult" hidden><small id="inkChecks"></small><label>Unverified handwriting suggestion<textarea rows="2" id="lineText"></textarea></label><div id="alternateInk"></div>'+
+    '<div id="lineResult" hidden><span id="inkState"></span><small id="inkChecks"></small><label>Unverified handwriting suggestion<textarea rows="2" id="lineText"></textarea></label><div id="inkTerms"></div><div id="alternateInk"></div>'+
     '<div class="actions"><button id="retryInk">Compare original</button><button hidden id="sectionInk">Compare sections</button><button hidden id="useAlternate">Use alternative</button><button id="copyLine" class="primary">Append corrected line</button><button id="markLine">Illegible</button><button id="ignoreLine">Skip line</button></div></div></div>'+
     '<div id="noteReview"><p id="noteStatus" role="status">Reading on this device…</p><div id="identityWarning"></div>'+
     '<p>Check the original. Recognition can invent words or digits. Only ticked fields will be saved. Patient details stay unchanged.</p>'+
-    '<div id="noteFields"></div></div></div></div>')
+    '<div id="clinicalChecks" role="status"></div><details id="termsPanel"><summary>Medical terminology · possible meanings</summary><p>Confirm meaning with the clinician before expanding any abbreviation.</p><input id="termQuery" type="search" placeholder="Search terms or abbreviations" aria-label="Search clinical references"><ul id="termMatches"></ul></details><div id="noteFields"></div></div></div></div>')
   dialog.scrollTop=0
   const pages=$('#notePages'),status=$('#noteStatus'),fields=$('#noteFields'),lineStatus=$('#lineStatus')
   const active=()=>pages.isConnected&&dialog.open
   const next=()=>readExam(remaining[0],remaining.slice(1)).catch(fail)
   if(remaining.length)$('#nextNote').onclick=()=>{clearTimeout(timeout);clearWorker();next()}
   let zoom=100,selecting=false,worker,busy=false,lastCrop,guideRows=[]
-  const sheets=[]
+  const sheets=[],acceptedLines=[],medicines=medicationChoices()
+  let currentRegion,originalView=false
+  function badge(kind,label){
+    return '<span class="review-state '+kind+'">'+esc(label)+'</span>'
+  }
+  function refreshReview(){
+    if(!active())return
+    const saved=$('[name=check_examNotes]')?.value||''
+    const draft=$('#lineResult').hidden?'':$('#lineText').value
+    const source=[text,saved,draft].join('\n')
+    $('#termMatches').innerHTML=examReferences(source,guideRows,$('#termQuery').value,medicines)
+    const alerts=examChecks(source,person,v,medicines)
+    if(draft||saved){
+      const identity=examIdentity(saved+'\n'+draft,person,v)
+      if(identity.blocked)alerts.unshift('Different MSS or patient number in transcription.')
+      if(identity.warning)alerts.unshift('Check patient name or birth date in transcription.')
+    }
+    const terms=$('#inkTerms')
+    terms.replaceChildren()
+    for(const [abbr,meaning] of Object.entries(examAbbr)){
+      const re=new RegExp('\\b'+abbr+'\\b','i')
+      if(!re.test(draft))continue
+      if(meaning.includes(' or ')){
+        terms.append(abbr+' may mean '+meaning+'. Verify with clinician. ')
+        continue
+      }
+      const expand=document.createElement('button')
+      expand.textContent=abbr+' → '+meaning+'?'
+      expand.onclick=()=>{
+        if(!confirm('Have you verified that '+abbr+' means “'+meaning+'” here? Replace the first occurrence?'))return
+        const editor=$('#lineText')
+        editor.value=editor.value.replace(re,meaning)
+        editor.dispatchEvent(new Event('input'))
+      }
+      terms.append(expand)
+    }
+    $('#clinicalChecks').innerHTML=alerts.length?'<div class="review-alert"><strong>Verify against the saved record</strong><ul>'+alerts.map(a=>'<li>'+esc(a)+'</li>').join('')+'</ul></div>':''
+    return source
+  }
+  function resetSource(){
+    originalView=false
+    $('#photoOriginal').textContent='Show original'
+    for(const s of sheets){s.source=s.processed;draw(s)}
+  }
   const clearWorker=()=>{worker?.terminate();worker=null}
   dialog.addEventListener('close',()=>{clearTimeout(timeout);clearWorker()},{once:true})
   function resize(delta){
@@ -352,6 +557,13 @@ async function readExam(id,remaining=[]){
   }
   $('#noteMinus').onclick=()=>resize(-25)
   $('#notePlus').onclick=()=>resize(25)
+  $('#photoOriginal').onclick=()=>{
+    if(busy)return
+    if(originalView)return resetSource()
+    originalView=true
+    $('#photoOriginal').textContent='Show enhanced'
+    for(const s of sheets){s.source=s.original;draw(s)}
+  }
   $('#noteTurn').onclick=()=>{
     if(busy||lines.length){lineStatus.textContent='Finish reviewing the current selection before rotating.';return}
     for(const s of sheets){s.source=rotateLab(s.source,90);draw(s)}
@@ -375,6 +587,7 @@ async function readExam(id,remaining=[]){
   }
   function outline(s,rect){
     for(const other of sheets)draw(other)
+    resize(Math.max(150,Math.min(350,75*s.canvas.width/rect[2]))-zoom)
     const ctx=s.canvas.getContext('2d')
     ctx.strokeStyle='#007a73';ctx.lineWidth=s.canvas.width/300
     ctx.strokeRect(...rect)
@@ -410,11 +623,16 @@ async function readExam(id,remaining=[]){
     $('#inkChecks').textContent=(line.blueOnly?'Blue pen filter used. Check for omitted black ink. ':'')+
       (checks.size?'Double-check in the source · '+line.checks.join(' · '):'')
     $('#lineResult').hidden=false
+    const edited=$('#lineText').value!==line.first
+    $('#inkState').innerHTML=(edited?badge('edited','Manually changed'):'')+
+      (!suggestion||discrepancy?badge('conflict',suggestion?'Conflicting readings':'Unreadable'):
+        compare?badge('agree','Readings agree'):badge('uncertain',result.uncertain?'Uncertain wording':'Single reading'))
+    refreshReview()
     $('#retryInk').disabled=$('#sectionInk').disabled=false
     $('#sectionInk').hidden=line.split||line.parts.length<2
     if(discrepancy)showInkDifferences($('#alternateInk'),line.first,suggestion)
     $('#useAlternate').hidden=!discrepancy
-    $('#useAlternate').onclick=()=>{$('#lineText').value=suggestion;$('#lineText').focus()}
+    $('#useAlternate').onclick=()=>{$('#lineText').value=suggestion;$('#lineText').dispatchEvent(new Event('input'));$('#lineText').focus()}
     lineStatus.textContent='Line '+(lineIndex+1)+' of '+lines.length+' · '+(suggestion?
       (discrepancy?'Readings differ. Check the original.':compare?'Both readings match. Still verify the original.':'Verify against the original.')+warning+numeric+sectionNote:
       result.partial?'A section could not be read completely. Compare the original or transcribe manually.':
@@ -481,6 +699,7 @@ async function readExam(id,remaining=[]){
     if(lines.length&&!confirm('Discard the remaining unreviewed lines and read a new selection?'))return
     try{
       lines=handwritingLines(source,box,$('#singleInk').checked,$('#blueInk').checked)
+      currentRegion={sheet:sheets.find(s=>s.source===source),source,box}
       lineIndex=0
       runLine()
     }catch(error){lineStatus.textContent=error.message}
@@ -488,6 +707,7 @@ async function readExam(id,remaining=[]){
   function nextLine(){
     if(busy)return
     $('#lineResult').hidden=true
+    refreshReview()
     if(++lineIndex<lines.length)return runLine()
     lines=[]
     $('#linePreview').hidden=true
@@ -509,7 +729,7 @@ async function readExam(id,remaining=[]){
     }
   }
   function show(source){
-    const canvas=document.createElement('canvas'),s={canvas,source}
+    const canvas=document.createElement('canvas'),s={canvas,source,original:source,processed:source}
     sheets.push(s);draw(s);pages.append(canvas)
     let start
     const pos=e=>{
@@ -547,7 +767,11 @@ async function readExam(id,remaining=[]){
       if(!active())return
       show(page)
       status.textContent='Reading page '+sheets.length+' on this device…'
-      try{text+='\n'+await examPageText(page,active)}catch{failed=true}
+      const sheet=sheets.at(-1)
+      try{text+='\n'+await examPageText(page,active,sheet)}catch{failed=true}
+      if(!active())return
+      sheet.processed=sheet.source
+      draw(sheet)
     }
   }catch{failed=true}
   if(!active())return
@@ -555,6 +779,9 @@ async function readExam(id,remaining=[]){
     status.textContent='The scan could not be read completely. Open the original and use Edit for manual entry. Split longer PDFs into files of up to four pages.'
     if(!sheets.length)return
   }
+  $('#noteTurn').disabled=false
+  $('#photoOriginal').hidden=!sheets.some(s=>s.original!==s.processed)
+  $('#photoWarning').textContent=sheets.flatMap((s,i)=>(s.warnings||[]).map(w=>'Page '+(i+1)+' · '+w)).join(' ')
   const identity=examIdentity(text,person,v),{result,conflicts}=examCandidates(text)
   if(!failed)status.textContent=sheets.length+' page(s) · '+Object.keys(result).length+' suggested fields. '+(conflicts.size?'Conflicting measurements omitted. Check the observation time.':'')
   $('#identityWarning').innerHTML=(identity.found?'<p>Detected on document · '+esc(identity.found)+'</p>':'<p>Identity not detected. Check the name and number manually.</p>')+
@@ -573,26 +800,47 @@ async function readExam(id,remaining=[]){
     (identity.warning?'<label><input type="checkbox" id="verifiedIdentity"> I resolved the apparent identity difference against the original document.</label>':'')+reasonInput('examReason')+'<label><input type="checkbox" id="verifyNote"> I checked the patient, visit, units and selected values against the original.</label>'+
     '<button class="primary" id="commitExam">Save verified fields</button><p role="status" id="examError"></p>'
   const input=k=>$('[name=check_'+k+']'),tick=k=>$('[data-accept="'+k+'"]')
+  $('#termQuery').oninput=refreshReview
+  $('#lineText').oninput=()=>{
+    $('#inkState').innerHTML=badge('edited','Manually changed')
+    refreshReview()
+  }
+  refreshReview()
+  for(const k of keys){
+    const el=input(k)
+    const label=document.createElement('span')
+    el.parentElement.after(label)
+    const conflict=conflicts.has(k)||result[k]&&v[k]&&v[k]!==result[k]
+    const initial=input(k).value
+    label.innerHTML=conflict?badge('conflict','Check discrepancy'):result[k]?badge('uncertain','Unverified suggestion'):''
+    el.addEventListener('input',()=>{
+      label.innerHTML=el.value!==initial?badge('edited','Staff entry'):conflict?badge('conflict','Check discrepancy'):result[k]?badge('uncertain','Unverified suggestion'):''
+      if(k==='examNotes')refreshReview()
+    })
+  }
   for(const [key,value] of Object.entries(result)){
-    if(key==='glucoseUnit')continue
+    const target=key==='glucoseUnit'?result.glucose:value
     const hits=[]
     for(const s of sheets)for(const word of s.source.noteWords||[]){
-      if(word.text.replace(/^[^0-9]+|(?:%|°C|kg|cm|bpm|mmHg|mmol\/L|mg\/dL)$/gi,'')===value)hits.push({s,word})
+      if(word.text.replace(/^[^0-9]+|(?:%|°C|kg|cm|bpm|mmHg|mmol\/L|mg\/dL)$/gi,'')===target)hits.push({s,word})
     }
-    if(hits.length!==1)continue
-    const {s,word}=hits[0],{x0,x1,y0,y1}=word.bbox,original=s.source
+    if(!hits.length)continue
+    let hitIndex=0
     const locate=document.createElement('button')
-    locate.textContent='Locate on page '+(sheets.indexOf(s)+1)
+    locate.textContent=hits.length===1?'Locate on page '+(sheets.indexOf(hits[0].s)+1):'Cycle through '+hits.length+' possible matches'
     locate.onclick=()=>{
-      if(s.source!==original){lineStatus.textContent='Rotate back or reopen the original to locate this value.';return}
+      const {s,word}=hits[hitIndex++%hits.length],{x0,x1,y0,y1}=word.bbox
+      if(s.source!==s.processed)resetSource()
       outline(s,[x0-6,y0-6,x1-x0+12,y1-y0+12])
     }
     input(key).parentElement.after(locate)
+    input(key).addEventListener('click',()=>locate.click())
   }
   async function renderGuides(){
     const {items}=await work('guide','list')
     if(!active())return
     guideRows=items
+    refreshReview()
     const manage=canManageCompanies()
     $('#guideTools').innerHTML='<p>Use only with the same form, framing and orientation. Check the highlighted area. Reference terms never replace clinical text.</p>'+
       '<label>Page<select id="guidePage">'+sheets.map((s,i)=>'<option value="'+i+'">'+(i+1)+'</option>').join('')+'</select></label>'+
@@ -643,7 +891,19 @@ async function readExam(id,remaining=[]){
   $('#illegible').onclick=()=>append('[illegible]')
   $('#copyLine').onclick=()=>{
     if(busy||!$('#lineText').value.trim())return
-    append($('#lineText').value.trim())
+    const final=$('#lineText').value.trim()
+    acceptedLines.push({first:lines[lineIndex].first,final})
+    append(final)
+    const region=currentRegion
+    const link=document.createElement('button')
+    link.textContent='Locate handwriting '+acceptedLines.length
+    link.onclick=()=>{
+      originalView=region.source===region.sheet.original&&region.source!==region.sheet.processed
+      $('#photoOriginal').textContent=originalView?'Show enhanced':'Show original'
+      region.sheet.source=region.source
+      outline(region.sheet,region.box)
+    }
+    $('#illegible').before(link)
     nextLine()
   }
   $('#markLine').onclick=()=>{if(!busy){append('[illegible]');nextLine()}}
@@ -663,13 +923,27 @@ async function readExam(id,remaining=[]){
       if(!!values.glucose!==!!values.glucoseUnit)throw Error('Select the glucose value and unit together.')
       if(+values.spo2>100)throw Error('Check SpO₂.')
       const editReason=readReason('examReason')
-      if(!db.demo)await api('confirm-exam',JSON.stringify({pid:v.pid,visit:v.id,document:id,confirmed:true,values,editReason}))
+      const reviewed=Object.keys(values).filter(k=>result[k]&&k!=='glucoseUnit')
+      const included=values.examNotes?acceptedLines.filter(r=>r.first):[]
+      const stats={
+        total:reviewed.length+included.length,
+        changed:reviewed.filter(k=>values[k]!==result[k]||(k==='glucose'&&values.glucoseUnit!==result.glucoseUnit)).length+
+          included.filter(r=>r.first!==r.final||!values.examNotes.includes(r.final)).length,
+        illegible:(values.examNotes?.match(/\[illegible\]/gi)||[]).length,
+        terms:trackedTerms.flatMap((term,i)=>included.some(r=>termCount(r.first,term)!==termCount(r.final,term))?[i]:[])
+      }
+      const check=examIdentity([values.examNotes,values.examHistory,values.examFindings,values.examPlan].filter(Boolean).join('\n'),person,v)
+      if(check.blocked)throw Error('Different patient or MSS number in transcription. Check the source.')
+      if(check.warning&&!confirm('Possible name or birth date mismatch in transcription. Have you verified the original?'))return
+      if(!db.demo)await api('confirm-exam',JSON.stringify({pid:v.pid,visit:v.id,document:id,confirmed:true,values,editReason,stats}))
       else{
         const state=JSON.parse(sessionStorage.getItem('clinicExtras')||'{}')
         state[v.id]={...state[v.id],...values}
         sessionStorage.setItem('clinicExtras',JSON.stringify(state))
         noteView('Reviewed examination notes',person.patientNumber+' · '+v.number,editReason,'Examination',Object.keys(values).map(k=>({field:examLabels[k],before:v[k]||'',after:values[k]})))
         Object.assign(v,values)
+        db.reviewStats??={}
+        db.reviewStats[id]=stats
         f.examReview={reviewer:operator.name,confirmedAt:today()+'T'+new Date().toTimeString().slice(0,5),fields:Object.keys(values)}
       }
       if(active()){
